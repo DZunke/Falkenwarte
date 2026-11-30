@@ -7,6 +7,7 @@ namespace App\Presentation;
 use App\Extensions\Application\PluginRegistry;
 use App\Shared\Application\Actor;
 use App\Shared\Domain\Problem;
+use Mcp\Schema\Content\ImageContent;
 use Mcp\Schema\Content\TextContent;
 use Mcp\Schema\Result\CallToolResult;
 use Mcp\Server\ClientGateway;
@@ -40,6 +41,10 @@ final readonly class McpTool implements ToolHandlerInterface
             $body += array_intersect_key($p, $requestSchema['properties'] ?? []);
             $result = $this->app->invoke($op['operationId'], $p, $body, $this->actor, $key, $etag);
             $data = $this->contract->output($op, $this->contract->status($op, $result), $result);
+
+            if ('topic_artifact_get' === $op['operationId']) {
+                return new CallToolResult([new ImageContent($result['data_base64'], $result['artifact']['mime_type'])], false, $data->artifact);
+            }
 
             return new CallToolResult([new TextContent(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))], false, $data);
         } catch (Problem $e) {

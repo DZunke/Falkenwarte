@@ -649,7 +649,7 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
 
         {activeProjectRun && (
           <p role="status" className="text-sm text-amber-900">
-            Der Projektplatz ist belegt: „{activeProjectRun.snapshot.title}“ läuft bereits. Warte,
+            Der Projektplatz ist belegt: „{'topic_title' in activeProjectRun.snapshot ? activeProjectRun.snapshot.topic_title : activeProjectRun.snapshot.title}“ läuft bereits. Warte,
             bis dieser Auftrag beendet ist.
           </p>
         )}

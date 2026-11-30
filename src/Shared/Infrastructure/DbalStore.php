@@ -166,7 +166,12 @@ final class DbalStore implements DbalStoreAccess
     {
         $name = self::PUBLIC_TYPES[$type] ?? ('actions' === $type ? 'action' : $type);
         $now = $this->now();
-        $resource = ['resource_type' => $name, 'id' => $record['id'], 'version' => $record['version'], 'url' => '/api/v1/'.str_replace('_', '-', $type).'/'.rawurlencode($record['id'])];
+        $path = match ($type) {
+            'topic_artifacts' => 'topics/'.rawurlencode($record['topic_id']).'/artifacts/'.rawurlencode($record['id']),
+            'topic_types' => 'topic-types',
+            default => str_replace('_', '-', $type).'/'.rawurlencode($record['id']),
+        };
+        $resource = ['resource_type' => $name, 'id' => $record['id'], 'version' => $record['version'], 'url' => '/api/v1/'.$path];
         $changes = [];
         $snapshot = $this->redact($record);
         $old = null === $old ? null : $this->redact($old);
@@ -220,6 +225,9 @@ final class DbalStore implements DbalStoreAccess
         if (in_array($type, ['tasks', 'runs'], true)) {
             $keys = array_flip([
                 'task_id',
+                'topic_id',
+                'topic_scope',
+                'subject_revision',
                 'run_id',
                 'status_id',
                 'status_category',
@@ -268,6 +276,9 @@ final class DbalStore implements DbalStoreAccess
             'plugin',
             'action',
             'link_collection',
+            'topic',
+            'topic_type',
+            'topic_artifact',
         ];
         $ui = in_array($name, $uiTypes, true)
             ? [

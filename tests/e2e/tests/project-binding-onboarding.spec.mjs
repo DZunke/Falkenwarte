@@ -105,7 +105,7 @@ test('a loaded T3 project can be bound to an existing Falkenwarte project and re
   });
 
   await expect(row.getByTestId('t3-project-binding')).toContainText(project.name);
-  await expect(row.getByRole('link', { name: `${project.name} öffnen` })).toHaveAttribute('href', `#/project/${project.id}/board`);
+  await expect(row.getByRole('link', { name: `${project.name} öffnen` })).toHaveAttribute('href', `#/topics?project=${project.id}`);
   await expect(row.getByRole('button', { name: 'Projekt verbinden' })).toHaveCount(0);
 
   const storedBinding = await ownerApi.get(`/projects/${project.id}/binding`);
@@ -214,7 +214,7 @@ test('the first T3 project can create and bind its Falkenwarte project in the br
   expect(binding.data.project_id).toBe(project.id);
 
   await expect(row.getByTestId('t3-project-binding')).toContainText('Morgenwacht');
-  await expect(row.getByRole('link', { name: 'Morgenwacht öffnen' })).toHaveAttribute('href', `#/project/${project.id}/board`);
+  await expect(row.getByRole('link', { name: 'Morgenwacht öffnen' })).toHaveAttribute('href', `#/topics?project=${project.id}`);
   await expect(row.getByRole('button', { name: 'Projekt verbinden' })).toHaveCount(0);
 
   await ownerPage.reload();

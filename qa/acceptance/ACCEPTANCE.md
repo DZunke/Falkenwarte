@@ -206,3 +206,38 @@ Die fachlichen Abläufe werden mit Playwright gegen das laufende Produkt über B
 **Gegeben:** Eine eingerichtete Falkenwarte mit Projekten, Tickets und Agentrollen.
 **Wenn:** Der Eigentümer die Navigation und Ticketoberfläche öffnet und ein Agent die verfügbaren MCP-Werkzeuge abfragt.
 **Dann:** Workflow- und Labelverwaltung sowie deren öffentlichen JSON- und MCP-Operationen sind nicht verfügbar. Projekt-, Ticket-, Agenten- und T3-Werkzeuge bleiben verwendbar.
+
+<a id="a36"></a>
+## A36 - Themen schnell erfassen und offene Arbeit projektübergreifend sichten
+
+**Gegeben:** Projekte, projektgebundene MCP-Principals und unzugeordnete Gedanken.
+**Wenn:** Eigentümer und Agent Themen erfassen, Projekte filtern und den offenen Themenstand lesen.
+**Dann:** Die Schnellerfassung erzeugt ein offenes Thema ohne zugewiesenes Projekt. Ein Token mit ausschließlich `topics.capture` und ohne Projektfreigaben kann Gedanken blind in dieser Ablage einreichen, aber weder Themen noch projektbezogene Inhalte lesen oder anlegen. Themenlisten zeigen offene Arbeit standardmäßig, unterstützen Suche und Projektfilter und halten abgeschlossene Themen auf ausdrückliche Anforderung sichtbar.
+
+<a id="a37"></a>
+## A37 - Mensch und Agent erarbeiten, ändern und genehmigen einen Plan gemeinsam
+
+**Gegeben:** Ein Thema mit einem Agentenauftrag und einem Plan aus Meilensteinen und Tasks.
+**Wenn:** Der Agent einen Plan vorschlägt, der Eigentümer Meilensteine und Tasks ergänzt, Einzeltasks oder einen ganzen Meilenstein freigibt und genehmigte Inhalte später geändert werden.
+**Dann:** Jeder Eintrag lässt sich separat pflegen. Eine Planänderung mit veralteter Themenversion wird über MCP und HTTP mit `412` abgewiesen, ohne den neueren Planstand zu überschreiben. Die Freigabe eines Meilensteins umfasst seine Tasks; die Freigabe eines einzelnen Tasks betrifft nur diesen Task. Sind alle Tasks auf ihrem aktuellen Inhaltsstand genehmigt, gilt auch der Meilenstein als genehmigt. Eine Änderung entzieht die betroffene Freigabe und setzt die Ableitung des Meilensteins neu fest.
+
+<a id="a38"></a>
+## A38 - Ausarbeitung und freigegebene Arbeit manuell an T3 übergeben
+
+**Gegeben:** Ein Thema, eine T3-Verbindung und eine zugeordnete Agentrolle.
+**Wenn:** Der Eigentümer eine Themenausarbeitung mit eigenem Rechercheauftrag startet und anschließend freigegebene Planarbeit oder eine Feedbackrunde ausdrücklich an eine Rolle übergibt.
+**Dann:** Die Recherche darf einen Vorschlag erzeugen, startet aber keine Umsetzung freigegebener Arbeit. Ohne Eigentümerstart entsteht kein T3-Auftrag. Jeder Start übermittelt Thema, Anweisung, Feedbackstand und gewählten Umfang an genau einen Thread der ausgewählten Rolle. Ein technischer Principal kann keinen Lauf starten. Der Agent liest Thema und Plan über MCP und meldet seine Überarbeitung an das gewählte Thema zurück.
+
+<a id="a39"></a>
+## A39 - Bilder als Themenbelege gemeinsam prüfen
+
+**Gegeben:** Ein Agent lädt ein Mockup oder einen anderen unterstützten Bildbeleg zu einem Thema oder Task hoch.
+**Wenn:** Der Eigentümer das Bild prüft, Feedback gibt, es freigibt oder ablehnt und anschließend eine geänderte Fassung erhält.
+**Dann:** Berechtigte Eigentümer und projektgebundene Agents können die passende Bildfassung lesen. Die menschliche Entscheidung bezieht sich auf genau diese Fassung. Eine geänderte oder neu hochgeladene Fassung verlangt eine neue Prüfung; Kommentar und frühere Entscheidungen bleiben nachvollziehbar.
+
+<a id="a40"></a>
+## A40 - Themenartwechsel bewahrt erarbeitete Analyse
+
+**Gegeben:** Ein Thema mit konfigurierten Analyseabschnitten, von denen ein Agent bereits einen mit Inhalt gefüllt hat.
+**Wenn:** Der Eigentümer die Themenart auf eine Konfiguration wechselt, die einen befüllten Abschnitt nicht mehr enthält.
+**Dann:** Falkenwarte weist den Wechsel mit `409` und den betroffenen Abschnittsschlüsseln ab. Themenart und ausgearbeiteter Text bleiben unverändert und lesbar.

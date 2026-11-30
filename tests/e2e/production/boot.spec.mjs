@@ -56,9 +56,9 @@ test('A19 production container boots and preserves human tickets across restart'
   expect(Date.parse(dashboard.data.computed_at)).not.toBeNaN();
   await ownerPage.goto('/#/dashboard');
   await expect(ownerPage.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
-  const projectCard = ownerPage.locator(`a[href="#/project/${project.id}/board"]`);
+  const projectCard = ownerPage.locator(`a[href="#/topics?project=${project.id}"]`);
   await expect(projectCard).toContainText('Manuelle Arbeit');
-  await expect(projectCard).toContainText('1 offen · 0 aktiv · 0 abgeschlossen');
+  await expect(projectCard).toContainText('1 offenes Ticket · Aufträge: 0 aktiv · 0 abgeschlossen');
   await expect(ownerPage.getByText('Derzeit laufen keine T3-Aufträge.', { exact: true })).toBeVisible();
   await expect(ownerPage.getByText('Keine gemeldeten T3-Probleme.', { exact: true })).toBeVisible();
   expect((await ownerPage.request.get('/healthz')).status()).toBe(200);

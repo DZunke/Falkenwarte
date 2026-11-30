@@ -159,7 +159,7 @@ export default function ProjectBindingDialog({ connectionId, remoteProject, proj
       {sourcesError && <div role="alert" className="text-sm"><p>{formatError(sourcesError)}</p><Button variant="link" onClick={onReload}>Zuordnungen erneut laden</Button></div>}
       {!sourcesReady && !sourcesError && <p role="status" className="text-sm text-muted-foreground">Projektzuordnungen werden aktualisiert…</p>}
       {duplicate.length > 0 && <div role="status" className="rounded-md border bg-muted/30 p-3 text-sm">Dieses T3-Projekt ist bereits mit Falkenwarte-Projekten verbunden.
-        <ul className="mt-2 list-disc space-y-1 pl-5">{duplicate.map(({ project }) => <li key={project.id}><a className="font-medium underline underline-offset-4" href={`#/project/${encodeURIComponent(project.id)}/board`}>{project.name}</a></li>)}</ul>
+        <ul className="mt-2 list-disc space-y-1 pl-5">{duplicate.map(({ project }) => <li key={project.id}><a className="font-medium underline underline-offset-4" href={`#/topics?project=${encodeURIComponent(project.id)}`}>{project.name}</a></li>)}</ul>
       </div>}
 
       {duplicate.length === 0 && <div className="space-y-4">

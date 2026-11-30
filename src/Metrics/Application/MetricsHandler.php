@@ -119,8 +119,12 @@ final readonly class MetricsHandler implements OperationHandler
     /** @return array<string, mixed> */
     private function runSummary(array $run, string $projectId, ?array $report, bool $hasProblem): array
     {
-        $task = $this->store->find('tasks', (string) ($run['task_id'] ?? '')) ?? [];
-        $profile = $this->store->find('agent_profiles', (string) ($run['agent_profile_id'] ?? '')) ?? [];
+        $topicId = $run['topic_id'] ?? null;
+        $subject = $topicId
+            ? $this->store->find('topics', $topicId)
+            : $this->store->find('tasks', $run['task_id']);
+        $profileId = $run['snapshot']['agent_profile_id'] ?? $run['agent_profile_id'] ?? null;
+        $profile = null === $profileId ? null : $this->store->find('agent_profiles', $profileId);
         $problem = $hasProblem ? trim((string) ($run['status_reason'] ?? $report['summary'] ?? '')) : '';
         if ('' === $problem && $hasProblem) {
             $problem = match ($run['state'] ?? null) {
@@ -135,9 +139,10 @@ final readonly class MetricsHandler implements OperationHandler
         return [
             'id' => (string) $run['id'],
             'project_id' => $projectId,
-            'task_id' => (string) ($run['task_id'] ?? ''),
-            'task_key' => (string) ($task['key'] ?? ''),
-            'title' => (string) ($task['title'] ?? 'Aufgabe'),
+            'task_id' => $run['task_id'] ?? null,
+            'topic_id' => $topicId,
+            'task_key' => (string) ($subject['key'] ?? ''),
+            'title' => (string) ($subject['title'] ?? 'Aufgabe'),
             'agent_profile_name' => (string) ($profile['name'] ?? $run['agent_profile_name'] ?? 'Agent'),
             'state' => (string) ($run['state'] ?? 'unknown'),
             'last_observed_at' => $run['last_observed_at'] ?? null,

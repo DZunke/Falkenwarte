@@ -9,7 +9,7 @@ Falkenwarte erstellt ein geprüftes SQLite-Backup und kann es aus der laufenden 
 3. Lade das Backup über **Backup herunterladen** herunter und bewahre die Datei an einem getrennten, geschützten Speicherort auf.
 4. Sichere Secretdateien und das generierte Verzeichnis `/data/.secrets` separat und geschützt, wenn die verschlüsselten Einträge später wieder lesbar sein müssen.
 
-Das ZIP enthält `database.sqlite` und `manifest.json` mit Datenbankprüfsumme, App-Schema und installierten Pluginständen. Das aktuelle UI nimmt keine Anhänge in das Backup auf.
+Das ZIP enthält `database.sqlite` und `manifest.json` mit Datenbankprüfsumme, App-Schema und installierten Pluginständen. Themenbilder werden verschlüsselt in der Datenbank gespeichert und sind damit im vollständigen Backup enthalten. Sichere auch das Verzeichnis `/data/.secrets`, damit die verschlüsselten Bilddaten nach einer Wiederherstellung entschlüsselt werden können.
 
 Die maximale Archivgröße setzt `FALKENWARTE_BACKUP_MAX_BYTES` fest. Der Standardwert beträgt 5 GiB. Die Datei im Container liegt unter `/data/backups`. Datenbank und ZIP liegen damit zunächst im selben Docker-Volume.
 

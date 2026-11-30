@@ -56,9 +56,11 @@ test('A01 A21 owner creates a project and completes a ticket in the browser', as
   await projectSubmit.focus();
   await ownerPage.keyboard.press('Enter');
 
-  await expect(ownerPage).toHaveURL(/#\/project\/[0-9a-f-]+\/board$/i);
-  const projectId = new URL(ownerPage.url()).hash.match(/^#\/project\/([^/]+)\/board$/i)?.[1];
+  await expect(ownerPage).toHaveURL(/#\/topics\?project=[0-9a-f-]+$/i);
+  const projectId = new URLSearchParams(new URL(ownerPage.url()).hash.split('?')[1]).get('project');
   expect(projectId).toBeTruthy();
+  await ownerPage.getByRole('button', { name: 'Board öffnen', exact: true }).click();
+  await expect(ownerPage).toHaveURL(new RegExp(`#/project/${projectId}/board$`));
   await expectWithinMobileViewport(ownerPage.locator('#main-content').getByRole('heading', { name: `Browser Bedienbarkeit ${projectSuffix}` }), 'Project heading');
   const setupBoard = ownerPage.getByRole('button', { name: 'Board einrichten' }).first();
   await expectWithinMobileViewport(setupBoard, 'Board setup button');

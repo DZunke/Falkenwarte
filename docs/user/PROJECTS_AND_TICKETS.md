@@ -1,13 +1,19 @@
 # Projekte und Tickets
 
-Ein Projekt bündelt Tickets und Boards. Du kannst dort selbst arbeiten oder einzelne Aufträge manuell an einen T3-Agenten starten.
+Ein Projekt bündelt Themen und bestehende Tickets. Für neue Vorhaben arbeitest du auf **Themen**; das Projektboard bleibt eine zusätzliche Ansicht für Ticketabläufe.
+
+## Themen eines Projekts
+
+Wähle **Themen** und filtere nach dem Projekt, um seine offenen Vorhaben, Meilensteine und Tasks zu sehen. Du kannst ein Thema direkt in diesem Projekt erfassen oder zuerst ohne Projekt in der Themenliste speichern und später zuordnen.
+
+Für Themen brauchst du kein Board. Das Projektboard ist über **Board** erreichbar, wenn du weiterhin Tickets nach Statusspalten verwalten möchtest.
 
 ## Projekt und Board einrichten
 
 1. Öffne **Projekte** und wähle **Projekt anlegen**.
 2. Vergib einen Namen und einen Kurznamen, der in Ticketkennungen erscheint.
-3. Öffne die Projektkarte. Wähle **Board einrichten**, gib einen Boardnamen ein und bestätige mit **Board erstellen**.
-4. Lege Spalten mit den Statuswerten an, die deinen Arbeitsstand abbilden.
+3. Öffne das Projekt. Für Themen kannst du direkt zur gefilterten **Themen**-Ansicht wechseln.
+4. Wenn du Tickets in Spalten verwalten möchtest, wähle **Board einrichten**, gib einen Boardnamen ein und bestätige mit **Board erstellen**. Lege Spalten mit den Statuswerten an, die deinen Arbeitsstand abbilden.
 
 Die **Boardansicht** gruppiert Tickets nach Spalten. Die **Listenansicht** zeigt dieselben Tickets als Tabelle. Verwende die Suche oder Filter, um ein Ticket wiederzufinden.
 

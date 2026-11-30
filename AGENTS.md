@@ -4,14 +4,14 @@
 
 | Wenn du in Falkenwarte … | Verwende |
 | --- | --- |
-| eine Fachregel, einen Symfony-Service oder einen öffentlichen API-Vertrag änderst | [falkenwarte-feature](.agents/skills/falkenwarte-feature/SKILL.md) |
-| am Board, an der Ticketansicht oder an der mobilen Navigation arbeitest | [falkenwarte-frontend](.agents/skills/falkenwarte-frontend/SKILL.md) |
-| einen manuellen T3-Start, einen wiederholten Dispatch oder einen fehlenden Ergebnisbericht untersuchst | [falkenwarte-orchestration](.agents/skills/falkenwarte-orchestration/SKILL.md) |
+| Themen, Planfreigaben, Themenarten, eine Fachregel, einen Symfony-Service oder einen öffentlichen API-Vertrag änderst | [falkenwarte-feature](.agents/skills/falkenwarte-feature/SKILL.md) |
+| an der Themenübersicht, Schnellerfassung, Themen- oder Planansicht, am Board, Ticket oder an der mobilen Navigation arbeitest | [falkenwarte-frontend](.agents/skills/falkenwarte-frontend/SKILL.md) |
+| einen manuellen T3-Start für ein Thema oder Ticket, einen wiederholten Dispatch oder einen fehlenden Ergebnisbericht untersuchst | [falkenwarte-orchestration](.agents/skills/falkenwarte-orchestration/SKILL.md) |
 | einen Fehler reproduzierst, den passenden Test auswählst oder ohne Provider-Zugang im Browser prüfst | [falkenwarte-qa](.agents/skills/falkenwarte-qa/SKILL.md) |
 | eine Bedienhandlung, einen Fachbegriff oder eine Architekturentscheidung dokumentierst | [falkenwarte-handbook](.agents/skills/falkenwarte-handbook/SKILL.md) |
 | einen GitHub-Check, Docker-Buildcache oder die Übergabe des geprüften Images an ein Release bearbeitest | [falkenwarte-delivery](.agents/skills/falkenwarte-delivery/SKILL.md) |
 
-Ein Agent, den du aus einem Ticket manuell in T3 startest, erhält für das Zielprojekt den Skill `falkenwarte`. Falkenwarte stellt ihn unter **Agents & T3** zum Download bereit. [Agent-Skill im Zielprojekt installieren](docs/user/AGENT_SKILL.md)
+Ein Agent, den du aus einem Thema, einem freigegebenen Planpunkt oder einem Ticket manuell in T3 startest, erhält für das Zielprojekt den Skill `falkenwarte`. Falkenwarte stellt ihn unter **Agents & T3** zum Download bereit. [Agent-Skill im Zielprojekt installieren](docs/user/AGENT_SKILL.md)
 
 ## Markdown bearbeiten
 

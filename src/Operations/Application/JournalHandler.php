@@ -96,9 +96,10 @@ final readonly class JournalHandler implements OperationHandler
         }
         $result = [];
         $this->store->atomic(function () use ($export, &$result) {
+            $exportedTopics = [];
             foreach ($export['project_ids'] as $id) {
                 $result[] = ['type' => 'project', 'record' => $this->store->redact($this->store->get('projects', $id))];
-                $types = ['tasks', 'boards', 'statuses', 'link_collections', 'runs'];
+                $types = ['topics', 'tasks', 'boards', 'statuses', 'link_collections', 'runs'];
                 if ($export['include_history']) {
                     $types[] = 'revisions';
                 }
@@ -108,6 +109,9 @@ final readonly class JournalHandler implements OperationHandler
                 foreach ($types as $type) {
                     foreach ($this->store->all($type, $id) as $row) {
                         $result[] = ['type' => $type, 'record' => $this->store->redact($row)];
+                        if ('topics' === $type) {
+                            $exportedTopics[$row['id']] = true;
+                        }
                     }
                 }
                 foreach ($this->store->all('runs', $id) as $run) {
@@ -116,6 +120,13 @@ final readonly class JournalHandler implements OperationHandler
                         if (null !== $report) {
                             $result[] = ['type' => 'run_report', 'record' => $this->store->redact($report)];
                         }
+                    }
+                }
+            }
+            if ($export['include_artifacts'] && [] !== $exportedTopics) {
+                foreach ($this->store->all('topic_artifacts') as $artifact) {
+                    if (isset($exportedTopics[$artifact['topic_id']])) {
+                        $result[] = ['type' => 'topic_artifacts', 'record' => $this->store->redact($artifact)];
                     }
                 }
             }
