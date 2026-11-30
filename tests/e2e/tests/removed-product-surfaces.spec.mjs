@@ -1,7 +1,7 @@
 import { createAgentSimulator, expect, recordEvidence, test } from '../support/fixtures.mjs';
 
 test('A35 workflow and label management are absent from the browser, JSON API, and MCP catalog', async ({ baseURL, ownerApi, ownerPage }) => {
-  test.info().annotations.push({ type: 'acceptance_ids', description: 'A35' });
+  test.info().annotations.push({ type: 'acceptance', description: 'A35' });
   const project = await ownerApi.createProject({ name: 'Entfernte Produktoberflächen A35' });
   const board = await ownerApi.ensureDefaultBoard(project.id);
   const task = await ownerApi.createTask(project.id, { title: 'Ticket ohne Workflows und Labels' });

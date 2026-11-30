@@ -153,7 +153,12 @@ test('A34 the owner assigns and starts one agent after creating and moving a tic
       task_revision: run.snapshot.task_revision,
       outcome: 'reported_success',
       summary,
-      artifacts: [{ kind: 'note', label: 'Prüfergebnis', text: 'Das manuelle Starten und Anzeigen des Agentenberichts wurden im E2E-Browserlauf beobachtet.' }],
+      artifacts: [{
+        kind: 'note',
+        label: 'Prüfergebnis',
+        text: 'Das manuelle Starten und Anzeigen des Agentenberichts wurden im E2E-Browserlauf beobachtet.',
+        criterion_ids: [task.criteria[0].id],
+      }],
       client_request_id: randomUUID(),
       expected_version: run.version,
     });
@@ -167,14 +172,30 @@ test('A34 the owner assigns and starts one agent after creating and moving a tic
   }
 
   await expect(executionPanel.getByText(summary, { exact: true })).toBeVisible();
+  const completedRun = await readUntil(ownerApi, `/runs/${runId}`, (item) => item.state === 'succeeded', 'Der akzeptierte MCP-Erfolg muss den T3-Lauf abschließen.');
+  expect(completedRun.report_ids).toEqual([reportId]);
+  const resultCard = executionPanel.locator('article').filter({ hasText: 'Auftragsergebnis' });
+  await expect(resultCard.getByText('Erfolg gemeldet', { exact: true })).toBeVisible();
+  await expect(resultCard.getByText('Abgeschlossen', { exact: true })).toBeVisible();
+  await ownerPage.getByRole('tab', { name: 'Details' }).click();
+  const detailsPanel = ownerPage.getByRole('tabpanel', { name: 'Details' });
+  await expect(detailsPanel.getByText('Agentenmeldung liegt vor', { exact: true })).toBeVisible();
+  await detailsPanel.getByRole('button', { name: 'Bestätigen', exact: true }).click();
+  await ownerPage.getByLabel('Begründung', { exact: true }).fill('Der Agentenbericht nennt den geprüften Ablauf und ist am Auftrag sichtbar.');
+  await ownerPage.getByRole('button', { name: 'Fachlich bestätigen', exact: true }).click();
+  await expect(detailsPanel.getByText('Menschlich bestätigt', { exact: true })).toBeVisible();
+  await ownerPage.getByRole('tab', { name: 'Ausführung' }).click();
+  await expect(resultCard.getByText('Erfolg gemeldet', { exact: true })).toBeVisible();
+  await expect(resultCard.getByText('Abgeschlossen', { exact: true })).toBeVisible();
   await ownerPage.screenshot({ path: test.info().outputPath('manual-agent-report.png'), fullPage: true });
   const finalRuns = await ownerApi.get(`/runs?task_id=${task.id}`);
   expect(finalRuns.response.status(), JSON.stringify(finalRuns.data)).toBe(200);
   expect(finalRuns.data.items).toHaveLength(1);
+  expect(finalRuns.data.items[0]).toMatchObject({ id: runId, state: 'succeeded' });
   expect((await qaMocks.t3Journal()).accepted_launches).toHaveLength(1);
   recordEvidence(
     'Ticketanlage und Statuswechsel starten keinen Auftrag. Eine zugeordnete Agentrolle beginnt erst nach dem ausdrücklichen Klick auf Auftrag starten.',
-    `MCP-T3 meldete genau einen neuen Thread erst nach dem Owner-Klick. Danach las der Agent Ticket und Auftrag, berichtete über runs_report_result und Falkenwarte zeigte denselben Ergebnisbericht im Ticket. Es entstand kein Folgeauftrag.`,
+    `MCP-T3 meldete genau einen neuen Thread erst nach dem Owner-Klick. Danach las der Agent Ticket und Auftrag, berichtete über runs_report_result und Falkenwarte zeigte denselben Ergebnisbericht im Ticket. Der Eigentümer bestätigte das zugeordnete Erfolgskriterium, worauf der Lauf im Browser als Abgeschlossen erschien. Es entstand kein Folgeauftrag.`,
   );
 });
 
