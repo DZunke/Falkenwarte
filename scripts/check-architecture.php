@@ -219,7 +219,7 @@ foreach ($expectedTaggedClasses as $tag => $requiredClasses) {
     }
 }
 
-$contexts = ['Portfolio', 'WorkManagement', 'Classification', 'AgentCatalog', 'Orchestration', 'Automation', 'Extensions', 'Metrics', 'Access'];
+$contexts = ['Portfolio', 'WorkManagement', 'AgentCatalog', 'Orchestration', 'Extensions', 'Access'];
 foreach ($contexts as $context) {
     if (!is_dir($root.'/src/'.$context.'/Domain')) {
         $errors[] = sprintf('Bounded context %s has no Domain layer directory.', $context);

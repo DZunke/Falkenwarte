@@ -1,14 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizeT3InBrowser, expect, recordEvidence, test } from '../support/fixtures.mjs';
 
-const completionPolicy = {
-  require_external_settled: true,
-  required_evidence_kinds: [],
-  required_criterion_ids: [],
-  require_human_phase_decision: false,
-  require_human_confirmed_evidence: false,
-};
-
 async function createConnection(ownerApi) {
   const created = await ownerApi.post('/connections', {
     name: `Scope QA ${randomUUID().slice(0, 8)}`,
@@ -70,7 +62,6 @@ async function createProfile(ownerApi, { connection, name, projectIds, allProjec
     max_parallel_runs: 1,
     prompt_template: 'Prüfe die projektspezifische Freigabe.',
     enabled: true,
-    default_run_completion_policy: completionPolicy,
     execution_target: executionTarget,
   });
   expect(created.response.status(), JSON.stringify(created.data)).toBe(201);
@@ -216,7 +207,7 @@ test('Eine globale Agentrolle erscheint nur bei passender aktiver T3-Projektbind
   await expect(ownerPage.getByRole('heading', { name: `Globale Rollenwahl ${suffix}` })).toBeVisible();
   await ownerPage.getByRole('tab', { name: 'Ausführung' }).click();
   const executionPanel = ownerPage.getByRole('tabpanel', { name: 'Ausführung' });
-  const rolePicker = executionPanel.getByRole('combobox', { name: 'Rollenprofil' });
+  const rolePicker = executionPanel.getByRole('combobox', { name: 'Agentrolle' });
   await expect(rolePicker).toBeVisible();
   await rolePicker.click();
   const roleOptions = ownerPage.getByRole('option');
@@ -224,26 +215,8 @@ test('Eine globale Agentrolle erscheint nur bei passender aktiver T3-Projektbind
   await expect(ownerPage.getByRole('option', { name: new RegExp(otherConnectionRole.name) })).toHaveCount(0);
   await ownerPage.keyboard.press('Escape');
 
-  await ownerPage.goto('/#/workflows');
-  await expect(ownerPage.getByRole('heading', { name: 'Workflows' })).toBeVisible();
-  const workflowForm = ownerPage.locator('[data-slot="card"]').filter({ hasText: 'Zwei-Phasen-Workflow' });
-  const workflowProjectPicker = workflowForm.getByLabel('Projekt');
-  await workflowProjectPicker.click();
-  await ownerPage.getByRole('option', { name: project.name, exact: true }).click();
-  await expect(workflowProjectPicker).toContainText(project.name);
-  await expect(workflowForm.getByText('Angeboten werden nur aktivierte Rollen, die für dieses Projekt freigegeben und an dieselbe T3-Verbindung gebunden sind.', { exact: true })).toBeVisible();
-  const workflowRolePicker = workflowForm.getByLabel('Agentrolle für beide Phasen');
-  await workflowRolePicker.click();
-  const workflowRoleOptions = ownerPage.getByRole('option');
-  await expect(workflowRoleOptions).toHaveText([
-    'Keine Rolle festlegen',
-    `${globalRole.name} · Implementierung`,
-  ]);
-  await expect(ownerPage.getByRole('option', { name: new RegExp(otherConnectionRole.name) })).toHaveCount(0);
-  await ownerPage.keyboard.press('Escape');
-
   recordEvidence(
-    'Eine globale Rolle wird für alle Projekte berücksichtigt, aber im Startselector nur angeboten, wenn das Projekt eine aktive Bindung an genau ihre T3-Verbindung hat.',
-    `Das gebundene Projekt ${project.id} bot die globale Rolle ${globalRole.id} mit Verbindung ${matchingConnection.id} als startbereit an. Dieselbe Auswahl im Workflowformular enthielt nur die globale Rolle dieser Verbindung; die ebenfalls globale Rolle mit anderer Verbindung ${otherConnection.id} fehlte in beiden Selektoren. Es wurde kein Auftrag gestartet.`,
+    'Eine Agentrolle steht im Ticket nur zur Auswahl, wenn das Projekt an dieselbe aktive T3-Verbindung gebunden ist.',
+    `Das gebundene Projekt ${project.id} bot die globale Rolle ${globalRole.id} mit Verbindung ${matchingConnection.id} als startbereit an. Die ebenfalls globale Rolle mit anderer Verbindung ${otherConnection.id} fehlte im Ticketselector. Es wurde kein Auftrag gestartet.`,
   );
 });

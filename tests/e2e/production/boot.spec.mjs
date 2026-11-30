@@ -42,11 +42,25 @@ test('A19 production container boots and preserves human tickets across restart'
   await expect(ownerPage.getByTestId('connection-check-result')).toContainText('Für die T3-Prüfung fehlt eine gültige OAuth-Anmeldung.', { timeout: 20_000 });
   await expect(ownerPage.getByRole('button', { name: /T3 ohne Zugang/ })).toContainText('Eingeschränkt');
   const dashboard = await ownerApi.get('/dashboard');
-  expect(dashboard.response.status()).toBe(200);
-  expect(dashboard.data.attention).toEqual(expect.arrayContaining([expect.objectContaining({
-    kind: 'auth', resource: expect.objectContaining({ resource_type: 'connection', id: disconnected.data.id }),
-  })]));
-  expect(dashboard.data.metrics.find((metric) => metric.key === 'human_attention')?.value).toBe(0);
+  expect(dashboard.response.status(), JSON.stringify(dashboard.data)).toBe(200);
+  expect(dashboard.data.projects).toContainEqual(expect.objectContaining({
+    id: project.id,
+    name: 'Manuelle Arbeit',
+    open_tasks: 1,
+    active_runs: 0,
+    completed_runs: 0,
+    problem_runs: 0,
+  }));
+  expect(dashboard.data.active_runs).toEqual([]);
+  expect(dashboard.data.problem_runs).toEqual([]);
+  expect(Date.parse(dashboard.data.computed_at)).not.toBeNaN();
+  await ownerPage.goto('/#/dashboard');
+  await expect(ownerPage.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
+  const projectCard = ownerPage.locator(`a[href="#/project/${project.id}/board"]`);
+  await expect(projectCard).toContainText('Manuelle Arbeit');
+  await expect(projectCard).toContainText('1 offen · 0 aktiv · 0 abgeschlossen');
+  await expect(ownerPage.getByText('Derzeit laufen keine T3-Aufträge.', { exact: true })).toBeVisible();
+  await expect(ownerPage.getByText('Keine gemeldeten T3-Probleme.', { exact: true })).toBeVisible();
   expect((await ownerPage.request.get('/healthz')).status()).toBe(200);
-  recordEvidence('Der Produktcontainer bedient den Browser ohne T3-/Decisions-Zugänge und ignoriert den QA-Fehlerpunkt.', 'Ein menschlich erstelltes Ticket war im privaten Live-Board sichtbar. Die Produktions-App akzeptierte die Änderung trotz Testheader. Eine ergänzte T3-Verbindung ohne Zugang zeigte anschließend die fehlende OAuth-Anmeldung an, und die App blieb erreichbar.');
+  recordEvidence('Der Produktcontainer bedient den Browser ohne T3-Zugang, zeigt die gespeicherte Projektübersicht und meldet einen Verbindungsausfall verständlich.', 'Ein menschlich erstelltes Ticket war im privaten Live-Board und in der Projektübersicht sichtbar. Die Produktions-App akzeptierte die Änderung trotz Testheader. Eine ergänzte T3-Verbindung ohne Zugang zeigte anschließend die fehlende OAuth-Anmeldung an; Übersicht und Health-Endpunkt blieben erreichbar.');
 });

@@ -310,7 +310,7 @@ test('Agentrollen können zwei Providerinstanzen desselben T3-Treibers samt Mode
 
   const generalProfile = await roleByName(ownerApi, targets[0].roleName);
   expect(generalProfile).toBeTruthy();
-  const preservedFields = ['id', 'name', 'icon_key', 'role', 'connection_id', 'allowed_project_ids', 'max_parallel_runs', 'prompt_template', 'enabled', 'default_run_completion_policy'];
+  const preservedFields = ['id', 'name', 'icon_key', 'role', 'connection_id', 'allowed_project_ids', 'max_parallel_runs', 'prompt_template', 'enabled'];
   const originalValues = Object.fromEntries(preservedFields.map((field) => [field, generalProfile[field]]));
   const generalArticle = ownerPage.getByRole('article').filter({ hasText: targets[0].roleName });
   await generalArticle.getByRole('button', { name: 'Ausführungsziel ändern', exact: true }).click();
@@ -460,54 +460,6 @@ test('gekürzte T3-Modelllisten lassen sich gezielt durchsuchen, bevor eine Roll
   recordEvidence(
     'Bei einem gekürzten T3-Modellkatalog wählt Falkenwarte kein möglicherweise falsches Modell automatisch aus; eine gezielte Suche kann die gewünschte Modell-ID laden.',
     'Die Browseransicht zeigte qa-review-featured zunächst als gekürzte Modellliste mit ausgelassenen Treffern, ließ das Speichern ohne Auswahl gesperrt und lud nach Suche nach qa-review-model den gezielten Treffer. Das Modell wurde ausdrücklich im Auswahlfeld gewählt; die Agentrollen-API speicherte codex_review und qa-review-model. Der T3-Mock protokollierte den weitergereichten Suchbegriff und den Treffer.',
-    { t3 },
-  );
-});
-
-test('ältere T3-Server behalten Projektstandard und bekannte manuelle Referenz-ID', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
-  test.setTimeout(150_000);
-  const { project, connection } = await configureBoundT3Project(ownerApi, ownerPage, baseURL, qaMocks, {
-    name: 'Legacy-Threadpicker',
-    scenario: 'without_thread_list',
-  });
-  const knownThreadId = 'qa-known-legacy-reference-thread';
-  await qaMocks.createExternalT3Activity({
-    threadId: knownThreadId,
-    runId: 'qa-known-legacy-reference-run',
-    externalProjectId: 'qa-t3-project-1',
-    title: 'Bekannter älterer T3-Thread',
-  });
-
-  await openRoles(ownerPage);
-  await selectRoleConnectionAndProject(ownerPage, connection.name, project.name);
-  const defaultRoleName = 'Legacy T3 Projektstandard';
-  await createRoleFromForm(ownerPage, defaultRoleName);
-  const defaultProfile = await roleByName(ownerApi, defaultRoleName);
-  expect(defaultProfile.execution_target).toEqual({ mode: 't3_project_default' });
-
-  await ownerPage.getByLabel(project.name, { exact: true }).check();
-  await ownerPage.getByLabel('Ausführungsziel in T3').click();
-  await ownerPage.getByRole('option', { name: 'Vorhandener Referenzthread', exact: true }).click();
-  await expect(ownerPage.getByRole('alert')).toContainText('Diese T3-Version stellt keine Threadliste bereit. Wähle den T3-Projektstandard oder gib eine bekannte Referenzthread-ID ein.');
-  await ownerPage.getByRole('button', { name: 'ID manuell eingeben', exact: true }).click();
-  const manualReference = ownerPage.getByLabel('T3-Referenzthread-ID');
-  await expect(manualReference).toBeVisible();
-  await manualReference.fill(knownThreadId);
-  const manualRoleName = 'Legacy T3 manuelle Referenz';
-  await createRoleFromForm(ownerPage, manualRoleName);
-  const manualProfile = await roleByName(ownerApi, manualRoleName);
-  expect(manualProfile.execution_target).toEqual({ mode: 't3_reference_thread', reference_thread_id: knownThreadId });
-
-  const t3 = await qaMocks.t3Journal();
-  const legacyRequests = t3.journal.filter((entry) => entry.scenario === 'without_thread_list');
-  const advertisedTools = legacyRequests.find((entry) => entry.method === 'tools/list' && entry.tool_names);
-  expect(advertisedTools, 'Der Mock muss die tatsächlich angefragte Legacy-Werkzeugliste belegen.').toBeTruthy();
-  expect(advertisedTools.tool_names).not.toContain('t3_thread_list');
-  expect(legacyRequests.some((entry) => entry.tool === 't3_thread_list')).toBe(false);
-  expect(t3.unexpected).toEqual([]);
-  recordEvidence(
-    'Bei älteren T3-Servern bleibt der Projektstandard ohne Threadlistenaufruf verfügbar; eine bekannte Referenzthread-ID lässt sich weiterhin manuell hinterlegen.',
-    `Der Server bewarb t3_thread_list nicht. Die Projektstandard-Rolle wurde gespeichert, und die bekannte ID ${knownThreadId} wurde als Referenzziel gespeichert, nachdem die Oberfläche den manuellen Fallback angezeigt hatte.`,
     { t3 },
   );
 });

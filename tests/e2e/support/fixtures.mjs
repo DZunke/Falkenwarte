@@ -88,12 +88,6 @@ export class OwnerApi {
     return data;
   }
 
-  async createLabel(projectId, { name, key, color, kind = 'topic', description = 'QA-Label für echte öffentliche Abläufe.' }) {
-    const { response, data } = await this.post(`/projects/${projectId}/labels`, { name, key, color, kind, description });
-    expect(response.status(), JSON.stringify(data)).toBe(201);
-    return data;
-  }
-
   async createTask(projectId, values = {}) {
     const { response, data } = await this.post(`/projects/${projectId}/tasks`, {
       title: values.title ?? 'QA Ticket',
@@ -102,7 +96,6 @@ export class OwnerApi {
       priority: values.priority ?? 'normal',
       criteria: values.criteria ?? [],
       ...(values.status_id ? { status_id: values.status_id } : {}),
-      ...(values.label_ids ? { label_ids: values.label_ids } : {}),
       ...(values.link_collections ? { link_collections: values.link_collections } : {}),
     });
     expect([201, 202], JSON.stringify(data)).toContain(response.status());
@@ -147,7 +140,7 @@ export class OwnerApi {
       .filter((statuses) => statuses.length > 0);
     const board = await this.post(`/projects/${projectId}/boards`, {
       name: 'QA-Board',
-      config: { filter: {}, sort: 'updated_at', group_by: 'status', swimlane_by: 'none', visible_fields: ['key', 'title', 'priority', 'labels', 'criteria'] },
+      config: { filter: {}, sort: 'updated_at', group_by: 'status', swimlane_by: 'none', visible_fields: ['key', 'title', 'priority', 'criteria'] },
       columns: grouped.map((statuses) => ({
         name: statuses[0].name,
         status_ids: statuses.map((status) => status.id),
@@ -285,10 +278,8 @@ export const test = base.extend({
       await resetStack(process.env.FALKENWARTE_STACK_CONTROL);
       const context = await playwrightRequest.newContext();
       try {
-        for (const url of [process.env.QA_DECISIONS_MOCK_URL, process.env.QA_T3_MOCK_URL]) {
-          const reset = await context.post(url + '/__qa/reset', { data: {} });
-          expect(reset.status()).toBe(200);
-        }
+        const reset = await context.post(process.env.QA_T3_MOCK_URL + '/__qa/reset', { data: {} });
+        expect(reset.status()).toBe(200);
       } finally {
         await context.dispose();
       }
@@ -315,7 +306,6 @@ export const test = base.extend({
     }
   },
   qaMocks: async ({}, use) => {
-    const decisionsURL = process.env.QA_DECISIONS_MOCK_URL ?? 'http://127.0.0.1:4310';
     const t3URL = process.env.QA_T3_MOCK_URL ?? 'http://127.0.0.1:4311';
     const alternateT3 = new URL(t3URL);
     const primaryPort = Number(alternateT3.port || (alternateT3.protocol === 'https:' ? 443 : 80));
@@ -327,16 +317,10 @@ export const test = base.extend({
       expect(response.status(), await response.text()).toBe(200);
     };
     try {
-      await reset(decisionsURL);
       await reset(t3URL);
       await use({
-        decisionsURL,
         t3URL,
         t3AlternateURL,
-        setDecisionsScenario: async (scenario) => {
-          const response = await context.post(`${decisionsURL}/__qa/scenario`, { data: { scenario } });
-          expect(response.status(), await response.text()).toBe(200);
-        },
         setT3Scenario: async (scenario) => {
           const response = await context.post(`${t3URL}/__qa/scenario`, { data: { scenario } });
           expect(response.status(), await response.text()).toBe(200);
@@ -360,10 +344,6 @@ export const test = base.extend({
           expect(response.status(), await response.text()).toBe(200);
           return response.json();
         },
-        releaseDecisions: async () => {
-          const response = await context.post(`${decisionsURL}/__qa/release`, { data: {} });
-          expect(response.status()).toBe(200);
-        },
         releaseT3: async () => {
           const response = await context.post(`${t3URL}/__qa/release`, { data: {} });
           expect(response.status()).toBe(200);
@@ -372,7 +352,6 @@ export const test = base.extend({
           const response = await context.post(`${t3URL}/__qa/agent-callback`, { data: configuration });
           expect(response.status()).toBe(200);
         },
-        decisionsJournal: async () => (await context.get(`${decisionsURL}/__qa/journal`)).json(),
         t3Journal: async () => (await context.get(`${t3URL}/__qa/journal`)).json(),
       });
     } finally {
@@ -384,32 +363,6 @@ export const test = base.extend({
 export { expect };
 
 function sanitizeMockJournal(name, journal) {
-  if (name === 'decisions') {
-    return {
-      service: 'decisions',
-      scenario: journal.scenario,
-      attempts: journal.attempts,
-      barrier_observed: journal.barrier_observed === true,
-      requests: journal.requests.map((entry) => ({
-        sequence: entry.sequence,
-        provider_request_id: entry.provider_request_id,
-        method: entry.method,
-        path: entry.path,
-        model: entry.model,
-        payload_keys: entry.payload_keys,
-        input_data_keys: entry.input_data_keys,
-        sensitive_payload_keys: entry.sensitive_payload_keys,
-        question_names: entry.question_names,
-        question_types: entry.question_types,
-        taxonomy_version: entry.taxonomy_version,
-        authorization_present: entry.authorization_present,
-        authorization_valid: entry.authorization_valid,
-        scenario: entry.scenario,
-        validation_error: entry.validation_error,
-        outcome: entry.outcome,
-      })),
-    };
-  }
   if (name === 't3') {
     return {
       service: 't3-mcp',
@@ -432,6 +385,7 @@ function sanitizeMockJournal(name, journal) {
         thread_list_cursor: entry.thread_list_cursor ?? null,
         thread_list_limit: entry.thread_list_limit ?? null,
         thread_list_result_threads: entry.thread_list_result_threads ?? null,
+        thread_send_target_thread_id: entry.thread_send_target_thread_id ?? null,
         outcome: entry.outcome,
         launch_payload_hash: entry.launch_payload_hash ?? null,
       })),

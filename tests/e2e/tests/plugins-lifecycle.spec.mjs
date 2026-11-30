@@ -4,14 +4,6 @@ import { authorizeT3InBrowser, createAgentSimulator, expect, recordEvidence, tes
 const LINK_NOTES = 'falkenwarte.link-notes';
 const T3_BRIDGE = 'falkenwarte.t3-mcp-bridge';
 const QA_DEPENDENT = 'falkenwarte.qa-bridge-dependent';
-const runPolicy = {
-  require_external_settled: true,
-  required_evidence_kinds: [],
-  required_criterion_ids: [],
-  require_human_phase_decision: false,
-  require_human_confirmed_evidence: false,
-};
-
 async function readUntil(ownerApi, route, matches, description, timeout = 45_000) {
   let current;
   await expect.poll(async () => {
@@ -246,7 +238,6 @@ async function createProfile(ownerApi, name, project, connectionId) {
     max_parallel_runs: 1,
     prompt_template: 'Prüfe den isolierten A18-Lifecycle-Auftrag.',
     enabled: true,
-    default_run_completion_policy: runPolicy,
     execution_target: { mode: 't3_project_default' },
   });
   expect(result.response.status(), JSON.stringify(result.data)).toBe(201);
@@ -271,7 +262,6 @@ test('A18 T3-Bridge-Drain sperrt neue Starts, hält aktive Runs beobachtbar und 
   await qaMocks.setT3Scenario('run_pending');
   const acceptedRun = await ownerApi.post(`/tasks/${taskA.id}/runs`, {
     agent_profile_id: profileA.id,
-    stage: 'implementation',
     task_revision: runTask.version,
   }, { version: runTask.version });
   expect(acceptedRun.response.status(), JSON.stringify(acceptedRun.data)).toBe(202);
@@ -323,7 +313,6 @@ test('A18 T3-Bridge-Drain sperrt neue Starts, hält aktive Runs beobachtbar und 
   const blockedTask = (await ownerApi.get(`/tasks/${taskB.id}`)).data;
   const blockedStart = await ownerApi.post(`/tasks/${taskB.id}/runs`, {
     agent_profile_id: profileB.id,
-    stage: 'implementation',
     task_revision: blockedTask.version,
   }, { version: blockedTask.version });
   expect(blockedStart.response.status(), JSON.stringify(blockedStart.data)).toBe(409);

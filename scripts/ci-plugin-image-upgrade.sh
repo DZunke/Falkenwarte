@@ -121,17 +121,17 @@ export FALKENWARTE_IMAGE_REF="$(image_id "$qa_image")"
 if [[ ${FALKENWARTE_QA_IMAGES_PREBUILT:-0} != 1 ]]; then
     "${compose_test[@]}" build t3-mock e2e
 fi
-"${compose_test[@]}" up --detach --no-build --wait --wait-timeout 240 app decisions-mock t3-mock
+"${compose_test[@]}" up --detach --no-build --wait --wait-timeout 240 app t3-mock
 "${compose_test[@]}" exec -T app sh -ec 'test "$APP_ENV" = test; test -s /app/tests/Fixtures/Plugins/manifest.json'
 run_phase plans test standard tests/e2e/tests/plugin-install-plans.spec.mjs
 run_phase prepare test plugin-upgrade tests/e2e/plugin-upgrade/plugin-removal-image-upgrade.spec.mjs
 
-"${compose_test[@]}" stop --timeout 15 app decisions-mock t3-mock
+"${compose_test[@]}" stop --timeout 15 app t3-mock
 "${compose_test[@]}" rm -f app >/dev/null
 export FALKENWARTE_IMAGE="$production_image"
 export FALKENWARTE_IMAGE_REF="$production_id"
 "${compose_prod[@]}" up --detach --no-build --force-recreate --wait --wait-timeout 180 app
-"${compose_prod[@]}" exec -T app sh -ec 'test "$APP_ENV" = prod; test ! -e /app/tests; test -z "$DECISIONS_API_KEY"; test -z "$T3_MOCK_URL"'
+"${compose_prod[@]}" exec -T app sh -ec 'test "$APP_ENV" = prod; test ! -e /app/tests; test -z "$T3_MOCK_URL"'
 run_phase verify prod plugin-upgrade tests/e2e/plugin-upgrade/plugin-removal-image-upgrade.spec.mjs
 
 export FALKENWARTE_IMAGE="$qa_image"
@@ -145,7 +145,7 @@ export FALKENWARTE_IMAGE_REF="$production_id"
 "${compose_test[@]}" stop --timeout 15 app
 "${compose_test[@]}" rm -f app >/dev/null
 "${compose_prod[@]}" up --detach --no-build --force-recreate --wait --wait-timeout 180 app
-"${compose_prod[@]}" exec -T app sh -ec 'test "$APP_ENV" = prod; test ! -e /app/tests; test -z "$DECISIONS_API_KEY"; test -z "$T3_MOCK_URL"'
+"${compose_prod[@]}" exec -T app sh -ec 'test "$APP_ENV" = prod; test ! -e /app/tests; test -z "$T3_MOCK_URL"'
 run_phase verify-after-readback prod plugin-upgrade tests/e2e/plugin-upgrade/plugin-removal-image-upgrade.spec.mjs
 
 printf 'Plugin image-upgrade reports written to %s\n' "$evidence"

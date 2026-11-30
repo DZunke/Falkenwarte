@@ -385,7 +385,7 @@ function launch(namespace, args, scenario) {
   const number = Object.keys(state.acceptedLaunches).length + 1;
   const threadId = `qa-t3-thread-${number}`;
   const runId = `qa-t3-run-${number}`;
-  const runStatus = scenario === 'run_pending' ? 'running' : 'completed';
+  const runStatus = ['run_pending', 'run_waiting_input', 'run_permission'].includes(scenario) ? 'running' : 'completed';
   const value = {
     threadId,
     projectId: args.projectId ?? 'qa-t3-project-1',
@@ -406,6 +406,7 @@ function launch(namespace, args, scenario) {
     threadId,
     status: runStatus,
     result: runStatus === 'completed' ? 'reported_success' : null,
+    kind: 'launch',
     namespace,
     providerInstanceId: modelSelection.instanceId,
     model: modelSelection.model,
@@ -500,6 +501,48 @@ function callTool(namespace, name, args, scenario) {
     const launchEntry = Object.values(state.acceptedLaunches).find((entry) => entry.response.threadId === args.threadId);
     const externalActivity = Object.values(state.externalActivities).find((entry) => entry.threadId === args.threadId);
     if (!launchEntry && !externalActivity) return { result: toolError('resource_not_found', 'T3 thread was not found.') };
+    for (const run of Object.values(state.runs).filter((candidate) => candidate.threadId === args.threadId)) {
+      if (run.kind === 'launch' && run.status === 'running' && !run.questionIssued && scenario === 'run_waiting_input') {
+        run.status = 'waiting_input';
+        run.questionIssued = true;
+        run.pendingInput = {
+          id: 'qa-question-1',
+          kind: 'question',
+          summary: 'Der Agent benötigt eine fachliche Entscheidung, bevor er fortfahren kann.',
+          questions: [{
+            id: 'qa-question-scope',
+            question: 'Welche Zielgruppe soll die Ausgabe zuerst erreichen?',
+            options: [
+              { value: 'readers', label: 'Leserinnen und Leser' },
+              { value: 'editors', label: 'Redaktion' },
+            ],
+            multiSelect: false,
+            allowCustom: false,
+          }],
+          addressedTo: 'requester',
+          answerableViaApi: true,
+        };
+      }
+      if (run.kind === 'launch' && run.status === 'running' && !run.questionIssued && scenario === 'run_permission') {
+        run.status = 'waiting_input';
+        run.questionIssued = true;
+        run.pendingInput = {
+          id: 'qa-permission-1',
+          kind: 'permission',
+          summary: 'T3 benötigt die Freigabe für eine geschützte Datei.',
+          url: `https://t3.example.test/projects/qa-t3-project-1/threads/${encodeURIComponent(args.threadId)}`,
+          questions: [],
+          addressedTo: 'owner',
+          answerableViaApi: false,
+        };
+      }
+      if (run.kind === 'followup' && run.status === 'running' && !run.followupObserved) {
+        run.status = 'completed';
+        run.result = 'reported_success';
+        run.completedAt = new Date().toISOString();
+        run.followupObserved = true;
+      }
+    }
     const recentRuns = Object.entries(state.runs)
       .filter(([, run]) => run.threadId === args.threadId)
       .map(([runId, run], index) => ({
@@ -511,6 +554,7 @@ function callTool(namespace, name, args, scenario) {
         requestedAt: run.requestedAt ?? new Date().toISOString(),
         startedAt: run.status === 'queued' ? null : run.startedAt ?? new Date().toISOString(),
         completedAt: ['completed', 'failed', 'cancelled', 'interrupted'].includes(run.status) ? run.completedAt ?? new Date().toISOString() : null,
+        ...(run.pendingInput ? { pendingInput: run.pendingInput } : {}),
       }));
     const modelSelection = launchEntry?.response.modelSelection ?? { instanceId: 'codex_general', model: 'qa-general-model' };
     const latestRun = recentRuns.at(-1);
@@ -522,7 +566,7 @@ function callTool(namespace, name, args, scenario) {
       creationSource: launchEntry ? 'mcp' : 'web',
       status: latestRun?.status ?? 'idle',
       latestRunId: latestRun?.runId ?? null,
-      activeRunId: latestRun && ['queued', 'running'].includes(latestRun.status) ? latestRun.runId : null,
+      activeRunId: latestRun && ['queued', 'running', 'waiting_input'].includes(latestRun.status) ? latestRun.runId : null,
       providerInstanceId: modelSelection.instanceId,
       model: scenario === 'reference_missing_model' ? '' : modelSelection.model,
       runtimeMode: 'full-access',
@@ -537,7 +581,7 @@ function callTool(namespace, name, args, scenario) {
       itemCount: 0,
       pendingRequestCount: 0,
       archived: false,
-      settled: Boolean(latestRun && !['queued', 'running'].includes(latestRun.status)),
+      settled: Boolean(latestRun && !['queued', 'running', 'waiting_input'].includes(latestRun.status)),
       settledAt: null,
       snoozed: false,
       snoozedUntil: null,
@@ -563,10 +607,34 @@ function callTool(namespace, name, args, scenario) {
     }
     const runId = `qa-t3-run-${Object.keys(state.runs).length + 1}`;
     const response = { threadId: args.threadId, runId, status: 'queued', clientRequestId: args.clientRequestId };
+    const hasOpenQuestion = Object.values(state.runs).some((run) => run.threadId === args.threadId && run.pendingInput?.kind === 'question');
+    if (scenario === 'run_permission' && Object.values(state.runs).some((run) => run.threadId === args.threadId && run.pendingInput?.kind === 'permission')) {
+      return { result: toolError('permission_in_t3', 'Permission requests must be resolved in the T3 interface.') };
+    }
+    if (scenario === 'run_waiting_input' && hasOpenQuestion) {
+      const sourceRun = Object.values(state.runs).find((run) => run.threadId === args.threadId && run.kind === 'launch');
+      for (const run of Object.values(state.runs)) {
+        if (run.threadId === args.threadId && run.pendingInput?.kind === 'question') run.pendingInput = null;
+      }
+      response.status = 'running';
+      state.runs[runId] = {
+        threadId: args.threadId,
+        status: 'running',
+        result: null,
+        kind: 'followup',
+        namespace,
+        providerInstanceId: sourceRun?.providerInstanceId ?? 'codex_general',
+        model: sourceRun?.model ?? 'qa-general-model',
+        requestedAt: new Date().toISOString(),
+      };
+      state.acceptedMessages[key] = { payloadHash, response };
+      persist();
+      return { result: toolResult(response) };
+    }
     state.acceptedMessages[key] = { payloadHash, response };
-    const runStatus = scenario === 'run_pending' ? 'running' : 'completed';
+    const runStatus = ['run_pending', 'run_waiting_input', 'run_permission'].includes(scenario) ? 'running' : 'completed';
     response.status = runStatus === 'running' ? 'running' : 'queued';
-    state.runs[runId] = { threadId: args.threadId, status: runStatus, result: runStatus === 'completed' ? 'reported_success' : null, namespace };
+    state.runs[runId] = { threadId: args.threadId, status: runStatus, result: runStatus === 'completed' ? 'reported_success' : null, kind: 'followup', namespace };
     persist();
     return { result: toolResult(response) };
   }
@@ -759,6 +827,9 @@ async function mcpRequest(request, response) {
       ...entry,
       outcome: outcome.unexpected ? 'unexpected_tool' : outcome.result.isError ? 'tool_error' : 'success',
       launch_payload_hash: name === 't3_thread_launch' ? hash(args) : undefined,
+      ...(name === 't3_thread_send' ? {
+        thread_send_target_thread_id: args.threadId ?? null,
+      } : {}),
       ...(name === 't3_thread_list' ? {
         thread_list_project_id: args.projectId ?? null,
         thread_list_cursor: args.cursor ?? null,
@@ -856,7 +927,7 @@ const handleRequest = async (request, response) => {
   if (pathname === '/__qa/reset' && request.method === 'POST') {
     const body = await readJson(request);
     const next = body?.scenario ?? 'default';
-    if (next !== 'default' && !faultIds.has(next) && !['unknown_capability', 'unknown_run_state', 'lost_reply_then_hold_retry', 'hold_retry', 'run_pending', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'].includes(next)) return sendJson(response, 400, { error: `Unknown T3 scenario: ${next}`, available: [...faultIds, 'run_pending', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'] });
+    if (next !== 'default' && !faultIds.has(next) && !['unknown_capability', 'unknown_run_state', 'lost_reply_then_hold_retry', 'hold_retry', 'run_pending', 'run_waiting_input', 'run_permission', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'].includes(next)) return sendJson(response, 400, { error: `Unknown T3 scenario: ${next}`, available: [...faultIds, 'run_pending', 'run_waiting_input', 'run_permission', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'] });
     state = { ...emptyState(), scenario: next };
     waitingLaunches = [];
     agentCallback = null;
@@ -866,7 +937,7 @@ const handleRequest = async (request, response) => {
   if (pathname === '/__qa/scenario' && request.method === 'POST') {
     const body = await readJson(request);
     const next = body?.scenario;
-    if (next !== 'default' && !faultIds.has(next) && !['unknown_capability', 'unknown_run_state', 'lost_reply_then_hold_retry', 'hold_retry', 'run_pending', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'].includes(next)) return sendJson(response, 400, { error: `Unknown T3 scenario: ${next}`, available: [...faultIds, 'run_pending', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'] });
+    if (next !== 'default' && !faultIds.has(next) && !['unknown_capability', 'unknown_run_state', 'lost_reply_then_hold_retry', 'hold_retry', 'run_pending', 'run_waiting_input', 'run_permission', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'].includes(next)) return sendJson(response, 400, { error: `Unknown T3 scenario: ${next}`, available: [...faultIds, 'run_pending', 'run_waiting_input', 'run_permission', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'] });
     state.scenario = next;
     persist();
     return sendJson(response, 200, { scenario: state.scenario });

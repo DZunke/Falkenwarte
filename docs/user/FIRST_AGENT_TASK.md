@@ -68,7 +68,7 @@ Wähle danach **Ausführung**, wenn du eine Agentrolle zuordnen möchtest. Die Z
 
 ## 9. Den Agenten manuell starten
 
-Öffne das Ticket und wechsle zu **Ausführung**. Wähle die Agentrolle und klicke auf **Agent zuordnen**, um die Auswahl zu speichern. Die Providerinstanz und das Modell prüfst du in **Agentrollen** bei der gewählten Rolle. Klicke erst auf **Auftrag starten**, wenn der Agent arbeiten soll.
+Öffne das Ticket und wechsle zu **Ausführung**. Wähle die Agentrolle und klicke auf **Agent zuordnen**, um die Auswahl zu speichern. Unter **T3-Ziel** siehst du die gespeicherte Auswahl. Bei einer benannten Providerinstanz stehen dort auch Modell und Reasoning-Level. Klicke erst auf **Auftrag starten**, wenn der Agent arbeiten soll.
 
 Unter **Aufträge dieses Tickets** siehst du zunächst die Übertragung, dann den T3-Status. Mit **Aktualisieren** kannst du den Stand neu laden. T3-Berechtigungsanfragen bestätigst du im zugehörigen T3-Thread.
 

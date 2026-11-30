@@ -1,14 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizeT3InBrowser, createAgentSimulator, expect, recordEvidence, test } from '../support/fixtures.mjs';
 
-const defaultPolicy = {
-  require_external_settled: true,
-  required_evidence_kinds: [],
-  required_criterion_ids: [],
-  require_human_phase_decision: false,
-  require_human_confirmed_evidence: false,
-};
-
 async function readUntil(ownerApi, route, matches, description, timeout = 45_000) {
   let current;
   await expect.poll(async () => {
@@ -18,22 +10,6 @@ async function readUntil(ownerApi, route, matches, description, timeout = 45_000
     return matches(current);
   }, { timeout, message: description }).toBe(true);
   return current;
-}
-
-async function dashboardAttentionCount(ownerApi) {
-  const dashboard = await ownerApi.get('/dashboard');
-  expect(dashboard.response.status(), JSON.stringify(dashboard.data)).toBe(200);
-  const metric = dashboard.data.metrics.find((item) => item.key === 'human_attention');
-  expect(metric, 'The dashboard exposes its human-attention KPI.').toBeTruthy();
-  return metric.value;
-}
-
-async function expectDashboardAttention(ownerApi, ownerPage, expected) {
-  expect(await dashboardAttentionCount(ownerApi)).toBe(expected);
-  await ownerPage.goto('/#/dashboard');
-  const kpi = ownerPage.locator('dl[aria-label="Arbeitsstand"]');
-  const attentionValue = kpi.locator('dd').nth(1);
-  await expect(attentionValue).toHaveText(String(expected));
 }
 
 async function configureT3(ownerApi, ownerPage, baseURL, qaMocks, name = 'T3 E2E') {
@@ -101,7 +77,7 @@ async function authorizeAndCheckT3Connection(ownerApi, ownerPage, baseURL, qaMoc
   return { ...authorized, id: created.data.id };
 }
 
-async function createProfile(ownerApi, ownerPage, baseURL, project, connection, suffix = 'QA', executionTarget = { mode: 't3_project_default' }, completionPolicy = defaultPolicy) {
+async function createProfile(ownerApi, ownerPage, baseURL, project, connection, suffix = 'QA', executionTarget = { mode: 't3_project_default' }) {
   const name = `T3 Rolle ${suffix}`;
   const result = await ownerApi.post('/agent-profiles', {
     name,
@@ -112,7 +88,6 @@ async function createProfile(ownerApi, ownerPage, baseURL, project, connection, 
     max_parallel_runs: 1,
     prompt_template: 'Berichte Beobachtungen über den Falkenwarte-MCP-Server.',
     enabled: true,
-    default_run_completion_policy: completionPolicy,
     execution_target: executionTarget,
   });
   expect(result.response.status(), JSON.stringify(result.data)).toBe(201);
@@ -135,82 +110,10 @@ async function createProfileRecord(ownerApi, project, connection, name, executio
     max_parallel_runs: 1,
     prompt_template: 'Berichte Beobachtungen über den Falkenwarte-MCP-Server.',
     enabled: true,
-    default_run_completion_policy: defaultPolicy,
     execution_target: executionTarget,
   });
   expect(result.response.status(), JSON.stringify(result.data)).toBe(201);
   return result.data;
-}
-
-async function configureAmbiguousRouting(ownerApi, project, profile) {
-  const topic = await ownerApi.createLabel(project.id, {
-    key: `topic.t3qa-${randomUUID().slice(0, 6)}`,
-    name: 'T3-Abnahme',
-    color: '#7C97B6',
-    kind: 'topic',
-  });
-  const workflowLabels = [
-    await ownerApi.createLabel(project.id, { key: `workflow.t3qa-a-${randomUUID().slice(0, 6)}`, name: 'T3-Bearbeitung', color: '#C89562', kind: 'workflow' }),
-    await ownerApi.createLabel(project.id, { key: `workflow.t3qa-b-${randomUUID().slice(0, 6)}`, name: 'T3-Dokumentation', color: '#8FA78E', kind: 'workflow' }),
-  ];
-  const workflows = [];
-  for (const name of ['T3-Bearbeitungsablauf', 'T3-Dokumentationsablauf']) {
-    const created = await ownerApi.post('/workflows', {
-      project_id: project.id,
-      name,
-      preset_id: 'manual',
-      stages: [{
-        id: 'work',
-        kind: 'implementation',
-        name: 'Bearbeitung',
-        agent_profile_id: profile.id,
-        entry_conditions: [],
-        run_completion_policy: { ...defaultPolicy, require_human_phase_decision: true },
-      }],
-      transitions: [],
-      limits: { max_repair_rounds: 1, max_depth: 1, max_parallel_runs: 1, max_total_seconds: 3600 },
-      enabled: true,
-    });
-    expect(created.response.status(), JSON.stringify(created.data)).toBe(201);
-    workflows.push(created.data.workflow ?? created.data);
-  }
-  const routing = await ownerApi.get(`/projects/${project.id}/routing-rules`);
-  expect(routing.response.status(), JSON.stringify(routing.data)).toBe(200);
-  const savedRouting = await ownerApi.put(`/projects/${project.id}/routing-rules`, {
-    rules: workflowLabels.map((label, index) => ({
-      workflow_label_id: label.id,
-      workflow_id: workflows[index].id,
-      workflow_definition_version: workflows[index].definition_version ?? 1,
-    })),
-    on_unresolved: 'needs_human_decision',
-  }, { version: routing.data.version });
-  expect(savedRouting.response.status(), JSON.stringify(savedRouting.data)).toBe(200);
-
-  const secret = await ownerApi.post('/secret-references', { label: 'T3 A27 Decisions', value: 'qa-decisions-token' });
-  expect(secret.response.status(), JSON.stringify(secret.data)).toBe(201);
-  const currentConfiguration = await ownerApi.get('/decision-configuration');
-  expect(currentConfiguration.response.status(), JSON.stringify(currentConfiguration.data)).toBe(200);
-  const configuration = await ownerApi.put('/decision-configuration', {
-    secret_reference_id: secret.data.id,
-    timeout_ms: 5000,
-    max_attempts: 2,
-    max_requests_per_hour: 100,
-  }, { version: currentConfiguration.data.version });
-  expect(configuration.response.status(), JSON.stringify(configuration.data)).toBe(200);
-  const currentPolicy = await ownerApi.get(`/projects/${project.id}/decision-policy`);
-  expect(currentPolicy.response.status(), JSON.stringify(currentPolicy.data)).toBe(200);
-  const policy = await ownerApi.put(`/projects/${project.id}/decision-policy`, {
-    enabled_for_manual: false,
-    requirements: [],
-    minimum_choice_probability: 0.65,
-    minimum_choice_confidence: 0.65,
-    minimum_choice_margin: 0.15,
-    positive_tag_threshold: 0.7,
-    missing_field_threshold: 0.7,
-    max_clarification_rounds: 3,
-  }, { version: currentPolicy.data.version });
-  expect(policy.response.status(), JSON.stringify(policy.data)).toBe(200);
-  return { topic, workflowLabels, workflows };
 }
 
 async function createReportingAgent(ownerApi, project, baseURL) {
@@ -262,14 +165,50 @@ async function reportThroughMcp(agent, run, task, ownerApi = null) {
   return result.structuredContent;
 }
 
-async function requestRun(ownerApi, task, profile, stage = 'implementation') {
+async function requestRun(ownerApi, task, profile) {
   const result = await ownerApi.post(`/tasks/${task.id}/runs`, {
     agent_profile_id: profile.id,
-    stage,
     task_revision: task.version,
   }, { version: task.version });
   expect(result.response.status(), JSON.stringify(result.data)).toBe(202);
   return result.data.run_id ?? result.data.resource?.id;
+}
+
+async function prepareOwnerStartedTask(ownerApi, ownerPage, baseURL, qaMocks, suffix) {
+  const { project, connection } = await configureT3(ownerApi, ownerPage, baseURL, qaMocks, suffix);
+  const profile = await createProfile(ownerApi, ownerPage, baseURL, project, connection, `${suffix} Rolle`);
+  const board = await ownerApi.ensureDefaultBoard(project.id);
+  const taskResult = await createReadyTask(ownerApi, project.id, `${suffix} Auftrag`);
+  const currentTask = await ownerApi.get(`/tasks/${taskResult.id}`);
+  expect(currentTask.response.status(), JSON.stringify(currentTask.data)).toBe(200);
+  const assigned = await ownerApi.post(`/tasks/${taskResult.id}/assignment`, {
+    agent_profile_id: profile.id,
+    requested_role: null,
+  }, { version: currentTask.data.version });
+  expect(assigned.response.status(), JSON.stringify(assigned.data)).toBe(200);
+  const task = await readUntil(ownerApi, `/tasks/${taskResult.id}`, (item) => item.agent_profile_id === profile.id);
+  const runsBeforeStart = await ownerApi.get(`/runs?task_id=${task.id}`);
+  expect(runsBeforeStart.response.status(), JSON.stringify(runsBeforeStart.data)).toBe(200);
+  expect(runsBeforeStart.data.items).toEqual([]);
+  expect((await qaMocks.t3Journal()).accepted_launches).toEqual([]);
+
+  await ownerPage.goto(`/#/project/${project.id}/board`);
+  await ownerPage.getByRole('button', { name: board.name, exact: true }).click();
+  await ownerPage.getByText(task.title, { exact: true }).click();
+  await expect(ownerPage.getByRole('heading', { name: task.title })).toBeVisible();
+  await ownerPage.getByRole('tab', { name: 'Ausführung' }).click();
+  const executionPanel = ownerPage.getByRole('tabpanel', { name: 'Ausführung' });
+  await expect(executionPanel.getByRole('combobox', { name: 'Agentrolle' })).toContainText(profile.name);
+  const startResponsePromise = ownerPage.waitForResponse((response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `${ownerApi.apiPrefix}/tasks/${task.id}/runs`);
+  await executionPanel.getByRole('button', { name: 'Auftrag starten', exact: true }).click();
+  const startResponse = await startResponsePromise;
+  expect(startResponse.status()).toBe(202);
+  const startBody = await startResponse.json();
+  const runId = startBody.run_id ?? startBody.resource?.id;
+  expect(runId).toBeTruthy();
+
+  return { project, connection, profile, task, runId, executionPanel };
 }
 
 test('A09/A10 T3 OAuth and MCP launch replay preserve one immutable dispatch', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
@@ -294,7 +233,7 @@ test('A09/A10 T3 OAuth and MCP launch replay preserve one immutable dispatch', a
     expect(dispatched.attempts[0].external_thread_id).toBe(t3.accepted_launches[0].response.threadId);
 
     await reportThroughMcp(reporter.agent, dispatched, task, ownerApi);
-    const completed = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'succeeded', 'T3-Endzustand und Agentmeldung müssen gemeinsam den Phasenabschluss ergeben.');
+    const completed = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'succeeded', 'T3-Endzustand und Agentmeldung müssen den Auftrag abschließen.');
     expect(completed.report_ids).toHaveLength(1);
     expect(completed.attempts[0].external_thread_id).toBe(dispatched.attempts[0].external_thread_id);
     recordEvidence(
@@ -366,224 +305,126 @@ test('A11/A30 early agent report and new OAuth namespace do not create a second 
   }
 });
 
-test('M4 workflow phase waits for an owner decision and does not close the task', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
-  test.setTimeout(150_000);
-  const { project, connection } = await configureT3(ownerApi, ownerPage, baseURL, qaMocks, 'Workflow T3');
-  const profile = await createProfile(ownerApi, ownerPage, baseURL, project, connection, 'Workflow');
-  const workflowResult = await ownerApi.post('/workflows', {
-    project_id: project.id,
-    name: 'QA Phase mit Freigabe',
-    preset_id: 'manual',
-    stages: [{
-      id: 'implementation',
-      kind: 'implementation',
-      name: 'Bearbeitung',
-      agent_profile_id: profile.id,
-      entry_conditions: [],
-      run_completion_policy: { ...defaultPolicy, require_human_phase_decision: true },
-    }],
-    transitions: [],
-    limits: { max_repair_rounds: 1, max_depth: 1, max_parallel_runs: 1, max_total_seconds: 3600 },
-    enabled: true,
+test('E09/A34 the owner answers an agent question in the existing T3 run', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
+  test.setTimeout(180_000);
+  test.info().annotations.push({ type: 'acceptance', description: 'A34' });
+  test.info().annotations.push({ type: 'scenario', description: 'E09' });
+  await qaMocks.setT3Scenario('run_waiting_input');
+  const { task, runId, executionPanel } = await prepareOwnerStartedTask(ownerApi, ownerPage, baseURL, qaMocks, 'Rückfrage');
+
+  const waitingRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'waiting_input' && run.pending_input?.kind === 'question', 'T3 muss auf eine beantwortbare Agentenrückfrage warten.');
+  expect(waitingRun.pending_input).toMatchObject({
+    kind: 'question',
+    answerable_via_api: true,
+    questions: [expect.objectContaining({
+      id: expect.any(String),
+      question: expect.any(String),
+      options: expect.arrayContaining([expect.objectContaining({ value: expect.any(String), label: expect.any(String) })]),
+    })],
   });
-  expect(workflowResult.response.status(), JSON.stringify(workflowResult.data)).toBe(201);
-  const workflow = workflowResult.data.workflow ?? workflowResult.data;
-  const taskResult = await createReadyTask(ownerApi, project.id, 'Workflow Phase prüfen');
-  const task = (await ownerApi.get(`/tasks/${taskResult.id}`)).data;
-  const start = await ownerApi.post(`/tasks/${task.id}/workflow-instances`, {
-    workflow_id: workflow.id,
-    definition_version: workflow.definition_version,
-    task_revision: task.version,
-  }, { version: task.version });
-  expect(start.response.status(), JSON.stringify(start.data)).toBe(202);
-  const instanceId = start.data.resource?.id ?? start.data.instance_id;
-  const started = await readUntil(ownerApi, `/workflow-instances/${instanceId}`, (instance) => instance.run_ids.length === 1, 'Der Workflow muss die eingefrorene erste Phase als Run anlegen.');
-  const runId = started.run_ids[0];
-  const reporter = await createReportingAgent(ownerApi, project, baseURL);
+  const question = waitingRun.pending_input.questions[0];
+  const option = question.options[0];
+  await expect(executionPanel.getByRole('heading', { name: 'Rückfrage zu diesem Auftrag' })).toBeVisible();
+  await expect(executionPanel.getByText(waitingRun.pending_input.summary, { exact: true })).toBeVisible();
+  const answer = executionPanel.getByRole('combobox', { name: question.question });
+  await answer.click();
+  await ownerPage.getByRole('option', { name: option.label, exact: true }).click();
 
-  try {
-    const runBeforeReport = await readUntil(ownerApi, `/runs/${runId}`, (run) => ['running', 'verifying'].includes(run.state));
-    await reportThroughMcp(reporter.agent, runBeforeReport, task, ownerApi);
-    const awaitingApproval = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'verifying' && run.status_reason?.includes('Eigentümerentscheidung'));
-    const approvalRequest = await ownerApi.post(`/runs/${runId}/approvals`, {
-      kind: 'completion',
-      result_digest: awaitingApproval.result_digest,
-      reason: 'Gemeldeten Phasenabschluss prüfen.',
-    }, { version: awaitingApproval.version });
-    expect(approvalRequest.response.status(), JSON.stringify(approvalRequest.data)).toBe(201);
-    const approval = approvalRequest.data;
-    const decision = await ownerApi.post(`/approvals/${approval.id}/decision`, {
-      decision: 'approved',
-      result_digest: awaitingApproval.result_digest,
-      reason: 'Gemeldeter Ergebnisstand für diese Phase angenommen.',
-    }, { version: approval.version });
-    expect(decision.response.status(), JSON.stringify(decision.data)).toBe(200);
+  const inputResponsePromise = ownerPage.waitForResponse((response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `${ownerApi.apiPrefix}/runs/${runId}/input`);
+  await executionPanel.getByRole('button', { name: 'Antwort senden', exact: true }).click();
+  const inputResponse = await inputResponsePromise;
+  expect(inputResponse.status()).toBe(202);
+  const resumedRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'verifying'
+    && run.pending_input === null && run.latest_input_delivery?.status === 'sent', 'Die Owner-Antwort muss an denselben T3-Thread zugestellt werden.');
+  expect(resumedRun.id).toBe(runId);
+  expect(resumedRun.attempt_no).toBe(waitingRun.attempt_no);
+  expect(resumedRun.attempts[0].external_thread_id).toBe(waitingRun.attempts[0].external_thread_id);
+  expect(resumedRun.attempts[0].external_dispatch_run_id).not.toBe(waitingRun.attempts[0].external_dispatch_run_id);
+  await expect(executionPanel.getByText('Letzte Nachricht: An T3 übergeben', { exact: true })).toBeVisible();
 
-    const succeeded = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'succeeded');
-    const finishedWorkflow = await readUntil(ownerApi, `/workflow-instances/${instanceId}`, (instance) => instance.state === 'succeeded');
-    const unchangedTask = (await ownerApi.get(`/tasks/${task.id}`)).data;
-    expect(succeeded.result_digest).toBe(awaitingApproval.result_digest);
-    expect(finishedWorkflow.run_ids).toEqual([runId]);
-    expect(unchangedTask.status_category).toBe('ready');
-    const t3 = await qaMocks.t3Journal();
-    expect(t3.unexpected).toEqual([]);
-    recordEvidence(
-      'M4/A12: Phasenabschluss verlangt die passende Agentmeldung und explizite Ownerentscheidung; der Ticketabschluss bleibt getrennt.',
-      `Workflowversion ${workflow.definition_version} lief über T3-MCP. Run ${runId} wartete mit unverändertem Ergebnisdigest auf die Ownerfreigabe, wurde danach succeeded und schloss Workflow ${instanceId}; Aufgabe ${task.id} blieb im Status ready.`,
-      { t3 },
-    );
-  } finally {
-    await reporter.close();
-  }
+  const finalRuns = await ownerApi.get(`/runs?task_id=${task.id}`);
+  expect(finalRuns.response.status(), JSON.stringify(finalRuns.data)).toBe(200);
+  expect(finalRuns.data.items.map((run) => run.id)).toEqual([runId]);
+  const t3 = await qaMocks.t3Journal();
+  expect(t3.unexpected).toEqual([]);
+  expect(t3.accepted_launches).toHaveLength(1);
+  expect(t3.accepted_launches[0].response.threadId).toBe(waitingRun.attempts[0].external_thread_id);
+  expect(t3.journal.some((entry) => entry.tool === 't3_thread_send' && entry.outcome === 'success')).toBe(true);
+  recordEvidence(
+    'Der Eigentümer beantwortet eine Agentenrückfrage ausdrücklich in Falkenwarte; derselbe T3-Lauf wird fortgesetzt.',
+    `Chromium zeigte Frage und Antwortauswahl. Die Antwort wurde über runs_input angenommen und als zugestellt vermerkt. Ticket ${task.id} behielt denselben Run ${runId}, Versuch ${resumedRun.attempt_no} und T3-Thread; T3 verzeichnete genau einen Launch und eine Nachricht statt eines Folgeauftrags.`,
+    { t3 },
+  );
 });
 
-test('A27 simultaneous routing and approval reasons resolve independently across a stale approval', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
-  test.setTimeout(240_000);
-  const { project, connection } = await configureT3(ownerApi, ownerPage, baseURL, qaMocks, 'A27 Aufmerksamkeit');
-  const profile = await createProfile(
-    ownerApi,
-    ownerPage,
-    baseURL,
-    project,
-    connection,
-    'A27 Freigabe',
-    { mode: 't3_project_default' },
-    { ...defaultPolicy, require_human_phase_decision: true },
+test('E09/A34 T3 permission prompts stay in T3 and cannot be answered in Falkenwarte', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
+  test.setTimeout(180_000);
+  test.info().annotations.push({ type: 'acceptance', description: 'A34' });
+  test.info().annotations.push({ type: 'scenario', description: 'E09' });
+  await qaMocks.setT3Scenario('run_permission');
+  const { task, runId, executionPanel } = await prepareOwnerStartedTask(ownerApi, ownerPage, baseURL, qaMocks, 'T3-Freigabe');
+
+  const waitingRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'waiting_input' && run.pending_input?.kind === 'permission', 'T3 muss eine eigene Berechtigungsfreigabe melden.');
+  expect(waitingRun.pending_input).toMatchObject({ kind: 'permission', answerable_via_api: false, addressed_to: 'owner' });
+  expect(waitingRun.pending_input.external_url).toBeTruthy();
+  await expect(executionPanel.getByText('Diese Berechtigung musst du in T3 bestätigen. Falkenwarte kann sie nicht stellvertretend erteilen.', { exact: true })).toBeVisible();
+  const t3Link = executionPanel.getByRole('link', { name: 'In T3 öffnen' });
+  await expect(t3Link).toHaveAttribute('href', waitingRun.pending_input.external_url);
+  await expect(executionPanel.getByRole('button', { name: 'Antwort senden', exact: true })).toHaveCount(0);
+  await expect(executionPanel.getByRole('textbox', { name: 'Nachricht an den Agenten' })).toHaveCount(0);
+
+  const unchangedRun = await ownerApi.get(`/runs/${runId}`);
+  expect(unchangedRun.response.status(), JSON.stringify(unchangedRun.data)).toBe(200);
+  expect(unchangedRun.data.latest_input_delivery).toBeNull();
+  const finalRuns = await ownerApi.get(`/runs?task_id=${task.id}`);
+  expect(finalRuns.response.status(), JSON.stringify(finalRuns.data)).toBe(200);
+  expect(finalRuns.data.items.map((run) => run.id)).toEqual([runId]);
+  const t3 = await qaMocks.t3Journal();
+  expect(t3.unexpected).toEqual([]);
+  expect(t3.accepted_launches).toHaveLength(1);
+  expect(t3.journal.some((entry) => entry.tool === 't3_thread_send')).toBe(false);
+  recordEvidence(
+    'T3-Berechtigungsfreigaben bleiben in T3; Falkenwarte bietet keine stellvertretende Antwort an.',
+    `Der Auftrag ${runId} zeigte die konkrete T3-Freigabe und den zugehörigen T3-Link, aber keine Antwortsteuerung. Es wurde keine Eingabe zugestellt und kein zweiter Auftrag gestartet.`,
+    { t3 },
   );
-  const { topic, workflowLabels } = await configureAmbiguousRouting(ownerApi, project, profile);
-  const taskResult = await createReadyTask(ownerApi, project.id, 'Mehrere offene Entscheidungen');
-  let task = (await ownerApi.get(`/tasks/${taskResult.id}`)).data;
-  const runId = await requestRun(ownerApi, task, profile);
-  const reporter = await createReportingAgent(ownerApi, project, baseURL);
+});
 
-  try {
-    const beforeReport = await readUntil(ownerApi, `/runs/${runId}`, (run) => ['running', 'verifying'].includes(run.state));
-    await reportThroughMcp(reporter.agent, beforeReport, task, ownerApi);
-    const awaitingApproval = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'verifying' && run.status_reason?.includes('Eigentümerentscheidung') && run.result_digest !== null);
-    const oldApprovalResult = await ownerApi.post(`/runs/${runId}/approvals`, {
-      kind: 'completion',
-      result_digest: awaitingApproval.result_digest,
-      reason: 'Die erste gemeldete Revision vor der erneuten Einordnung prüfen.',
-    }, { version: awaitingApproval.version });
-    expect(oldApprovalResult.response.status(), JSON.stringify(oldApprovalResult.data)).toBe(201);
-    const oldApproval = oldApprovalResult.data;
-    task = (await ownerApi.get(`/tasks/${task.id}`)).data;
-    expect(task.human_attention.reasons).toContain('approval_pending');
-    expect(await dashboardAttentionCount(ownerApi)).toBe(1);
+test('A12/E16 the owner can abandon a terminal run that has no current agent report', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
+  test.setTimeout(180_000);
+  test.info().annotations.push({ type: 'acceptance', description: 'A12' });
+  test.info().annotations.push({ type: 'scenario', description: 'E16' });
+  await qaMocks.setT3Scenario('default');
+  const { task, runId, executionPanel } = await prepareOwnerStartedTask(ownerApi, ownerPage, baseURL, qaMocks, 'Bericht fehlt');
 
-    await qaMocks.setDecisionsScenario('decisions_ambiguous');
-    const reclassified = await ownerApi.post(`/tasks/${task.id}/intake/reclassify`, {
-      reason: 'Prüfen, ob die erneute Mehrdeutigkeit neben der bestehenden Freigabe sichtbar bleibt.',
-    }, { version: task.version });
-    expect([200, 202], JSON.stringify(reclassified.data)).toContain(reclassified.response.status());
-    task = await readUntil(ownerApi, `/tasks/${task.id}`, (current) => current.human_attention.reasons?.includes('routing_ambiguous'));
-    expect(task.human_attention.reasons).toContain('approval_pending');
-    expect(task.human_attention.reasons).toContain('routing_ambiguous');
-    await expectDashboardAttention(ownerApi, ownerPage, 1);
+  const verifyingRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'verifying' && run.report_ids.length === 0, 'Ein beendeter T3-Lauf ohne Bericht muss in Prüfung bleiben.');
+  expect(verifyingRun.attempts[0].remote_status).toBe('completed');
+  expect(verifyingRun.attempts[0].ended_at).toBeTruthy();
+  await expect(executionPanel.getByText('Für diesen Auftrag liegt noch kein Ergebnisbericht vor.', { exact: true })).toBeVisible();
+  await executionPanel.getByLabel('Begründung für Abbruch oder lokales Aufgeben').fill('T3 ist beendet, aber es wurde kein Ergebnisbericht eingereicht.');
 
-    const attentionLabels = await ownerApi.get(`/projects/${project.id}/labels`);
-    expect(attentionLabels.response.status()).toBe(200);
-    const approvalLabel = attentionLabels.data.items.find((label) => label.key === 'attention:approval_pending');
-    const routingLabel = attentionLabels.data.items.find((label) => label.key === 'attention:routing_ambiguous');
-    expect(approvalLabel?.system_managed).toBe(true);
-    expect(routingLabel?.system_managed).toBe(true);
-    expect(task.label_ids).toContain(approvalLabel.id);
-    expect(task.label_ids).toContain(routingLabel.id);
+  const abandonResponsePromise = ownerPage.waitForResponse((response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === `${ownerApi.apiPrefix}/runs/${runId}/abandon`);
+  await executionPanel.getByRole('button', { name: 'Lokal aufgeben', exact: true }).click();
+  const abandonResponse = await abandonResponsePromise;
+  expect(abandonResponse.status()).toBe(202);
+  const abandonedRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'abandoned');
+  expect(abandonedRun.report_ids).toEqual([]);
+  expect(abandonedRun.status_reason).toBe('T3 ist beendet, aber es wurde kein Ergebnisbericht eingereicht.');
+  await expect(executionPanel.getByText('Aufgegeben', { exact: true })).toBeVisible();
 
-    const omittedRoutingLabel = await ownerApi.put(`/tasks/${task.id}/labels`, {
-      label_ids: task.label_ids.filter((id) => id !== routingLabel.id),
-      primary_topic_label_id: task.primary_topic_label_id,
-      reason: 'Nur die abgeleitete Routinganzeige aus dem Schreibvorschlag weglassen.',
-      routing_application: 'next_instance',
-    }, { version: task.version });
-    expect(omittedRoutingLabel.response.status(), JSON.stringify(omittedRoutingLabel.data)).toBe(200);
-    expect(omittedRoutingLabel.data.human_attention.reasons).toContain('approval_pending');
-    expect(omittedRoutingLabel.data.human_attention.reasons).toContain('routing_ambiguous');
-    expect(omittedRoutingLabel.data.label_ids).toContain(approvalLabel.id);
-    expect(omittedRoutingLabel.data.label_ids).toContain(routingLabel.id);
-
-    const routeDecision = await ownerApi.post(`/tasks/${task.id}/intake/decision`, {
-      label_ids: [topic.id],
-      primary_topic_label_id: topic.id,
-      workflow_label_id: workflowLabels[0].id,
-      reason: 'Die Aufgabe gehört zum T3-Bearbeitungsablauf.',
-    }, { version: omittedRoutingLabel.data.version });
-    expect(routeDecision.response.status(), JSON.stringify(routeDecision.data)).toBe(200);
-    expect(routeDecision.data.human_attention.reasons).toEqual(['approval_pending']);
-    task = (await ownerApi.get(`/tasks/${task.id}`)).data;
-    expect(task.label_ids).toContain(approvalLabel.id);
-    expect(task.label_ids).not.toContain(routingLabel.id);
-    expect(await dashboardAttentionCount(ownerApi)).toBe(1);
-
-    const staleApproval = await ownerApi.post(`/approvals/${oldApproval.id}/decision`, {
-      decision: 'approved',
-      result_digest: awaitingApproval.result_digest,
-      reason: 'Die veraltete Revision darf nicht freigegeben werden.',
-    }, { version: oldApproval.version });
-    expect(staleApproval.response.status(), JSON.stringify(staleApproval.data)).toBe(200);
-    expect(staleApproval.data.status).toBe('invalidated');
-    task = (await ownerApi.get(`/tasks/${task.id}`)).data;
-    expect(task.human_attention.reasons).toEqual([]);
-    expect(await dashboardAttentionCount(ownerApi)).toBe(0);
-
-    const oldRun = (await ownerApi.get(`/runs/${runId}`)).data;
-    const cancelled = await ownerApi.post(`/runs/${runId}/cancel`, {
-      reason: 'Veralteten T3-Lauf nach der Revisionsänderung beenden.',
-    }, { version: oldRun.version });
-    expect(cancelled.response.status(), JSON.stringify(cancelled.data)).toBe(202);
-    const cancelledOldRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'cancelled');
-
-    task = (await ownerApi.get(`/tasks/${task.id}`)).data;
-    const freshRunId = await requestRun(ownerApi, task, profile, 'work');
-    const freshRun = await readUntil(ownerApi, `/runs/${freshRunId}`, (run) => ['running', 'verifying'].includes(run.state));
-    await reportThroughMcp(reporter.agent, freshRun, task, ownerApi);
-    const freshResult = await readUntil(ownerApi, `/runs/${freshRunId}`, (run) => run.state === 'verifying' && run.status_reason?.includes('Eigentümerentscheidung') && run.result_digest !== null);
-    const freshApprovalResult = await ownerApi.post(`/runs/${freshRunId}/approvals`, {
-      kind: 'completion',
-      result_digest: freshResult.result_digest,
-      reason: 'Die aktuelle Revision nach der Intakeentscheidung prüfen.',
-    }, { version: freshResult.version });
-    expect(freshApprovalResult.response.status(), JSON.stringify(freshApprovalResult.data)).toBe(201);
-    const freshApproval = freshApprovalResult.data;
-    expect(await dashboardAttentionCount(ownerApi)).toBe(1);
-    const decision = await ownerApi.post(`/approvals/${freshApproval.id}/decision`, {
-      decision: 'approved',
-      result_digest: freshResult.result_digest,
-      reason: 'Die aktuelle T3-Meldung für diese Revision ist freigegeben.',
-    }, { version: freshApproval.version });
-    expect(decision.response.status(), JSON.stringify(decision.data)).toBe(200);
-    expect(decision.data.status).toBe('approved');
-    const completedFreshRun = await readUntil(ownerApi, `/runs/${freshRunId}`, (run) => run.state === 'succeeded');
-    task = (await ownerApi.get(`/tasks/${task.id}`)).data;
-    expect(task.human_attention).toEqual({ required: false, reasons: [] });
-    expect(task.label_ids).not.toContain(approvalLabel.id);
-    expect(task.label_ids).not.toContain(routingLabel.id);
-    await expectDashboardAttention(ownerApi, ownerPage, 0);
-
-    const firstFlowPage = await ownerApi.get(`/tasks/${task.id}/flow?limit=1`);
-    expect(firstFlowPage.response.status(), JSON.stringify(firstFlowPage.data)).toBe(200);
-    expect(firstFlowPage.data).toMatchObject({ task_id: task.id, project_id: project.id, has_more: true });
-    expect(firstFlowPage.data.items).toHaveLength(1);
-    expect(firstFlowPage.data.next_cursor).toEqual(expect.any(String));
-    expect(firstFlowPage.data.items[0]).toMatchObject({ kind: 'run', run: { id: freshRunId, state: completedFreshRun.state } });
-
-    const secondFlowPage = await ownerApi.get(`/tasks/${task.id}/flow?limit=1&cursor=${encodeURIComponent(firstFlowPage.data.next_cursor)}`);
-    expect(secondFlowPage.response.status(), JSON.stringify(secondFlowPage.data)).toBe(200);
-    expect(secondFlowPage.data).toMatchObject({ task_id: task.id, project_id: project.id, has_more: false, next_cursor: null });
-    expect(secondFlowPage.data.items).toHaveLength(1);
-    expect(secondFlowPage.data.items[0]).toMatchObject({ kind: 'run', run: { id: runId, state: cancelledOldRun.state } });
-    expect(secondFlowPage.data.items[0].run.id).not.toBe(firstFlowPage.data.items[0].run.id);
-
-    const t3 = await qaMocks.t3Journal();
-    expect(t3.unexpected).toEqual([]);
-    recordEvidence(
-      'A27: Routingentscheidung und Laufzeitfreigabe bleiben als getrennte Gründe sichtbar; die alte Freigabe ist revisionsgebunden und die neue schließt nur den aktuellen Grund.',
-      `Nach der zweiten Intakebewertung bestanden approval_pending und routing_ambiguous gleichzeitig samt beider Systemlabels. Das Auslassen des Routinglabels änderte keinen Grund. Die Ownerentscheidung entfernte routing_ambiguous; die erste Approval für Ergebnisdigest ${awaitingApproval.result_digest} wurde wegen Revisionsabweichung invalidiert. Der frische Run ${freshRunId} mit Ergebnisdigest ${freshResult.result_digest} und passender Revision wurde anschließend ausdrücklich freigegeben und löste approval_pending auf. Die Ticketablaufseite lieferte den aktuellen succeeded-Einzellauf zuerst und den historischen cancelled-Einzellauf danach auf zwei Cursor-Seiten mit limit=1.`,
-      { t3 },
-    );
-  } finally {
-    await reporter.close();
-  }
+  const finalRuns = await ownerApi.get(`/runs?task_id=${task.id}`);
+  expect(finalRuns.response.status(), JSON.stringify(finalRuns.data)).toBe(200);
+  expect(finalRuns.data.items.map((run) => run.id)).toEqual([runId]);
+  const t3 = await qaMocks.t3Journal();
+  expect(t3.unexpected).toEqual([]);
+  expect(t3.accepted_launches).toHaveLength(1);
+  recordEvidence(
+    'Ein beendeter T3-Lauf ohne Agentenbericht bleibt in Prüfung, bis der Eigentümer ihn begründet aufgibt.',
+    `Der Lauf ${runId} blieb nach T3-Abschluss ohne Bericht in verifying. Erst der ausdrückliche Owner-Klick mit Begründung setzte ihn auf abandoned. Falkenwarte listete weiterhin genau diesen einen Lauf; T3 nahm genau einen Launch an und es entstand kein Folgelauf.`,
+    { t3 },
+  );
 });
 
 test('A29 reference threads supply only live T3 routing and block removed or foreign targets', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
@@ -643,7 +484,6 @@ test('A29 reference threads supply only live T3 routing and block removed or for
     const foreignRun = await readUntil(ownerApi, `/runs/${foreignRunId}`, (run) => run.state === 'auth_blocked');
     expect(foreignRun.status_reason).toContain('gehört nicht zum gebundenen T3-Projekt');
     expect(foreignRun.snapshot.execution_target.reference_thread_id).toBe(foreignReference.thread_id);
-    expect((await ownerApi.get(`/tasks/${foreignTask.id}`)).data.human_attention.reasons).toContain('reference_target_invalid');
 
     const removedProject = await ownerApi.createProject({ name: 'A29 Entfernte T3-Auswahl' });
     const removedBinding = await ownerApi.put(`/projects/${removedProject.id}/binding`, {
@@ -669,7 +509,6 @@ test('A29 reference threads supply only live T3 routing and block removed or for
     const removedRunId = await requestRun(ownerApi, removedTask, removedProfile);
     const removedRun = await readUntil(ownerApi, `/runs/${removedRunId}`, (run) => run.state === 'auth_blocked');
     expect(removedRun.status_reason).toContain('keine belegten Provider- und Modellreferenzen');
-    expect((await ownerApi.get(`/tasks/${removedTask.id}`)).data.human_attention.reasons).toContain('reference_target_invalid');
 
     const t3 = await qaMocks.t3Journal();
     expect(t3.unexpected).toEqual([]);

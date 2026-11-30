@@ -16,7 +16,7 @@ Ein Szenario lädt den benötigten Owner-Kontext mit `loadOwnerFixtureContext`. 
 
 Der QA-Stack hält den T3-Mock als HTTP-Dienst außerhalb des PHP-Prozesses. Dadurch prüft ein Test die echte Client- und Anwendungslogik, während Antworten und Fehler kontrolliert bleiben. Unerwartete Mockaufrufe werden aufgezeichnet und können nicht durch einen pauschalen Erfolgsstub verdeckt werden.
 
-`scripts/ci-e2e.sh` startet ein eigenes Compose-Projekt für die Browsersuite. App-Container und beide HTTP-Mocks laufen über mehrere Fälle. Der Browser-Runner fordert den Reset über den Test-Harness auf dem Host an.
+`scripts/ci-e2e.sh` startet ein eigenes Compose-Projekt für die Browsersuite. App-Container und T3-Mock laufen über mehrere Fälle. Der Browser-Runner fordert den Reset über den Test-Harness auf dem Host an.
 
 Vor jedem Fall beendet der Harness die Prozessgruppe aus FrankenPHP mit Mercure, Messenger-Worker und Wartungsprozess. Sobald alle Prozesse beendet sind, entfernt er SQLite samt Queue und Journaldateien, lokale Backups und den Mercure-Replayverlauf. Die TLS-CA bleibt erhalten. Der reguläre App-Entrypoint startet die Dienste im selben Container. Anschließend richtet der Test über HTTPS einen neuen Eigentümerzugang ein und leert das Journal des T3-Mocks.
 
