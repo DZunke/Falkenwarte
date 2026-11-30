@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Link2, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { ExternalLink, History, Link2, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { components } from '@/generated/api'
 import { api, formatError, mutationParams, request, type Project, type Task, type TaskStatus } from '@/lib/api'
 import { useProjectCustomFields, useTask, useTaskLinks } from '@/lib/queries'
 import TaskExecution from '@/components/TaskExecution'
+import HistoryTimeline from '@/components/HistoryTimeline'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import LinkNotesPanel from '@/features/plugins/LinkNotesPanel'
 import { CustomFieldInputs, CustomFieldValues, customFieldDraft, customFieldsPayload, missingRequiredCustomFields, type CustomFieldDraft } from './custom-fields'
 
 const linkKinds = [
@@ -35,13 +37,29 @@ function evidenceIsCurrentForTask(evidence: components['schemas']['Evidence'], t
 export default function TaskSheet({ taskId, project, statuses, onClose, onChanged }: { taskId?: string; project: Project; statuses: TaskStatus[]; onClose: () => void; onChanged: () => Promise<void> }) {
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState('details')
+  const [restoreActionId, setRestoreActionId] = useState<string>()
+  const [restoreRevision, setRestoreRevision] = useState<string>()
+  const [restoreReason, setRestoreReason] = useState('')
   const taskQuery = useTask(taskId)
   const linksQuery = useTaskLinks(taskId)
   const customFieldsQuery = useProjectCustomFields(project.id)
+  const linkNotesPluginQuery = useQuery({
+    queryKey: ['plugin', 'falkenwarte.link-notes'],
+    queryFn: () => request(api.GET('/plugins/{plugin_id}', { params: { path: { plugin_id: 'falkenwarte.link-notes' } } })),
+  })
+  const linkNotesContribution = linkNotesPluginQuery.data?.ui_contributions.find(
+    (contribution) => contribution.slot === 'task.tabs' && contribution.component_id === 'link-notes.tab',
+  )
   const evidenceQuery = useQuery({
     queryKey: ['task-evidence', taskId],
     enabled: Boolean(taskId),
     queryFn: () => request(api.GET('/evidence', { params: { query: { task_id: taskId!, limit: 100 } } })),
+  })
+  const restoreActionQuery = useQuery({
+    queryKey: ['action', restoreActionId],
+    enabled: Boolean(restoreActionId),
+    queryFn: () => request(api.GET('/actions/{action_id}', { params: { path: { action_id: restoreActionId! } } })),
+    refetchInterval: (query) => query.state.data?.status === 'accepted' || query.state.data?.status === 'started' ? 1000 : false,
   })
   const task = taskQuery.data
   const linkCollections = linksQuery.data?.items ?? []
@@ -86,6 +104,9 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
   const missingCustomFields = missingRequiredCustomFields(customFields, customFieldDraftValues)
   useEffect(() => {
     setActiveTab('details')
+    setRestoreActionId(undefined)
+    setRestoreRevision(undefined)
+    setRestoreReason('')
     setEvidenceAssignmentTarget(undefined)
     setEvidenceAssignmentCriteria([])
     setEvidenceAssignmentError('')
@@ -106,6 +127,7 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
       queryClient.invalidateQueries({ queryKey: ['task', taskId] }),
       queryClient.invalidateQueries({ queryKey: ['task-links', taskId] }),
       queryClient.invalidateQueries({ queryKey: ['task-evidence', taskId] }),
+      queryClient.invalidateQueries({ queryKey: ['history', taskId] }),
       queryClient.invalidateQueries({ queryKey: ['board-view'] }),
       queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       queryClient.invalidateQueries({ queryKey: ['projects'] }),
@@ -300,6 +322,24 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
     onError: async (error) => { toast.error(formatError(error)); await invalidate() },
   })
 
+  const restore = useMutation({
+    mutationFn: async () => {
+      if (!task || !restoreRevision || !restoreReason.trim()) throw new Error('Wähle eine wiederherstellbare Revision und gib einen Grund an.')
+      return request(api.POST('/history/{revision_id}/restore', {
+        params: { path: { revision_id: restoreRevision }, ...mutationParams(task.version) },
+        body: { reason: restoreReason.trim() },
+      }))
+    },
+    onSuccess: async (action) => {
+      setRestoreRevision(undefined)
+      setRestoreReason('')
+      setRestoreActionId(action.action_id)
+      await invalidate()
+      toast.success('Wiederherstellung wurde angenommen')
+    },
+    onError: async (error) => { toast.error(formatError(error)); await invalidate() },
+  })
+
   return (
     <>
       <Sheet open={Boolean(taskId)} onOpenChange={(open) => { if (!open) { setEditing(false); onClose() } }}>
@@ -320,7 +360,7 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
                 </div>
               </SheetHeader>
               <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <TabsList className="falkenwarte-scrollbar mx-4 mt-4 w-auto min-w-0 self-stretch justify-start overflow-x-auto overflow-y-hidden sm:mx-6"><TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="execution"><Play />Ausführung</TabsTrigger></TabsList>
+                <TabsList className="falkenwarte-scrollbar mx-4 mt-4 w-auto min-w-0 self-stretch justify-start overflow-x-auto overflow-y-hidden sm:mx-6"><TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="execution"><Play />Ausführung</TabsTrigger><TabsTrigger value="history"><History />Verlauf</TabsTrigger>{linkNotesContribution && <TabsTrigger value="link-notes"><Link2 />{linkNotesContribution.label}</TabsTrigger>}</TabsList>
                 <TabsContent value="details" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 space-y-6 overflow-y-auto px-6 pb-8 pt-5">
                   <section className="space-y-2"><h3 className="text-sm font-semibold">Beschreibung</h3><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{task.description || 'Keine Beschreibung hinterlegt.'}</p></section>
                   {(Object.keys(task.custom_fields).length > 0 || customFields.length > 0) && <section className="space-y-3"><h3 className="text-sm font-semibold">Projektfelder</h3>{customFieldsQuery.isError && <p role="alert" className="text-xs text-destructive">Feldnamen konnten nicht geladen werden: {formatError(customFieldsQuery.error)}</p>}<CustomFieldValues fields={customFields} values={task.custom_fields} />{Object.keys(task.custom_fields).length === 0 && <p className="text-sm text-muted-foreground">Für dieses Ticket sind keine Projektfeldwerte hinterlegt.</p>}</section>}
@@ -373,6 +413,14 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
                 <TabsContent value="execution" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
                   <TaskExecution task={task} project={project} onChanged={invalidate} />
                 </TabsContent>
+                <TabsContent value="history" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
+                  <HistoryTimeline
+                    taskId={task.id}
+                    action={restoreActionQuery.data}
+                    onRestore={(revision) => setRestoreRevision(revision.id)}
+                  />
+                </TabsContent>
+                {linkNotesContribution && <TabsContent value="link-notes" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5"><LinkNotesPanel taskId={task.id} projectId={project.id} /></TabsContent>}
               </Tabs>
             </>
           )}
@@ -425,6 +473,8 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
       <Dialog open={Boolean(removingLink)} onOpenChange={(open) => { if (!open) setRemovingLink(undefined) }}><DialogContent className="sm:max-w-md"><DialogHeader><DialogTitle>Link entfernen?</DialogTitle><DialogDescription>„{removingLink?.link.title}“ wird aus dieser Sammlung entfernt. Der Verlauf bleibt erhalten.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setRemovingLink(undefined)}>Abbrechen</Button><Button variant="destructive" onClick={() => removeLink.mutate()} disabled={removeLink.isPending}>{removeLink.isPending ? 'Wird entfernt…' : 'Link entfernen'}</Button></DialogFooter></DialogContent></Dialog>
 
       <Dialog open={Boolean(reviewTarget)} onOpenChange={(open) => { if (!open) { setReviewTarget(undefined); setReviewReason('') } }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Kriterium bestätigen</DialogTitle><DialogDescription>Die Bestätigung hält deine fachliche Entscheidung fest und bezieht sich auf die verknüpften Meldungen.</DialogDescription></DialogHeader><div className="grid gap-2 py-2"><Label htmlFor="review-reason">Begründung</Label><Textarea id="review-reason" value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} rows={3} maxLength={2000} required /></div><DialogFooter><Button variant="outline" onClick={() => setReviewTarget(undefined)}>Abbrechen</Button><Button onClick={() => reviewCriterion.mutate()} disabled={!reviewReason.trim() || reviewCriterion.isPending}>{reviewCriterion.isPending ? 'Speichert…' : 'Fachlich bestätigen'}</Button></DialogFooter></DialogContent></Dialog>
+
+      <Dialog open={Boolean(restoreRevision)} onOpenChange={(open) => { if (!open) { setRestoreRevision(undefined); setRestoreReason('') } }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Ticketstand wiederherstellen</DialogTitle><DialogDescription>Die Wiederherstellung erzeugt eine neue Revision. Externe Agentarbeit wird dadurch nicht zurückgesetzt.</DialogDescription></DialogHeader><div className="grid gap-2 py-2"><Label htmlFor="restore-reason">Grund</Label><Textarea id="restore-reason" value={restoreReason} onChange={(event) => setRestoreReason(event.target.value)} rows={3} maxLength={2000} required /></div><DialogFooter><Button variant="outline" onClick={() => setRestoreRevision(undefined)}>Abbrechen</Button><Button onClick={() => restore.mutate()} disabled={!restoreReason.trim() || restore.isPending}>{restore.isPending ? 'Wird angefordert…' : 'Wiederherstellen'}</Button></DialogFooter></DialogContent></Dialog>
 
 
     </>

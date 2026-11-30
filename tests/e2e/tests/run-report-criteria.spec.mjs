@@ -76,13 +76,15 @@ test('MCP result reports map evidence to selected criteria and keep human review
   expect(statuses.response.status(), JSON.stringify(statuses.data)).toBe(200);
   const readyStatus = statuses.data.items.find((status) => status.category === 'ready');
   expect(readyStatus).toBeTruthy();
+  const doneStatus = statuses.data.items.find((status) => status.category === 'done');
+  expect(doneStatus).toBeTruthy();
   const taskResult = await ownerApi.createTask(project.id, {
     title: 'Ordne Agentennachweise selektiv zu',
     status_id: readyStatus.id,
     criteria: [
       { text: 'Erster Prüfschritt ist nachvollziehbar belegt.', is_required: true },
       { text: 'Zweiter Prüfschritt ist nachvollziehbar belegt.', is_required: true },
-      { text: 'Dritter Prüfschritt bleibt zunächst offen.', is_required: true },
+      { text: 'Dritter Prüfschritt bleibt zunächst offen.', is_required: false },
     ],
   });
   const task = (await ownerApi.get(`/tasks/${taskResult.id}`)).data;
@@ -168,7 +170,7 @@ test('MCP result reports map evidence to selected criteria and keep human review
     const first = await reporter.agent.call('runs_report_result', firstArguments);
     expect(first.isError, JSON.stringify(first.structuredContent)).toBe(false);
 
-    const afterFirst = await readUntil(ownerApi, `/runs/${runId}`, (item) => item.report_ids?.includes(reportId) && item.state === 'verifying', 'Der gültige Bericht muss zugeordnet werden und wegen ausstehender Ownerbestätigung in Prüfung bleiben.');
+    const afterFirst = await readUntil(ownerApi, `/runs/${runId}`, (item) => item.report_ids?.includes(reportId) && item.state === 'succeeded', 'T3-Abschluss und gültiger MCP-Bericht müssen den Lauf unabhängig von der späteren Ownerprüfung abschließen.');
     const report = await readUntil(ownerApi, `/runs/${runId}/result-reports/${reportId}`, (item) => item.id === reportId, 'Der Ergebnisbericht muss öffentlich lesbar sein.');
     expect(report).toMatchObject({
       id: reportId,
@@ -177,9 +179,10 @@ test('MCP result reports map evidence to selected criteria and keep human review
       accepted_for_reconciliation: true,
     });
     expect(report.evidence_ids).toHaveLength(2);
-    expect(afterFirst.state).toBe('verifying');
+    expect(afterFirst.state).toBe('succeeded');
 
     const taskAfterReport = await readUntil(ownerApi, `/tasks/${task.id}`, (item) => item.criteria[0].state === 'reported' && item.criteria[1].state === 'reported', 'Nur die beiden ausdrücklich zugeordneten Kriterien dürfen als gemeldet erscheinen.');
+    expect(taskAfterReport.status_category).toBe('ready');
     expect(taskAfterReport.criteria).toEqual([
       expect.objectContaining({ id: criterionA.id, state: 'reported', evidence_ids: [report.evidence_ids[0]] }),
       expect.objectContaining({ id: criterionB.id, state: 'reported', evidence_ids: [report.evidence_ids[1]] }),
@@ -207,6 +210,7 @@ test('MCP result reports map evidence to selected criteria and keep human review
     const replayedRun = (await ownerApi.get(`/runs/${runId}`)).data;
     expect(replayedRun.report_ids).toEqual([reportId]);
     expect(replayedRun.evidence_ids).toHaveLength(2);
+    expect(replayedRun.state).toBe('succeeded');
     const taskAfterReplay = (await ownerApi.get(`/tasks/${task.id}`)).data;
     expect(taskAfterReplay.criteria.map((criterion) => criterion.evidence_ids)).toEqual([
       [evidenceA.id],
@@ -218,7 +222,7 @@ test('MCP result reports map evidence to selected criteria and keep human review
     expect(listedRuns.response.status(), JSON.stringify(listedRuns.data)).toBe(200);
     expect(listedRuns.data.items).toEqual([expect.objectContaining({
       id: runId,
-      state: 'verifying',
+      state: 'succeeded',
       attempt_no: run.attempt_no,
       report_ids: [reportId],
     })]);
@@ -240,7 +244,7 @@ test('MCP result reports map evidence to selected criteria and keep human review
       expect.objectContaining({ id: evidenceB.id, task_revision: run.snapshot.task_revision, criterion_ids: [criterionB.id] }),
     ]));
     run = (await ownerApi.get(`/runs/${runId}`)).data;
-    expect(run.state).toBe('verifying');
+    expect(run.state).toBe('succeeded');
     const stillAccepted = await ownerApi.get(`/runs/${runId}/result-reports/${reportId}`);
     expect(stillAccepted.data).toMatchObject({ accepted_for_reconciliation: true, evidence_ids: report.evidence_ids });
 
@@ -255,8 +259,17 @@ test('MCP result reports map evidence to selected criteria and keep human review
       expect.objectContaining({ id: criterionB.id, state: 'human_confirmed', evidence_ids: [evidenceB.id] }),
       expect.objectContaining({ id: criterionOpen.id, state: 'pending', evidence_ids: [] }),
     ]);
-    const finalRun = await readUntil(ownerApi, `/runs/${runId}`, (item) => item.state === 'succeeded', 'Nach Bestätigung beider Kriterien soll der Lauf abschließen.');
+    const finalRun = (await ownerApi.get(`/runs/${runId}`)).data;
+    expect(finalRun.state).toBe('succeeded');
     expect(finalRun.report_ids).toEqual([reportId]);
+    const taskBeforeClose = (await ownerApi.get(`/tasks/${task.id}`)).data;
+    expect(taskBeforeClose.status_category).toBe('ready');
+    expect(taskBeforeClose.criteria.map((criterion) => criterion.state)).toEqual(['human_confirmed', 'human_confirmed', 'pending']);
+    const closedTask = await ownerApi.post(`/tasks/${task.id}/move`, { status_id: doneStatus.id }, { version: taskBeforeClose.version });
+    expect(closedTask.response.status(), JSON.stringify(closedTask.data)).toBe(200);
+    expect(closedTask.data.status_category).toBe('done');
+    expect(closedTask.data.criteria.map((criterion) => criterion.state)).toEqual(['human_confirmed', 'human_confirmed', 'pending']);
+    expect((await ownerApi.get(`/runs/${runId}`)).data.state).toBe('succeeded');
 
     const confirmedTask = (await ownerApi.get(`/tasks/${task.id}`)).data;
     const confirmedCriterion = confirmedTask.criteria.find((criterion) => criterion.id === criterionA.id);
@@ -405,21 +418,30 @@ test('MCP result reports map evidence to selected criteria and keep human review
     });
     const staleRuns = await ownerApi.get(`/runs?task_id=${staleTask.id}&limit=10`);
     expect(staleRuns.response.status(), JSON.stringify(staleRuns.data)).toBe(200);
+    const staleRunAfterReport = (await ownerApi.get(`/runs/${staleRunId}`)).data;
+    expect(staleRunAfterReport.state).toBe('verifying');
+    expect(staleRunAfterReport.report_ids).toEqual([]);
+    expect(staleRunAfterReport.evidence_ids).toEqual([]);
     expect(staleRuns.data.items).toEqual([expect.objectContaining({
       id: staleRunId,
+      state: 'verifying',
       report_ids: [],
       evidence_ids: [],
     })]);
-    const staleRunAfterReport = (await ownerApi.get(`/runs/${staleRunId}`)).data;
-    expect(staleRunAfterReport.report_ids).toEqual([]);
-    expect(staleRunAfterReport.evidence_ids).toEqual([]);
+    const staleRunAbandon = await ownerApi.post(`/runs/${staleRunId}/abandon`, {
+      reason: 'Der Agentenbericht bezieht sich auf eine veraltete Ticketrevision und kann diesen Lauf nicht abschließen.',
+    }, { version: staleRunAfterReport.version });
+    expect(staleRunAbandon.response.status(), JSON.stringify(staleRunAbandon.data)).toBe(202);
+    const abandonedStaleRun = await readUntil(ownerApi, `/runs/${staleRunId}`, (item) => item.state === 'abandoned', 'Der Owner muss den Lauf mit seinem veralteten Bericht ausdrücklich aufgeben.');
+    expect(abandonedStaleRun.report_ids).toEqual([]);
+    expect(abandonedStaleRun.evidence_ids).toEqual([]);
 
     const finalJournal = await qaMocks.t3Journal();
     expect(finalJournal.unexpected).toEqual([]);
     expect(finalJournal.accepted_launches).toHaveLength(2);
     recordEvidence(
       'MCP-Berichte ordnen Nachweise ausschließlich den angegebenen Kriterien zu; fremde UUIDs werden atomar abgelehnt und Ownerbestätigung bleibt erforderlich.',
-      `Der initiale T3-Auftrag enthielt alle drei tatsächlichen Kriterien-IDs und die Anweisung zu artifacts[].criterion_ids. Ein Bericht mit einem fremden Kriterium erhielt 409 criterion_not_found und legte weder Report noch Evidence an. Der gültige Bericht ${reportId} verknüpfte genau ${report.evidence_ids.length} Nachweise mit Kriterium A/B; Kriterium C blieb offen. Der identische Report-Replay erzeugte keine Duplikate. Nach der expliziten Bestätigung von A blieb der Nachweis für B über den Ticketversionswechsel erreichbar und B wurde anschließend ebenfalls ausdrücklich bestätigt. Eine wiederholte Agentenzuordnung der bereits bestätigten Evidence war ein No-op; neue Zuordnungen über Evidence-Registrierung und Zuordnung erhielten 409 und änderten weder die gebilligte Evidenzliste noch Owner-Auditfelder. Ein nach einer inhaltlichen Ticketänderung gesendeter Bericht mit der gültigen historischen Kriterien-ID blieb als abgelehnte Meldung abrufbar, beeinflusste aber weder aktuelle Kriterien noch Boardkarte; Lauf ${staleRunId} blieb ohne akzeptierten Report oder Evidence-IDs.`,
+      `Der initiale T3-Auftrag enthielt alle drei tatsächlichen Kriterien-IDs und die Anweisung zu artifacts[].criterion_ids. Ein Bericht mit einem fremden Kriterium erhielt 409 criterion_not_found und legte weder Report noch Evidence an. Der gültige Bericht ${reportId} verknüpfte genau ${report.evidence_ids.length} Nachweise mit Kriterium A/B; Kriterium C blieb offen. T3 war bereits beendet, sodass der gültige Bericht den Lauf sofort auf succeeded setzte, ohne auf Kriterienbestätigung oder Ticketabschluss zu warten. Der identische Report-Replay erzeugte keine Duplikate. Owner bestätigte A und B ausdrücklich; die Run blieb succeeded und das Ticket blieb bis zum separaten Owner-Statuswechsel auf ready. Eine wiederholte Agentenzuordnung der bereits bestätigten Evidence war ein No-op; neue Zuordnungen über Evidence-Registrierung und Zuordnung erhielten 409 und änderten weder die gebilligte Evidenzliste noch Owner-Auditfelder. Ein nach einer inhaltlichen Ticketänderung gesendeter Bericht mit der gültigen historischen Kriterien-ID blieb als abgelehnte Meldung abrufbar, beeinflusste aber weder aktuelle Kriterien noch Boardkarte. Der T3-abgeschlossene Lauf ${staleRunId} blieb mangels akzeptiertem Report in verifying, bis der Owner ihn mit Begründung ausdrücklich auf abandoned setzte; es entstanden keine Run-Evidence-IDs.`,
       { t3: finalJournal },
     );
   } finally {
