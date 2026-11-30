@@ -282,6 +282,78 @@
         "Das aktuelle Handbuch bietet eine nachvollziehbare Reihenfolge von der Einrichtung bis zum ersten manuell gestarteten T3-Auftrag.",
         "Der statische und eingebettete Leser zeigen aktuelle Bedienhinweise, Repository-Links, Schemas und Abschnittsanker; historische Nachweise bleiben außerhalb des Benutzerhandbuchs."
       ]
+    },
+    {
+      "id": "E29",
+      "name": "Themen schnell erfassen, filtern und projektbezogen lesen",
+      "acceptance_ids": [
+        "A36"
+      ],
+      "fault_ids": [],
+      "expected_flow": [
+        "Eine Schnelleingabe kann ein offenes Thema ohne Projekt erfassen.",
+        "Ein ausschließlich für topics.capture freigegebenes MCP-Token legt Gedanken blind in der globalen Ablage ab.",
+        "Der Principal kann globale Themen nicht lesen und nur Themen sowie Inhalte innerhalb seiner Projektfreigabe auflisten.",
+        "Die Übersicht zeigt offene Themen standardmäßig und unterstützt Suche sowie Projektfilter."
+      ]
+    },
+    {
+      "id": "E30",
+      "name": "Agentenplan und menschliche Freigaben",
+      "acceptance_ids": [
+        "A37"
+      ],
+      "fault_ids": [],
+      "expected_flow": [
+        "Agenten und Eigentümer ergänzen oder überarbeiten Themen, Meilensteine und Tasks.",
+        "Eine Planänderung mit veralteter Themenversion wird per MCP und HTTP mit 412 abgewiesen; der neuere Planstand bleibt lesbar.",
+        "Die Freigabe eines Meilensteins umfasst seine Tasks; Einzelfreigaben betreffen jeweils nur den gewählten Task.",
+        "Wenn alle Tasks aktuell freigegeben sind, ist auch der Meilenstein freigegeben.",
+        "Eine Inhaltsänderung entzieht die betroffene Freigabe und aktualisiert die Ableitung des Meilensteins."
+      ]
+    },
+    {
+      "id": "E31",
+      "name": "Themen und freigegebene Aufgaben ausdrücklich an T3 übergeben",
+      "acceptance_ids": [
+        "A38"
+      ],
+      "fault_ids": [
+        "lost_reply_after_accept"
+      ],
+      "expected_flow": [
+        "Agentenrolle wird einem Thema zugeordnet; Recherche- und Feedbackauftrag enthält den gewählten Umfang und die Zusatzanweisung.",
+        "T3 wird ausschließlich nach einem Eigentümerstart aufgerufen.",
+        "Der T3-Mock sieht denselben Themen- und Planstand, den der Owner freigegeben oder zur Recherche übergeben hat.",
+        "Ein Agent kann Thema und Plan lesen und über MCP weitere Arbeit melden, aber keine neue Ausführung starten."
+      ]
+    },
+    {
+      "id": "E32",
+      "name": "Bildbelege und ihre menschliche Freigabe",
+      "acceptance_ids": [
+        "A39"
+      ],
+      "fault_ids": [],
+      "expected_flow": [
+        "Agenten können unterstützte Bilder mit einem Themen- oder Taskknoten verknüpft hochladen und lesen.",
+        "Owner kann einen konkreten Bildbeleg genehmigen oder ablehnen.",
+        "Eine ersetzte Bildfassung erbt die Entscheidung zur alten Fassung nicht.",
+        "Feedback und vorherige Bildfassungen bleiben nachlesbar."
+      ]
+    },
+    {
+      "id": "E33",
+      "name": "Themenartwechsel schützt bereits ausgearbeitete Abschnitte",
+      "acceptance_ids": [
+        "A40"
+      ],
+      "fault_ids": [],
+      "expected_flow": [
+        "Ein Agent füllt einen konfigurierten Analyseabschnitt über MCP aus.",
+        "Ein Owner-Typwechsel, der diesen Abschnitt entfernen würde, wird mit 409 und den gefährdeten Abschnittsschlüsseln abgewiesen.",
+        "Themenart und ausgearbeiteter Text bleiben nach der Ablehnung unverändert lesbar."
+      ]
     }
   ]
 }

@@ -576,6 +576,30 @@
         "docs/USER_GUIDE.md",
         "contracts/README.md"
       ]
+    },
+    {
+      "id": "R39",
+      "requirement": "Themen schnell erfassen, gemeinsam als freizugebende Pläne bearbeiten und explizit an Agenten übergeben",
+      "specification": "Aktueller Produktumfang",
+      "acceptance": [
+        "A36",
+        "A37",
+        "A38",
+        "A39",
+        "A40"
+      ],
+      "implementation": [
+        "src/WorkManagement",
+        "src/Orchestration",
+        "contracts/openapi.yaml",
+        "contracts/mcp-tools.json",
+        "frontend/src"
+      ],
+      "documentation": [
+        "docs/USER_GUIDE.md",
+        "docs/API.md",
+        "docs/domain/GLOSSARY.md"
+      ]
     }
   ]
 }
