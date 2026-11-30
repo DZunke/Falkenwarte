@@ -1,6 +1,6 @@
 # Architektur und Einstieg in den Code
 
-Falkenwarte ist eine Symfony-Anwendung mit React-Oberfläche, DBAL und SQLite. Der Aufgabenbaum gehört zu WorkManagement. AgentCatalog verwaltet T3-Ziele, Orchestration die ausdrücklich gestarteten Aufträge. [Fachmodule](../src) · [Kontextgrenzen](domain/BOUNDED_CONTEXTS.md)
+Falkenwarte ist eine Symfony-Anwendung mit React-Oberfläche, DBAL und SQLite. Der Aufgabenbaum gehört zu WorkManagement. AgentCatalog verwaltet T3-Ziele, Orchestration die ausdrücklich gestarteten Aufträge. [Fachmodule](../src/) · [Kontextgrenzen](domain/BOUNDED_CONTEXTS.md)
 
 ## Eine Aufgabe ändern
 
