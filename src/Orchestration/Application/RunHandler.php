@@ -715,14 +715,6 @@ final class RunHandler implements OperationHandler
         $attempt = $this->attempt($run, (int) $run['attempt_no']);
         $topicRun = is_string($run['topic_id'] ?? null);
         if ($topicRun) {
-            // Once a dispatch payload is frozen, a retry may be resolving an
-            // accepted T3 launch whose response was lost. Topic edits made by
-            // that already-running agent must not invalidate or replace it.
-            if (null === $attempt['external_thread_id']
-                && !is_array($run['_dispatch_request'] ?? null)
-                && !$this->topicRunIsCurrentForDispatch($run)) {
-                return;
-            }
             $task = null;
         } else {
             $task = $this->record('tasks', (string) $run['task_id']);

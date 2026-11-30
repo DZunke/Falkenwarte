@@ -10,6 +10,12 @@ function expectMcpFailure(result) {
   expect(result.data?.error || result.data?.result?.isError, JSON.stringify(result.data)).toBeTruthy();
 }
 
+function expectTopicEtag(response, version) {
+  const etag = response.headers()['etag'] ?? '';
+  const match = /^"([1-9][0-9]*)(?:-(?:gzip|zstd))?"$/.exec(etag);
+  expect(match?.[1], `Unexpected strong entity tag: ${etag}`).toBe(String(version));
+}
+
 async function createTopic(ownerApi, values = {}) {
   const response = await ownerApi.post('/topics', {
     title: values.title ?? `QA Thema ${randomUUID().slice(0, 8)}`,
@@ -370,7 +376,7 @@ test('E30/A37 agents author plans, the owner adds work, and approval cascades in
     await ownerPage.goto(`/#/topics/${initial.id}`);
     await expect(ownerPage.getByRole('heading', { name: initial.title })).toBeVisible();
     await expect(ownerPage.getByText('A37 Redaktionelle Quellenbasis', { exact: true })).toBeVisible();
-    await expect(ownerPage.getByText('A37 Veröffentlichungsgrenzen und Quellenrechte prüfen', { exact: true })).toBeVisible();
+    await expect(ownerPage.getByRole('heading', { name: 'A37 Veröffentlichungsgrenzen und Quellenrechte prüfen', exact: true })).toBeVisible();
     await expect(ownerPage.getByText('Die Rechteprüfung ist nach der neuen Formulierung noch zu präzisieren.', { exact: true })).toBeVisible();
 
     recordEvidence(
@@ -448,8 +454,8 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     await ownerPage.getByRole('option', { name: `${alternativeRole.name} · ${alternativeRole.role}`, exact: true }).click();
     const feedbackSelector = ownerPage.getByText('Rückmeldung für diese Runde (optional)', { exact: true }).locator('..').getByRole('combobox');
     await feedbackSelector.click();
-    await ownerPage.getByRole('option', { name: new RegExp(feedbackBody) }).click();
-    await qaMocks.setT3Scenario('lost_reply_after_accept');
+    await ownerPage.getByRole('option', { name: /Runde 1 · Untersuche besonders, wie ein Leser Quellen/ }).click();
+    await qaMocks.setT3Scenario('lost_reply_then_hold_retry');
     const researchResponsePromise = ownerPage.waitForResponse((response) => response.request().method() === 'POST'
       && new URL(response.url()).pathname === `${ownerApi.apiPrefix}/topics/${topic.id}/runs`);
     await ownerPage.getByRole('button', { name: 'Auftrag starten', exact: true }).click();
@@ -465,20 +471,44 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     const researchResult = await researchResponse.json();
     const researchRunId = researchResult.run_id ?? researchResult.resource?.id;
     expect(researchRunId).toBeTruthy();
-    const researchRun = await readUntil(ownerApi, `/runs/${researchRunId}`, (run) => !['queued', 'dispatching'].includes(run.state), 'Die ausdrücklich gestartete Recherche muss im T3-Mock ankommen.');
+    let heldRetryJournal;
+    await expect.poll(async () => {
+      heldRetryJournal = await qaMocks.t3Journal();
+      return heldRetryJournal.scenario === 'hold_retry'
+        && heldRetryJournal.accepted_launches.length === 1
+        && heldRetryJournal.journal.some((entry) => entry.tool === 't3_thread_launch' && entry.scenario === 'hold_retry');
+    }, { timeout: 45_000, message: 'Nach dem verlorenen ersten Reply muss genau ein angenommener Launch vor dem Retry warten.' }).toBe(true);
+    const topicBeforeRetryMutation = await getTopic(ownerApi, topic.id);
+    const concurrentFeedback = await agentClient.agent.call('topic_feedback_add', {
+      topic_id: topic.id,
+      node_id: null,
+      body: 'A38 Rückmeldung während die bestätigte T3-Annahme noch auf ihren Retry wartet.',
+      client_request_id: randomUUID(),
+      expected_version: topicBeforeRetryMutation.version,
+    });
+    expect(concurrentFeedback.isError, JSON.stringify(concurrentFeedback.structuredContent)).toBe(false);
+    const topicAfterRetryMutation = unwrapTopic(concurrentFeedback.structuredContent);
+    expect(topicAfterRetryMutation.version).toBeGreaterThan(feedbackTopic.version);
+    await qaMocks.releaseT3();
+    const researchRun = await readUntil(ownerApi, `/runs/${researchRunId}`, (run) => run.state === 'verifying', 'Der gespeicherte Launch muss trotz einer während des Retries geänderten Themenrevision abgeglichen werden.');
     expect(researchRun).toMatchObject({
       topic_id: topic.id,
       task_id: null,
-      topic_scope: { kind: 'topic', node_id: null },
+      topic_scope: { kind: 'topic' },
       subject_revision: feedbackTopic.version,
       evidence_ids: [],
       snapshot: { agent_profile_id: alternativeRole.id, suggested_agent_profile_id: profile.id },
     });
+    expect(researchRun.topic_scope.node_id ?? null).toBeNull();
     const researchJournal = await qaMocks.t3Journal();
     expect(researchJournal.unexpected).toEqual([]);
     expect(researchJournal.accepted_launches).toHaveLength(1);
     const researchLaunch = researchJournal.accepted_launches[0];
     expect(researchLaunch.replays).toBeGreaterThanOrEqual(1);
+    const retryLaunches = researchJournal.journal.filter((entry) => entry.tool === 't3_thread_launch');
+    expect(retryLaunches.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(retryLaunches.map((entry) => entry.launch_payload_hash)).size).toBe(1);
+    expect(researchRun.attempts[0].external_thread_id).toBe(researchLaunch.response.threadId);
     expect(researchLaunch.payload).toMatchObject({ projectId: 'qa-t3-project-1' });
     expect(researchLaunch.payload.message).toContain(`Thema-ID: ${topic.id}`);
     expect(researchLaunch.payload.message).toContain(instruction);
@@ -489,7 +519,11 @@ test('E31/A38 only the owner starts research and approved task work with an exac
 
     const observedTopic = await agentClient.agent.call('topics_get', { topic_id: topic.id });
     expect(observedTopic.isError, JSON.stringify(observedTopic.structuredContent)).toBe(false);
-    expect(unwrapTopic(observedTopic.structuredContent).title).toBe(topic.title);
+    expect(unwrapTopic(observedTopic.structuredContent)).toMatchObject({
+      title: topic.title,
+      version: topicAfterRetryMutation.version,
+      feedback: expect.arrayContaining([expect.objectContaining({ body: 'A38 Rückmeldung während die bestätigte T3-Annahme noch auf ihren Retry wartet.' })]),
+    });
     let authoredPlan = await addNodeAsAgent(ownerApi, agentClient.agent, topic.id, {
       kind: 'milestone',
       title: 'A38 Quellenkontext in Morgenwacht sichtbar machen',
@@ -581,7 +615,7 @@ test('E31/A38 only the owner starts research and approved task work with an exac
 
     recordEvidence(
       'A38: Recherche und Umsetzung starten nur auf Owneraktion. Der Eigentümer übergibt eine freie Analyseanweisung samt ausgewähltem Feedback oder einen einzeln freigegebenen Task an die ausgewählte Rolle. Agenten können Thema und Plan lesen und bearbeiten, jedoch keinen Lauf starten.',
-      `Ohne Owner-Klick blieb das T3-Journal leer. Ein projektgebundener MCP-Agent sah keinen topic_runs_request-Eintrag und ein direkter Startversuch wurde als MCP-Fehler abgewiesen. Das Thema schlug Rolle A ${profile.id} vor; Chromium wählte für Recherche ${researchRunId} ausdrücklich Rolle B ${alternativeRole.id}. Request und Run snapshot verwendeten B für T3, bewahrten aber A als Vorschlag; der T3-Prompt enthielt B's Rollenhinweise. Der Auftrag enthielt topic scope, Zusatzanweisung und Feedback-ID ${selectedFeedback.id}; T3 startete genau einmal und replayte dieselbe Nachricht nach verlorener Antwort. Der Agent las das Thema, ergänzte Meilenstein ${milestone.id} und Task ${task.id}, meldete den Analysebericht mit subject_revision und der Owner gab den Meilenstein frei. Der zweite Owner-Klick wählte Rolle A und startete nur Task ${task.id}; HTTP-Request, gespeicherter Run und T3-Launch enthielten denselben Scope, Knotentitel und Ausführungsauftrag. Zwei explizite Ownerstarts ergaben genau zwei angenommene T3-Launches.`,
+      `Ohne Owner-Klick blieb das T3-Journal leer. Ein projektgebundener MCP-Agent sah keinen topic_runs_request-Eintrag und ein direkter Startversuch wurde als MCP-Fehler abgewiesen. Das Thema schlug Rolle A ${profile.id} vor; Chromium wählte für Recherche ${researchRunId} ausdrücklich Rolle B ${alternativeRole.id}. Request und Run snapshot verwendeten B für T3, bewahrten aber A als Vorschlag; der T3-Prompt enthielt B's Rollenhinweise. Der Auftrag enthielt topic scope, Zusatzanweisung und Feedback-ID ${selectedFeedback.id}. Nach dem ersten von T3 angenommenen, aber verlorenen Reply ergänzte der Agent Rückmeldung ${topicAfterRetryMutation.feedback.at(-1).id}, während der Retry im Mock wartete. Danach wurde derselbe Launch mit identischem Payloadhash und Client-Request-Schlüssel abgeglichen; das Thema hatte Revision ${topicAfterRetryMutation.version}, der Run behielt seinen eingefrorenen subject_revision und Thread ${researchLaunch.response.threadId}. Der Agent ergänzte Meilenstein ${milestone.id} und Task ${task.id}, meldete den Analysebericht mit subject_revision und der Owner gab den Meilenstein frei. Der zweite Owner-Klick wählte Rolle A und startete nur Task ${task.id}; HTTP-Request, gespeicherter Run und T3-Launch enthielten denselben Scope, Knotentitel und Ausführungsauftrag. Zwei explizite Ownerstarts ergaben genau zwei angenommene T3-Launches.`,
       { t3: finalJournal },
     );
   } finally {
@@ -601,6 +635,19 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
     description: 'Ein Mockup für die Darstellung im Browser.',
   });
   const node = initial.plan.nodes.find((item) => item.title === 'A39 Ausgabe-Layout');
+    const etagRead = await ownerApi.get(`/topics/${topic.id}`);
+    expect(etagRead.response.status(), JSON.stringify(etagRead.data)).toBe(200);
+    const etagTopic = unwrapTopic(etagRead.data);
+    const originalEtag = etagRead.response.headers()['etag'];
+    expectTopicEtag(etagRead.response, etagTopic.version);
+    const etagMutation = await ownerApi.patch(`/topics/${topic.id}`, {
+      description: 'Ein Mockup für die Darstellung im Browser; der Owner-Update sendet den GET-ETag unverändert zurück.',
+    }, { headers: { 'If-Match': originalEtag } });
+    expect(etagMutation.response.status(), JSON.stringify(etagMutation.data)).toBe(200);
+    const etagUpdatedTopic = unwrapTopic(etagMutation.data);
+    expect(etagUpdatedTopic.version).toBeGreaterThan(etagTopic.version);
+    expect(etagUpdatedTopic.description).toContain('GET-ETag unverändert');
+    expectTopicEtag(etagMutation.response, etagUpdatedTopic.version);
   const token = await ownerApi.createTechnicalToken({
     label: `A39 Mockup-Agent ${randomUUID().slice(0, 8)}`,
     projectIds: [project.id],
@@ -648,7 +695,7 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
       client_request_id: randomUUID(),
       expected_version: beforeInvalidUpload.version,
     });
-    expectMcpFailure(oversized);
+    expect(oversized.response.status(), JSON.stringify(oversized.data)).toBe(413);
     expect(await getTopic(ownerApi, topic.id)).toMatchObject({ version: beforeInvalidUpload.version, artifacts: [] });
 
     const firstUpload = await client.agent.call('topic_artifact_upload', {
@@ -710,10 +757,11 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
     expect(secondUpload.response.status(), JSON.stringify(secondUpload.data)).toBe(201);
     const secondArtifact = secondUpload.data.artifact;
     const secondEtag = secondUpload.response.headers()['etag'];
-    expect(secondEtag).toMatch(/^"\d+"$/);
+    const secondEtagVersion = /^"(\d+)(?:-gzip)?"$/.exec(secondEtag)?.[1];
+    expect(secondEtagVersion).toBeTruthy();
     const afterSecondUpload = await getTopic(ownerApi, topic.id);
     expect(afterSecondUpload.version).toBeGreaterThan(sameVersion);
-    expect(secondEtag).toBe(`"${afterSecondUpload.version}"`);
+    expect(secondEtagVersion).toBe(String(afterSecondUpload.version));
     expect(secondArtifact.id).not.toBe(firstArtifact.id);
     expect(secondArtifact.sha256).not.toBe(firstArtifact.sha256);
     expect(secondArtifact.review.state).toBe('pending');
@@ -741,7 +789,7 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
       reason: 'Die Bildunterschrift muss den Quellenzeitpunkt benennen.',
     });
     const afterReject = await getTopic(ownerApi, topic.id);
-    expect(rejected.response.headers()['etag']).toBe(`"${afterReject.version}"`);
+    expectTopicEtag(rejected.response, afterReject.version);
 
     const oldImage = await client.agent.call('topic_artifact_get', { topic_id: topic.id, artifact_id: firstArtifact.id });
     expect(oldImage.isError).toBe(false);
