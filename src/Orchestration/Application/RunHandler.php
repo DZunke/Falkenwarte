@@ -348,9 +348,6 @@ final class RunHandler implements OperationHandler
         unset($run['_dispatch_retryable']);
         $run['status_reason'] = trim((string) $body['reason']);
         $run = $this->store->save('runs', $run, 'run.abandoned');
-        foreach (['auth_required', 'reconciliation_required', 'run_cancel_owner', 'run_input_owner'] as $reason) {
-            $this->resolveAttention($run['task_id'], $reason);
-        }
 
         return $this->store->accepted(['resource_type' => 'run', 'id' => $id], $id);
     }
@@ -491,7 +488,6 @@ final class RunHandler implements OperationHandler
             unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Die Aufgabe wurde nach Annahme des Auftrags geändert. Der eingefrorene Auftrag wurde nicht gestartet.';
             $this->store->save('runs', $run, 'run.dispatch_rejected_stale_task');
-            $this->openAttention($run['task_id'], $run['project_id'], 'task_changed_before_dispatch', 'owner');
 
             return;
         }
@@ -534,7 +530,6 @@ final class RunHandler implements OperationHandler
             unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Die T3-Anmeldung fehlt oder ist abgelaufen. Melde dich erneut bei T3 an.';
             $this->store->save('runs', $run, 'run.auth_blocked');
-            $this->openAttention($run['task_id'], $run['project_id'], 'auth_required', 'owner');
 
             return;
         }
@@ -543,7 +538,6 @@ final class RunHandler implements OperationHandler
             unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Seit der ungeklärten T3-Annahme wurde eine neue OAuth-Session eingerichtet. Der alte Start darf nicht in einem anderen T3-Namespace wiederholt werden.';
             $this->store->save('runs', $run, 'run.new_auth_namespace_reconciliation_required');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             $this->removeObservationSchedule($runId);
 
             return;
@@ -576,7 +570,6 @@ final class RunHandler implements OperationHandler
                     unset($run['_dispatch_retryable']);
                     $run['status_reason'] = 'Der Referenzthread gehört nicht zum gebundenen T3-Projekt.';
                     $this->store->save('runs', $run, 'run.reference_target_invalid');
-                    $this->openAttention($run['task_id'], $run['project_id'], 'reference_target_invalid', 'owner');
 
                     return;
                 }
@@ -591,7 +584,6 @@ final class RunHandler implements OperationHandler
                     unset($run['_dispatch_retryable']);
                     $run['status_reason'] = 'T3 liefert für den Referenzthread keine belegten Provider- und Modellreferenzen.';
                     $this->store->save('runs', $run, 'run.reference_target_invalid');
-                    $this->openAttention($run['task_id'], $run['project_id'], 'reference_target_invalid', 'owner');
 
                     return;
                 }
@@ -729,7 +721,6 @@ final class RunHandler implements OperationHandler
             unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Der gespeicherte T3-Dispatch stimmt nicht mehr mit seinem unveränderlichen Requesthash überein.';
             $this->store->save('runs', $run, 'run.dispatch_payload_conflict');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
 
             return;
         }
@@ -775,8 +766,7 @@ final class RunHandler implements OperationHandler
         unset($current['_dispatch_retryable']);
         $current['state'] = !empty($current['report_ids']) ? 'result_reported' : 'running';
         $current['status_reason'] = null;
-        $run = $this->store->save('runs', $current, 'run.external_launch_accepted');
-        $this->resolveAttention($run['task_id'], 'auth_required');
+        $this->store->save('runs', $current, 'run.external_launch_accepted');
         $this->scheduleObservation($runId);
         $this->store->enqueue('run.observe', ['run_id' => $runId]);
     }
@@ -885,9 +875,6 @@ final class RunHandler implements OperationHandler
         $current['state'] = $requestMayHaveReachedT3 ? 'reconciling' : 'failed';
         $current['status_reason'] = $reason;
         $this->store->save('runs', $current, $event);
-        if ($requestMayHaveReachedT3) {
-            $this->openAttention((string) $current['task_id'], (string) $current['project_id'], 'reconciliation_required', 'owner');
-        }
         $this->removeObservationSchedule((string) $current['id']);
     }
 
@@ -929,7 +916,6 @@ final class RunHandler implements OperationHandler
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'Der externe Startausgang ist ungeklärt. Abbruchwirkung wird vor einer Freigabe des Ausführungsplatzes abgeglichen.';
                 $this->store->save('runs', $run, 'run.cancel_reconciliation_required');
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->store->enqueue('run.reconcile', ['run_id' => $runId]);
                 $this->removeObservationSchedule($runId);
 
@@ -937,7 +923,6 @@ final class RunHandler implements OperationHandler
             }
             if (!empty($run['_cancel_requested_unknown_external'])) {
                 // Replaying a keyed launch could start work the owner already asked to stop.
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->removeObservationSchedule($runId);
 
                 return;
@@ -950,7 +935,6 @@ final class RunHandler implements OperationHandler
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'Der externe Start besitzt keine bestätigte T3-Threadreferenz. Die Wiederherstellungsinventur benötigt eine ausdrückliche Eigentümerklärung.';
                 $this->store->save('runs', $run, 'run.recovery_inventory_manual_review_required');
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->removeObservationSchedule($runId);
 
                 return;
@@ -959,14 +943,12 @@ final class RunHandler implements OperationHandler
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'Seit der ungeklärten T3-Annahme wurde eine neue OAuth-Session eingerichtet. Der alte Start darf nicht in einem anderen T3-Namespace wiederholt werden.';
                 $this->store->save('runs', $run, 'run.new_auth_namespace_reconciliation_required');
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->removeObservationSchedule($runId);
 
                 return;
             }
             $run['status_reason'] = 'Der T3-Start hat noch keine bestätigte Threadreferenz. Falkenwarte startet den Auftrag nicht erneut. Prüfe den Ausgang in T3 und gib diesen Lauf danach bei Bedarf auf.';
             $this->store->save('runs', $run, 'run.dispatch_owner_review_required');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             $this->removeObservationSchedule($runId);
 
             return;
@@ -1039,14 +1021,6 @@ final class RunHandler implements OperationHandler
                 $pending = $remote['pendingInput'] ?? $remote['pending_input'] ?? null;
                 if (is_array($pending)) {
                     $run['pending_input'] = $this->normalizePendingInput($pending);
-                    $address = $run['pending_input'];
-                    if ('permission' === $address['kind']) {
-                        $this->openAttention($run['task_id'], $run['project_id'], 'run_permission_in_t3', 'owner');
-                    } elseif ('owner' === $address['addressed_to']) {
-                        $this->openAttention($run['task_id'], $run['project_id'], 'run_input_owner', 'owner');
-                    } else {
-                        $this->openAttention($run['task_id'], $run['project_id'], 'agent_question', 'requester');
-                    }
                 }
                 $run['status_reason'] = 'T3 wartet auf eine Eingabe. Berechtigungsanfragen müssen in T3 beantwortet werden.';
             } elseif (in_array($status, ['completed', 'succeeded', 'success'], true)) {
@@ -1076,17 +1050,7 @@ final class RunHandler implements OperationHandler
             } else {
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'T3 meldet einen unbekannten Zustand. Der Ausführungsplatz bleibt bis zur Klärung belegt.';
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             }
-            if ('waiting_input' !== $run['state']) {
-                foreach (['run_permission_in_t3', 'run_input_owner', 'agent_question'] as $reason) {
-                    $this->resolveAttention($run['task_id'], $reason);
-                }
-            }
-            if ('cancel_requested' !== $run['state']) {
-                $this->resolveAttention($run['task_id'], 'run_cancel_owner');
-            }
-            $this->resolveAttention($run['task_id'], 'auth_required');
             $run = $this->store->save('runs', $run, 'run.state_observed');
             if ('verifying' === $run['state']) {
                 $this->completeRunIfReported($run);
@@ -1121,7 +1085,6 @@ final class RunHandler implements OperationHandler
             $run['state'] = 'reconciling';
             $run['status_reason'] = 'Der externe Startausgang ist ungeklärt. Abbruchwirkung wird vor einer Freigabe des Ausführungsplatzes abgeglichen.';
             $this->store->save('runs', $run, 'run.cancel_reconciliation_required');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             $this->store->enqueue('run.reconcile', ['run_id' => $runId]);
 
             return;
@@ -1129,14 +1092,12 @@ final class RunHandler implements OperationHandler
         if (null !== $this->activeRecoveryGate()) {
             $run['status_reason'] = 'Die Wiederherstellungsinventur hält den T3-Abbruch an. Der Abbruch bleibt offen; fordere ihn nach der Inventur erneut an.';
             $this->store->save('runs', $run, 'run.cancel_blocked_for_recovery');
-            $this->openAttention($run['task_id'], $run['project_id'], 'run_cancel_owner', 'owner');
 
             return;
         }
         if (!$this->canSendCancellation($run, $attempt)) {
             $run['status_reason'] = 'Der T3-Provider ist nicht verfügbar. Der Abbruch bleibt offen und wurde nicht zugestellt; fordere ihn nach der Behebung erneut an.';
             $this->store->save('runs', $run, 'run.cancel_provider_unavailable');
-            $this->openAttention($run['task_id'], $run['project_id'], 'run_cancel_owner', 'owner');
 
             return;
         }
@@ -1300,9 +1261,6 @@ final class RunHandler implements OperationHandler
         $run['pending_input'] = null;
         $run['status_reason'] = null;
         $this->store->save('runs', $run, 'run.input_delivered');
-        foreach (['run_permission_in_t3', 'run_input_owner', 'agent_question'] as $reason) {
-            $this->resolveAttention($run['task_id'], $reason);
-        }
         $this->store->enqueue('run.observe', ['run_id' => $runId]);
     }
 
@@ -1312,9 +1270,6 @@ final class RunHandler implements OperationHandler
         $input['status'] = 'failed';
         $input['failure_reason'] = $reason;
         $this->store->save('run_inputs', $input, 'run.input_failed');
-        if (in_array($run['state'], ['waiting_input', 'running'], true)) {
-            $this->openAttention((string) $run['task_id'], (string) $run['project_id'], 'run_input_owner', 'owner');
-        }
     }
 
     private function completeRunIfReported(array $run): void
@@ -1355,10 +1310,7 @@ final class RunHandler implements OperationHandler
 
         $run['state'] = 'succeeded';
         $run['status_reason'] = null;
-        $run = $this->store->save('runs', $run, 'run.succeeded');
-        foreach (['reconciliation_required', 'run_permission_in_t3', 'run_input_owner', 'agent_question'] as $reason) {
-            $this->resolveAttention($run['task_id'], $reason);
-        }
+        $this->store->save('runs', $run, 'run.succeeded');
     }
 
     private function setRunBridgeFailure(array $run, T3BridgeException $exception, bool $dispatchRetryable = false): void
@@ -1371,7 +1323,6 @@ final class RunHandler implements OperationHandler
         }
         $run['status_reason'] = $exception->getMessage();
         $this->store->save('runs', $run, $exception->authenticationFailure ? 'run.auth_blocked' : 'run.reconciliation_required');
-        $this->openAttention($run['task_id'], $run['project_id'], $exception->authenticationFailure ? 'auth_required' : 'reconciliation_required', 'owner');
         if ($exception->authenticationFailure) {
             $this->removeObservationSchedule((string) $run['id']);
         }
@@ -1463,8 +1414,6 @@ final class RunHandler implements OperationHandler
                 ], 'recovery.known_run_added');
                 if (is_string($attempt['external_thread_id'] ?? null) && '' !== $attempt['external_thread_id']) {
                     $this->store->enqueue('run.reconcile', ['run_id' => $run['id']]);
-                } else {
-                    $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 }
             }
             foreach ($this->agentCatalog->activeBindings() as $binding) {
@@ -1563,14 +1512,6 @@ final class RunHandler implements OperationHandler
             $gate['resolved_by'] = $actor->ref();
             $gate['resolution_reason'] = trim((string) $body['reason']);
             $this->store->save('recovery_gates', $gate, 'recovery.inventory_released');
-            foreach ($this->store->all('recovery_entries') as $entry) {
-                if ($entry['gate_id'] === $gate['id'] && 'known_run' === $entry['entry_kind'] && is_string($entry['run_id'] ?? null)) {
-                    $run = $this->store->find('runs', $entry['run_id']);
-                    if (null !== $run) {
-                        $this->resolveAttention((string) $run['task_id'], 'reconciliation_required');
-                    }
-                }
-            }
         }
 
         return $this->getRecoveryInventory($actor);
@@ -1749,11 +1690,6 @@ final class RunHandler implements OperationHandler
         if (!in_array($task['status_category'], ['ready', 'active', 'review'], true)) {
             throw new Problem(409, 'task_not_ready', 'Die Aufgabe muss zuerst in einen bearbeitbaren Projektstatus verschoben werden.');
         }
-        foreach ($this->store->all('attention_reasons', (string) $task['project_id']) as $reason) {
-            if ($reason['task_id'] === $task['id'] && !empty($reason['open']) && ($reason['addressed_to'] ?? null) === 'owner') {
-                throw new Problem(409, 'human_attention_required', 'Für diese Aufgabe ist zuerst eine offene menschliche Entscheidung aufzulösen.');
-            }
-        }
         if (null !== $this->activeRecoveryGate()) {
             throw new Problem(409, 'recovery_inventory_required', 'Nach der Wiederherstellung muss zuerst die externe T3-Inventur ausdrücklich abgeschlossen werden.');
         }
@@ -1790,14 +1726,22 @@ final class RunHandler implements OperationHandler
     {
         $permission = ($pending['kind'] ?? $pending['type'] ?? null) === 'permission';
         $questions = [];
-        foreach (($pending['questions'] ?? []) as $question) {
-            if (!is_array($question) || !isset($question['id'])) {
+        $rawQuestions = $pending['questions'] ?? [];
+        $rawQuestions = is_array($rawQuestions) ? array_values($rawQuestions) : [];
+        foreach (array_slice($rawQuestions, 0, 20) as $question) {
+            if (!is_array($question) || !is_scalar($question['id'] ?? null)) {
+                continue;
+            }
+            $questionId = trim((string) $question['id']);
+            if ('' === $questionId) {
                 continue;
             }
             $options = [];
-            foreach (($question['options'] ?? []) as $option) {
+            $rawOptions = $question['options'] ?? [];
+            $rawOptions = is_array($rawOptions) ? array_values($rawOptions) : [];
+            foreach (array_slice($rawOptions, 0, 30) as $option) {
                 if (is_string($option) && '' !== trim($option)) {
-                    $options[] = ['value' => $option, 'label' => $option];
+                    $options[] = ['value' => mb_substr($option, 0, 200), 'label' => mb_substr($option, 0, 300)];
                     continue;
                 }
                 if (!is_array($option)) {
@@ -1810,21 +1754,30 @@ final class RunHandler implements OperationHandler
                 }
                 $options[] = ['value' => mb_substr($value, 0, 200), 'label' => mb_substr($label, 0, 300)];
             }
+            $rawQuestion = $question['question'] ?? $question['prompt'] ?? '';
             $questions[] = [
-                'id' => mb_substr((string) $question['id'], 0, 128),
-                'question' => mb_substr((string) ($question['question'] ?? $question['prompt'] ?? ''), 0, 2000),
+                'id' => mb_substr($questionId, 0, 128),
+                'question' => mb_substr(is_scalar($rawQuestion) ? (string) $rawQuestion : '', 0, 2000),
                 'options' => $options,
                 'multi_select' => (bool) ($question['multi_select'] ?? $question['multiSelect'] ?? $question['allowMultiple'] ?? false),
                 'allow_custom' => (bool) ($question['allow_custom'] ?? $question['allowCustom'] ?? false),
             ];
         }
 
+        $rawPendingId = $pending['id'] ?? $pending['requestId'] ?? null;
+        $pendingId = is_scalar($rawPendingId) && '' !== trim((string) $rawPendingId) ? (string) $rawPendingId : $this->store->id();
+        $externalUrl = $pending['url'] ?? null;
+        if (!is_string($externalUrl) || false === filter_var($externalUrl, FILTER_VALIDATE_URL)) {
+            $externalUrl = null;
+        }
+        $rawSummary = $pending['summary'] ?? $pending['message'] ?? 'T3 benötigt eine Eingabe.';
+
         return [
-            'id' => (string) ($pending['id'] ?? $pending['requestId'] ?? $this->store->id()),
+            'id' => mb_substr($pendingId, 0, 128),
             'kind' => $permission ? 'permission' : 'question',
-            'summary' => mb_substr((string) ($pending['summary'] ?? $pending['message'] ?? 'T3 benötigt eine Eingabe.'), 0, 2000),
+            'summary' => mb_substr(is_scalar($rawSummary) ? (string) $rawSummary : 'T3 benötigt eine Eingabe.', 0, 2000),
             'questions' => $questions,
-            'external_url' => isset($pending['url']) ? (string) $pending['url'] : null,
+            'external_url' => $externalUrl,
             'answerable_via_api' => !$permission && (bool) ($pending['answerableViaApi'] ?? true),
             'addressed_to' => $permission || ($pending['addressedTo'] ?? null) === 'owner' ? 'owner' : 'requester',
         ];
@@ -1860,41 +1813,6 @@ final class RunHandler implements OperationHandler
         }
 
         throw new Problem(422, 'resource_not_found', 'Ein gemeldeter Ergebnislink gehört nicht zu diesem Aufgabenkontext.');
-    }
-
-    private function openAttention(string $taskId, string $projectId, string $code, string $addressedTo): void
-    {
-        foreach ($this->store->all('attention_reasons', $projectId) as $reason) {
-            if (
-                $reason['task_id'] === $taskId
-                && $reason['code'] === $code
-                && ($reason['source'] ?? null) === 'orchestration'
-                && ($reason['addressed_to'] ?? null) === $addressedTo
-                && !empty($reason['open'])
-            ) {
-                return;
-            }
-        }
-        $this->store->save('attention_reasons', [
-            'task_id' => $taskId, 'project_id' => $projectId, 'code' => $code,
-            'source' => 'orchestration', 'open' => true, 'addressed_to' => $addressedTo,
-            'created_at' => $this->store->now(), 'resolved_at' => null,
-        ], 'attention.reason_opened');
-    }
-
-    private function resolveAttention(string $taskId, string $code): void
-    {
-        $task = $this->store->find('tasks', $taskId);
-        if (null === $task) {
-            return;
-        }
-        foreach ($this->store->all('attention_reasons', (string) $task['project_id']) as $reason) {
-            if ($reason['task_id'] === $taskId && $reason['code'] === $code && ($reason['source'] ?? null) === 'orchestration' && !empty($reason['open'])) {
-                $reason['open'] = false;
-                $reason['resolved_at'] = $this->store->now();
-                $this->store->save('attention_reasons', $reason, 'attention.reason_resolved');
-            }
-        }
     }
 
     private function dispatchMessage(array $run, string $taskKey, string $template): string
