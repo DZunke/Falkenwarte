@@ -2,7 +2,9 @@ import { TaskTree } from '@/components/TaskTree'
 import { useEffect, useMemo, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowRight, ImagePlus, ListTodo, LoaderCircle, Plus, Search, Settings2, X } from 'lucide-react'
+import {
+  ArrowRight, ImagePlus, ListTodo, LoaderCircle, Plus, Search, Settings2, SlidersHorizontal, X,
+} from 'lucide-react'
 import { api, formatError, mutationParams, request, type Project } from '@/lib/api'
 import { useProjects } from '@/lib/queries'
 import type { components } from '@/generated/api'
@@ -81,6 +83,7 @@ export default function TopicsView({
   const [search, setSearch] = useState(initialSearch)
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch)
   const [createOpen, setCreateOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
     setProjectFilter(initialInbox ? inboxValue : (initialProjectId ?? allValue))
@@ -129,6 +132,9 @@ export default function TopicsView({
   const selectedProjectId =
     projectFilter !== allValue && projectFilter !== inboxValue ? projectFilter : undefined
   const filters = { projectId: projectFilter, state: stateFilter, typeId: typeFilter, search }
+  const activeFilters = [projectFilter !== allValue, typeFilter !== allValue, stateFilter !== 'open'].filter(
+    Boolean,
+  ).length
   const openTopic = (topicId: string) => onOpenTopic(topicId, topicsPath(filters))
 
   return (
@@ -148,7 +154,7 @@ export default function TopicsView({
       <TopicQuickCapture initialProjectId={selectedProjectId} />
 
       <section aria-label="Aufgaben filtern" className="rounded-xl border bg-card p-3 sm:p-4">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.4fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-[minmax(12rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.4fr)]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -159,47 +165,58 @@ export default function TopicsView({
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          <Select value={projectFilter} onValueChange={setProjectFilter}>
-            <SelectTrigger aria-label="Projekt filtern">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allValue}>Alle Projekte</SelectItem>
-              <SelectItem value={inboxValue}>Ohne Projekt</SelectItem>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.name}
-                  {project.archived ? ' · Archiv' : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger aria-label="Aufgabentyp filtern">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allValue}>Alle Aufgabentypen</SelectItem>
-              {types.map((type) => (
-                <SelectItem key={type.id} value={type.id}>
-                  {type.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={stateFilter}
-            onValueChange={(value) => setStateFilter(value as 'open' | 'done' | 'all')}
+          <Button
+            variant="outline"
+            className="sm:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls="task-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
           >
-            <SelectTrigger aria-label="Aufgabenstatus filtern">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="open">Offen</SelectItem>
-              <SelectItem value="done">Erledigt</SelectItem>
-              <SelectItem value="all">Alle Aufgaben</SelectItem>
-            </SelectContent>
-          </Select>
+            <SlidersHorizontal /> Filter{activeFilters > 0 && ` (${activeFilters})`}
+          </Button>
+          <div id="task-filters" className={`col-span-2 gap-2 sm:contents ${filtersOpen ? 'grid' : 'hidden'}`}>
+            <Select value={projectFilter} onValueChange={setProjectFilter}>
+              <SelectTrigger aria-label="Projekt filtern">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allValue}>Alle Projekte</SelectItem>
+                <SelectItem value={inboxValue}>Ohne Projekt</SelectItem>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                    {project.archived ? ' · Archiv' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger aria-label="Aufgabentyp filtern">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allValue}>Alle Aufgabentypen</SelectItem>
+                {types.map((type) => (
+                  <SelectItem key={type.id} value={type.id}>
+                    {type.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={stateFilter}
+              onValueChange={(value) => setStateFilter(value as 'open' | 'done' | 'all')}
+            >
+              <SelectTrigger aria-label="Aufgabenstatus filtern">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="open">Offen</SelectItem>
+                <SelectItem value="done">Erledigt</SelectItem>
+                <SelectItem value="all">Alle Aufgaben</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
@@ -207,7 +224,7 @@ export default function TopicsView({
               ? 'Aufgaben werden geladen…'
               : `${matchedCount}${topicQuery.hasNextPage ? '+' : ''} ${matchedCount === 1 ? 'Aufgabe' : 'Aufgaben'}`}
           </span>
-          {(projectFilter !== allValue || stateFilter !== 'open' || typeFilter !== allValue || search) && (
+          {(activeFilters > 0 || search) && (
             <Button
               variant="ghost"
               size="sm"
@@ -362,7 +379,7 @@ export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: str
   })
 
   return (
-    <Card className="border-primary/20 bg-primary/[0.025]">
+    <Card className="border-primary/20 bg-primary/[0.025] py-0">
       <CardContent className="p-3 sm:p-4">
         <form
           onSubmit={(event) => {
@@ -370,10 +387,10 @@ export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: str
             if (title.trim()) create.mutate()
           }}
         >
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex gap-2">
             <Input
               aria-label="Neue Aufgabe"
-              placeholder="Was möchtest du als Nächstes angehen?"
+              placeholder="Neue Aufgabe"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               maxLength={240}

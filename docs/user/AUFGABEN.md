@@ -8,7 +8,7 @@ Ein Titel genügt für den Anfang. Du kannst „Wochenendausgabe vorbereiten“ 
 2. Wenn du schon in einem Projekt arbeitest, nutze die Schnelleingabe in dessen Aufgabenliste. Die neue Aufgabe gehört direkt zu diesem Projekt.
 3. Für Beschreibung, Projekt, Aufgabentyp und Recherchehinweise wähle **Aufgaben → Aufgabe anlegen**. Bestehende Aufgaben öffnest du über ihren Titel und änderst sie mit **Bearbeiten**.
 
-Die Liste zeigt zunächst offene Aufgaben. Über **Erledigt** oder **Alle Aufgaben** änderst du die Ansicht. Die Suche findet auch Unteraufgaben und zeigt den Pfad zu einem Treffer. Mit dem Pfeil neben einem Titel öffnest oder schließt du den Zweig.
+Die Liste zeigt zunächst offene Aufgaben. Auf dem Smartphone öffnet **Filter** die Auswahl für Projekt, Aufgabentyp und Status. Über **Erledigt** oder **Alle Aufgaben** änderst du die Ansicht. Die Suche findet auch Unteraufgaben und zeigt den Pfad zu einem Treffer. Mit dem Pfeil neben einem Titel öffnest oder schließt du den Zweig.
 
 ## Eine Aufgabe aufteilen
 

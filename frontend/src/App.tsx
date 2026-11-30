@@ -138,7 +138,7 @@ export default function App() {
           <div className="flex min-w-0 items-center gap-3">
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileMenu((open) => !open)} aria-label={mobileMenu ? 'Navigation schließen' : 'Navigation öffnen'}>{mobileMenu ? <X /> : <Menu />}</Button>
             <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex"><span>Falkenwarte</span><span>/</span><span className="truncate text-foreground">{pageTitle}</span></div>
-            <h1 className="truncate text-sm font-semibold sm:hidden">{pageTitle}</h1>
+            <span className="truncate text-sm font-semibold sm:hidden">{pageTitle}</span>
           </div>
           <div className="flex items-center gap-2">
             {liveStatus === 'reconnecting' && <Button variant="ghost" size="sm" className="h-8 px-2 text-[10px] text-muted-foreground" onClick={() => { void queryClient.invalidateQueries() }}>Aktuellen Stand laden</Button>}

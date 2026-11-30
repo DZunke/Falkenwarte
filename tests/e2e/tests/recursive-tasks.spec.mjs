@@ -111,7 +111,15 @@ test('E01/A21 an independently captured task can be nested and linked on mobile'
   const prerequisite = await ownerApi.createTask(project.id, { title: 'Schlagzeile festlegen' });
   const task = await ownerApi.createTask(project.id, { title: 'Bild auswählen' });
   await ownerPage.setViewportSize({ width: 390, height: 844 });
-  await ownerPage.goto('/#/topics/' + task.id);
+  await ownerPage.goto('/#/topics');
+  await expect(ownerPage.getByRole('heading', { level: 1, name: 'Aufgaben', exact: true })).toBeVisible();
+  const filters = ownerPage.getByRole('button', { name: 'Filter', exact: true });
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await filters.click();
+  await expect(ownerPage.getByRole('combobox', { name: 'Projekt filtern' })).toBeVisible();
+  await filters.click();
+  await expect(ownerPage.getByRole('combobox', { name: 'Projekt filtern' })).toHaveCount(0);
+  await ownerPage.getByRole('button', { name: new RegExp(task.title) }).click();
   await ownerPage.getByRole('button', { name: 'Verbindungen', exact: true }).click();
   const dialog = ownerPage.getByRole('dialog');
   await dialog.getByLabel('Gehört zu').selectOption(parent.id);
