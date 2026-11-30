@@ -68,8 +68,6 @@ RUN set -eux; \
     rm -rf /tmp/sqlite-source "$archive"; \
     php -r '$version = SQLite3::version(); if ($version["versionNumber"] < 3051003) { fwrite(STDERR, "SQLite 3.51.3 or newer is required.\n"); exit(1); } $pdo = new PDO("sqlite::memory:"); if (version_compare($pdo->query("SELECT sqlite_version()")->fetchColumn(), "3.51.3", "<")) { exit(1); } echo "SQLite3 and PDO SQLite ".$version["versionString"]."\n";'
 
-RUN install -d -o www-data -g www-data /app /app/var /app/var/cache /app/var/log /data /certs
-
 FROM php-runtime AS php-deps
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 COPY composer.json composer.lock /app/
@@ -103,6 +101,7 @@ RUN php /app/scripts/build-image-inventory.php --output=/usr/share/falkenwarte/i
     && touch -d "@$SOURCE_DATE_EPOCH" /usr/share/falkenwarte/image-audit/runtime-evidence.json
 
 FROM php-runtime AS app
+RUN install -d -o www-data -g www-data /app /app/var /app/var/cache /app/var/log /data /data/caddy /certs
 USER www-data
 COPY --link --chown=33:33 composer.json composer.lock /app/
 COPY --link --chown=33:33 --from=php-deps /app/vendor/ /app/vendor/
