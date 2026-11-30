@@ -412,7 +412,10 @@ test('A12/E16 the owner can abandon a terminal run that has no current agent rep
   const abandonedRun = await readUntil(ownerApi, `/runs/${runId}`, (run) => run.state === 'abandoned');
   expect(abandonedRun.report_ids).toEqual([]);
   expect(abandonedRun.status_reason).toBe('T3 ist beendet, aber es wurde kein Ergebnisbericht eingereicht.');
-  await expect(executionPanel.getByText('Aufgegeben', { exact: true })).toBeVisible();
+  const resultArticle = executionPanel.getByRole('article').filter({
+    has: executionPanel.getByRole('heading', { name: 'Auftragsergebnis' }),
+  });
+  await expect(resultArticle.getByText('Aufgegeben', { exact: true })).toBeVisible();
 
   const finalRuns = await ownerApi.get(`/runs?task_id=${task.id}`);
   expect(finalRuns.response.status(), JSON.stringify(finalRuns.data)).toBe(200);

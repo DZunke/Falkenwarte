@@ -720,6 +720,32 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
           />
         )}
 
+        {inputDelivery && (!inputDeliveryFailed || pendingInput) && (
+          <p
+            role="status"
+            className={`text-xs ${inputDeliveryFailed ? 'text-destructive' : 'text-muted-foreground'}`}
+          >
+            <span>
+              Letzte Nachricht:{' '}
+              {inputDelivery.status === 'queued'
+                ? 'Wird an T3 übertragen'
+                : inputDelivery.status === 'sent'
+                  ? 'An T3 übergeben'
+                  : 'Nicht zugestellt'}
+            </span>
+            {(inputDelivery.sent_at || inputDelivery.created_at) && (
+              <>
+                {' '}
+                ·{' '}
+                {new Date(inputDelivery.sent_at ?? inputDelivery.created_at!).toLocaleString(
+                  'de-DE',
+                )}
+              </>
+            )}
+            {inputDelivery.failure_reason && ` · ${inputDelivery.failure_reason}`}
+          </p>
+        )}
+
         {selectedRun && pendingInput && (
           <section className="space-y-3 rounded-lg border p-4">
             <div>
@@ -729,29 +755,6 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
                 Adressat: {pendingInput.addressed_to === 'owner' ? 'du' : 'meldender Agent'}
               </p>
             </div>
-
-            {inputDelivery && (
-              <p
-                className={`text-xs ${inputDeliveryFailed ? 'text-destructive' : 'text-muted-foreground'}`}
-              >
-                Letzte Nachricht:{' '}
-                {inputDelivery.status === 'queued'
-                  ? 'Wird an T3 übertragen'
-                  : inputDelivery.status === 'sent'
-                    ? 'An T3 übergeben'
-                    : 'Nicht zugestellt'}
-                {(inputDelivery.sent_at || inputDelivery.created_at) && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    {new Date(inputDelivery.sent_at ?? inputDelivery.created_at!).toLocaleString(
-                      'de-DE',
-                    )}
-                  </>
-                )}
-                {inputDelivery.failure_reason && ` · ${inputDelivery.failure_reason}`}
-              </p>
-            )}
 
             {pendingInput.external_url && (
               <a

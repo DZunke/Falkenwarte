@@ -128,4 +128,4 @@ Bei einer privaten Zertifizierungsstelle benötigt der Provider ihr öffentliche
 
 Bei einem leeren Board zeigt die Werkzeugantwort `isError: false` und `items: []`. Hat das Projekt schon Tickets, kann `items` ein Ticket enthalten. Beide Antworten bestätigen, dass dieser Agent das Projekt lesen kann.
 
-Wenn der Server fehlt, prüfe die MCP-Konfiguration des gewählten Providers. Bei einem Zertifikatsfehler prüfe die CA im Providerprozess. Bei abgewiesenem Zugriff prüfe dort die Tokenvariable und in Falkenwarte die Gültigkeit, die Projektfreigabe und das Recht **Tickets lesen**. Sobald ein Ticket existiert, kannst du auch die Übergabe mit `task_handoff_get` und der Ticket-UUID prüfen. [MCP-Werkzeuge](../API.md#mcp-tools-verwenden)
+Wenn der Server fehlt, prüfe die MCP-Konfiguration des gewählten Providers. Bei einem Zertifikatsfehler prüfe die CA im Providerprozess. Bei abgewiesenem Zugriff prüfe dort die Tokenvariable und in Falkenwarte die Gültigkeit, die Projektfreigabe und das Recht **Tickets lesen**. Sobald ein Ticket existiert, kannst du auch die Übergabe mit `task_handoff_get` und der Ticket-UUID prüfen. [MCP-Werkzeuge](../API.md#mcp-werkzeuge)

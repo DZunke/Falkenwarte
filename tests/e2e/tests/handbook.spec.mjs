@@ -60,7 +60,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   const sourceHref = await ownerPage.locator('main article').getByRole('link', { name: 'Build-Skript' }).getAttribute('href');
   expect(sourceHref).toBe(`https://github.com/DZunke/Falkenwarte/blob/${manifest.revision}/scripts/build-docs.php`);
   await ownerPage.goto('/docs/ARCHITECTURE.html');
-  const sourceDirectoryHref = await ownerPage.locator('main article').getByRole('link', { name: 'Fachmodule im Quellbaum' }).getAttribute('href');
+  const sourceDirectoryHref = await ownerPage.locator('main article').getByRole('link', { name: 'Fachmodule', exact: true }).getAttribute('href');
   expect(sourceDirectoryHref).toBe(`https://github.com/DZunke/Falkenwarte/tree/${manifest.revision}/src`);
 
   await ownerPage.goto('/docs/API.html');
@@ -131,8 +131,8 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   await apiHandbookLink.click();
   await expect(ownerPage).toHaveURL(/\/#\/docs\/API\.md$/);
 
-  const mcpSection = ownerPage.getByRole('heading', { name: 'MCP-Tools verwenden', level: 2 });
-  await expect(mcpSection).toHaveAttribute('id', 'mcp-tools-verwenden');
+  const mcpSection = ownerPage.getByRole('heading', { name: 'MCP-Werkzeuge', level: 2 });
+  await expect(mcpSection).toHaveAttribute('id', 'mcp-werkzeuge');
   await expect(mcpSection).toBeInViewport();
   await (await mcpSection.elementHandle()).waitForElementState('stable');
   const headerBox = await ownerPage.locator('header.sticky').boundingBox();
@@ -143,7 +143,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   expect(await ownerPage.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
   const apiToolsScroller = ownerPage.locator('main article .handbook-table').filter({
-    has: ownerPage.getByRole('columnheader', { name: 'MCP-Tool', exact: true }),
+    has: ownerPage.getByRole('columnheader', { name: 'Werkzeuge', exact: true }),
   });
   await expect(apiToolsScroller).toHaveCount(1);
   const article = ownerPage.locator('main article');
