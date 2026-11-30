@@ -18,3 +18,4 @@ qa/results/
 /qa/results.json
 /.php-cs-fixer.cache
 /config/reference.php
+/config/schema.json
