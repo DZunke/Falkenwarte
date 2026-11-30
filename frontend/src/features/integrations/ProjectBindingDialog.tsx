@@ -98,12 +98,6 @@ export default function ProjectBindingDialog({ connectionId, remoteProject, proj
             description: '',
             icon_key: 'folder-kanban',
             color: '#176447',
-            completion_policy: {
-              required_evidence_kinds: [],
-              require_human_approval: false,
-              require_review: false,
-              require_human_confirmed_criteria: true,
-            },
           },
         }))
         setCreatedProject(project)

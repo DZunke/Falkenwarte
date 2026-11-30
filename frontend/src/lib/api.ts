@@ -5,7 +5,6 @@ export type Project = components['schemas']['Project']
 export type Task = components['schemas']['Task']
 export type Board = components['schemas']['Board']
 export type TaskStatus = components['schemas']['TaskStatus']
-export type Label = components['schemas']['LabelDefinition']
 export type Session = components['schemas']['Session']
 export type Actor = components['schemas']['actor']
 

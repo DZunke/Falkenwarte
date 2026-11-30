@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure;
 
 use App\AgentCatalog\Application\AgentCatalogHandler;
-use App\Classification\Application\IntakeHandler;
 use App\Extensions\Application\PluginHandler;
-use App\Metrics\Application\MetricsHandler;
 use App\Operations\Application\BackupHandler;
 use App\Operations\Application\JournalHandler;
 use App\Orchestration\Application\RunHandler;
@@ -25,13 +23,10 @@ final readonly class Consumer
     public function __construct(
         private DbalStoreAccess $store,
         #[AutowireLocator([
-            'intake' => IntakeHandler::class,
             'connection' => AgentCatalogHandler::class,
             'recovery' => RunHandler::class,
             'run' => RunHandler::class,
-            'workflow' => RunHandler::class,
             'plugin' => PluginHandler::class,
-            'metrics' => MetricsHandler::class,
             'export' => JournalHandler::class,
             'backup' => BackupHandler::class,
             'restore' => BackupHandler::class,

@@ -8,7 +8,19 @@ namespace App\Shared\Application;
 interface Store
 {
     public const PUBLIC_TYPES = [
-        'projects' => 'project', 'boards' => 'board', 'tasks' => 'task', 'runs' => 'run', 'evidence' => 'evidence', 'approvals' => 'approval', 'connections' => 'connection', 'agent_profiles' => 'agent_profile', 'workflows' => 'workflow', 'workflow_instances' => 'workflow_instance', 'triggers' => 'trigger', 'plugins' => 'plugin', 'exports' => 'export', 'backups' => 'backup', 'settings' => 'settings', 'owners' => 'owner', 'labels' => 'label', 'intakes' => 'intake', 'classifications' => 'classification', 'link_collections' => 'link_collection', 'decision_policies' => 'decision_policy',
+        'projects' => 'project',
+        'boards' => 'board',
+        'tasks' => 'task',
+        'runs' => 'run',
+        'evidence' => 'evidence',
+        'connections' => 'connection',
+        'agent_profiles' => 'agent_profile',
+        'plugins' => 'plugin',
+        'exports' => 'export',
+        'backups' => 'backup',
+        'settings' => 'settings',
+        'owners' => 'owner',
+        'link_collections' => 'link_collection',
     ];
 
     public function context(Actor $actor, string $action): void;
@@ -26,10 +38,6 @@ interface Store
     public function find(string $type, string $id): ?array;
 
     public function all(string $type, ?string $project = null): array;
-
-    public function latestEventId(): ?string;
-
-    public function projectEventsAfter(string $projectId, string $eventType, ?string $cursor): array;
 
     public function page(array $items, array $p = []): array;
 

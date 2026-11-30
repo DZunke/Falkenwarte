@@ -1,38 +1,41 @@
 # Benutzerhandbuch
 
-Falkenwarte ordnet Projekte und Tickets an einem Ort und hält Änderungen, offene Entscheidungen und externe Aufträge nachvollziehbar fest. Die Anwendung ist für einen Eigentümerzugang ausgelegt. Projekte, Boards und Tickets funktionieren auch ohne T3- oder OpenAI-Verbindung.
+Falkenwarte sammelt deine Projekte, Tickets und Ergebnisse. Für Aufträge an T3 wählst du selbst einen Agenten aus und startest ihn im Ticket.
 
-## Dein erster Arbeitsablauf
-
-Möchtest du deinen ersten Auftrag an einen T3-Agenten vergeben? Die Anleitung führt dich durch Projektbindung, Board, MCP-Lesetest und Start des Agenten. [Von der Einrichtung zur ersten Aufgabe](user/AGENTS_AND_WORKFLOWS.md)
-
-Für ein Board, auf dem du deine Tickets selbst bearbeitest, genügen diese Schritte.
+## Erste Schritte
 
 1. Melde dich mit dem Eigentümerpasswort an. Beim ersten Aufruf richtest du das Eigentümerkonto mit dem Einrichtungstoken ein.
-2. Öffne **Projekte**, wähle **Projekt anlegen** und gib Name, Kurzname, Symbol, Beschreibung und Farbe an.
-3. Öffne das Projekt und richte mit **Board einrichten** das erste Board ein.
-4. Lege mit **Neues Ticket** ein Ticket mit Titel, Beschreibung, Priorität und bei Bedarf Erfolgskriterien und Projektfeldern an.
-5. Öffne das Ticket, um Details, Entscheidungen, Ausführung und Verlauf zu bearbeiten.
+2. Öffne **Projekte** und wähle **Projekt anlegen**. Gib einen Namen und einen Kurznamen ein.
+3. Öffne dein Projekt und wähle **Board einrichten**, falls noch kein Board vorhanden ist.
+4. Lege mit **Neues Ticket** eine Aufgabe mit Titel und Beschreibung an. Ergänze prüfbare Erfolgskriterien, wenn du ein Ergebnis daran abnehmen möchtest.
+5. Öffne das Ticket und wähle unter **Ausführung** eine freigegebene Agentrolle. **Agent zuordnen** merkt die Auswahl vor; **Auftrag starten** sendet die Aufgabe erst nach deinem Klick an T3.
 
-Die Hauptnavigation enthält **Übersicht**, **Projekte**, **Labels**, **Agents & T3**, **Workflows**, **Plugins** und **Metriken**. **Einstellungen** und **Dokumentation** stehen am unteren Rand der Navigation. Auf einem schmalen Bildschirm öffnest du sie über die Menüschaltfläche oben links.
+## T3 und Agenten verbinden
 
-Mit **Ctrl+K** oder **⌘K** suchst du Projekte, Ticketkennungen und Titel. Die Suche beginnt ab zwei Zeichen. Die Übersicht zeigt offene Tickets, erforderliche menschliche Entscheidungen, aktive T3-Aufträge und Rückfragen an Agents.
+Unter **Agents & T3** verbindest du Falkenwarte mit deiner T3-Instanz. Unter **Agentrollen** legst du Agenten mit einer Providerinstanz und einem Modell an. Jede Agentrolle kann nur für die erlaubten Projekte gestartet werden.
 
-## Nach Aufgabe weiterlesen
+Der Agent benötigt zusätzlich einen eigenen Falkenwarte-MCP-Zugang, um Ticket und Arbeitskontext zu lesen und sein Ergebnis zurückzumelden. Richte dafür Token, Projekt-Skill und MCP-Server im T3-Projekt ein. [Schritt-für-Schritt-Anleitung für den ersten T3-Auftrag](user/FIRST_AGENT_TASK.md) · [Agent-Skill und MCP einrichten](user/AGENT_SKILL.md)
 
-| Du möchtest … | Anleitung |
-| --- | --- |
-| Projekte, Boards, Tickets und Verlauf pflegen | [Projekte und Tickets](user/PROJECTS_AND_TICKETS.md) |
-| Einen T3-Agenten im eigenen Projekt mit Falkenwarte arbeiten lassen | [Agent-Skill installieren](user/AGENT_SKILL.md) |
-| T3 verbinden, Projektboard und Agentenzugang prüfen, erste Aufgabe starten | [Von der Einrichtung zur ersten Aufgabe](user/AGENTS_AND_WORKFLOWS.md) |
-| Rückfragen, Einordnungen und Freigaben bearbeiten | [Eingänge und Entscheidungen](user/INTAKE_AND_DECISIONS.md) |
-| Laufzeiten und Metriken verstehen | [Metriken](user/METRICS.md) |
-| Falkenwarte auf Linux starten oder aktualisieren | [Betrieb](OPERATIONS.md) |
+## Arbeit am Ticket
+
+Unter **Details** bearbeitest du Beschreibung, Status, Erfolgskriterien und Projektfelder.
+
+Unter **Ausführung** wählst du eine freigegebene Agentrolle und klickst auf **Agent zuordnen**. Das speichert die Auswahl für dieses Ticket, startet aber noch keinen Auftrag. Mit **Auftrag starten** sendest du das Ticket ausdrücklich an T3. Unter **Aufträge dieses Tickets** siehst du den Stand, den T3-Link und den Ergebnisbericht.
+
+Der Agentenbericht und seine Nachweise belegen, was der Agent meldet. Prüfe sie selbst. Unter **Details → Erfolgskriterien** bestätigst du ein Kriterium mit einer Begründung, wenn die vorliegenden Nachweise dich überzeugen.
+
+Setze das Ticket selbst auf **Erledigt**, sobald du mit dem Ergebnis zufrieden bist. Ein erfolgreicher Agentenlauf schließt das Ticket nicht automatisch.
+
+## Navigation
+
+Die Hauptnavigation enthält **Übersicht**, **Projekte**, **Agents & T3**, **Agentrollen** und **Erweiterungen**. **Einstellungen** und **Dokumentation** stehen am unteren Rand. Auf schmalen Bildschirmen öffnest du sie über die Menüschaltfläche oben links.
+
+Mit **Ctrl+K** oder **⌘K** suchst du Projekte, Ticketkennungen und Titel. Die Übersicht zeigt offene Tickets, aktive und abgeschlossene T3-Aufträge sowie gemeldete Laufprobleme.
 
 ## Wenn etwas nicht klappt
 
 Öffne bei einem Ticketfehler den angezeigten Hinweis und lade den aktuellen Stand neu, bevor du eine Änderung wiederholst. Bei einem Versionskonflikt zeigt Falkenwarte den neueren Stand und behält den eigenen Entwurf soweit möglich. Vergleiche beide Fassungen, bevor du speicherst.
 
-**Mensch erforderlich** nennt den noch offenen Grund im Tab **Entscheidungen**. Löse dort die passende Frage, statt nur ein Label zu ändern. **Rückfrage an Agent** bedeutet, dass der ursprüngliche Agent die angefragten Angaben ergänzt. Die Rückfrage ist keine Eigentümerfreigabe.
+Wenn T3 nicht erreichbar ist, prüfe unter **Agents & T3** den Verbindungsstatus und das Ergebnis der Verbindungsprüfung. Wenn ein Agent ein Ticket oder seine Übergabe nicht lesen kann, prüfe den MCP-Servereintrag im Zielprojekt, die Tokenfreigabe und den Zugriff auf das betreffende Projekt.
 
 Wenn die Oberfläche nicht geladen werden kann, wähle **Erneut versuchen** oder **Erneut laden**. Bleibt Falkenwarte nicht erreichbar, prüfe die [Anleitung zur Statusprüfung](OPERATIONS.md#status-prüfen) oder bitte den Betreiber um Hilfe.

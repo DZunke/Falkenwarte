@@ -1,6 +1,6 @@
 # Agent-Skill installieren
 
-Der Falkenwarte-Skill ist eine einzelne Markdown-Datei für Codex, Claude Code und andere Agenten, die Skills und MCP unterstützen. Er erklärt, wie ein Agent im beauftragten Zielprojekt den Ticketkontext liest und sein Ergebnis an Falkenwarte meldet.
+Der Falkenwarte-Skill ist eine einzelne Markdown-Datei für Codex, Claude Code und andere Agenten, die Skills und MCP unterstützen. Er erklärt, wie ein Agent im beauftragten Zielprojekt den Ticketkontext liest und sein Ergebnis an Falkenwarte meldet. Du startest Agentenläufe selbst am Ticket.
 
 Du richtest zwei Dinge ein. Die Datei `SKILL.md` erklärt dem Agenten den Arbeitsablauf. Der MCP-Servereintrag und ein Token erlauben ihm, Falkenwarte zu erreichen und dort im Rahmen seiner Rechte zu arbeiten.
 
@@ -50,7 +50,7 @@ Die T3-Verbindung erlaubt Falkenwarte, einen Agenten zu starten. Für den Rückw
 3. Wähle unter **Berechtigungen** die Aufgaben, die der Agent ausführen darf. Für einen ersten Auftrag reichen **Tickets lesen**, **Aufträge lesen** und **Ergebnismeldungen senden**.
 4. Klicke auf **Token ausstellen**. Erst jetzt erzeugt Falkenwarte den geheimen Wert und zeigt ihn einmal an. Kopiere ihn in deinen Passwortmanager und verwende ihn für die unten beschriebene Providerkonfiguration.
 
-Die drei Rechte für den ersten Auftrag heißen in der API `tasks.read`, `runs.read` und `runs.report`. Soll der Agent Tickets anlegen oder Angaben zum Eingang nachreichen, gib ihm zusätzlich **Tickets bearbeiten** (`tasks.write`).
+Die drei Rechte für den ersten Auftrag heißen in der API `tasks.read`, `runs.read` und `runs.report`. Wenn der Agent selbst Tickets anlegen soll, gib ihm zusätzlich **Tickets bearbeiten** (`tasks.write`).
 
 ### Codex
 

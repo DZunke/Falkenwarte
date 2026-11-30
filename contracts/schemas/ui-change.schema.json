@@ -16,17 +16,11 @@
         "board",
         "run",
         "evidence",
-        "approval",
         "connection",
         "agent_profile",
         "plugin",
-        "metric",
         "action",
-        "label",
-        "intake",
-        "classification",
-        "link_collection",
-        "decision_policy"
+        "link_collection"
       ]
     },
     "resource_id": {
@@ -81,7 +75,7 @@
   ],
   "additionalProperties": false,
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://falkenwarte.local/schemas/ui-change-v1",
+  "$id": "https://falkenwarte.local/schemas/ui-change-v2",
   "title": "Private Mercure UI invalidation payload",
   "description": "Application-defined payload. Mercure event ID is a separate transport identifier. Refetch authoritative JSON resources."
 }

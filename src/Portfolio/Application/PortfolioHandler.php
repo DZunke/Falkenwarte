@@ -23,8 +23,11 @@ final class PortfolioHandler implements OperationHandler
         ['name' => 'Abgebrochen', 'category' => 'cancelled', 'color' => '#64748B', 'is_default' => false],
     ];
 
-    public function __construct(public Store $store, private readonly CustomFieldPolicy $customFieldPolicy, private readonly PluginAvailability $plugins)
-    {
+    public function __construct(
+        private readonly Store $store,
+        private readonly CustomFieldPolicy $customFieldPolicy,
+        private readonly PluginAvailability $plugins,
+    ) {
     }
 
     public function handles(string $op): bool
@@ -100,12 +103,6 @@ final class PortfolioHandler implements OperationHandler
             'icon_key' => (string) $body['icon_key'],
             'color' => strtoupper((string) $body['color']),
             'archived' => false,
-            'completion_policy' => $body['completion_policy'] ?? [
-                'required_evidence_kinds' => [],
-                'require_human_approval' => false,
-                'require_review' => false,
-                'require_human_confirmed_criteria' => true,
-            ],
             'active_binding_id' => null,
         ], 'project.created');
 
@@ -128,7 +125,7 @@ final class PortfolioHandler implements OperationHandler
     {
         $actor->requireProject($id);
         $project = $this->project($id);
-        $project = $this->apply($project, $body, ['name', 'description', 'icon_key', 'color', 'completion_policy']);
+        $project = $this->apply($project, $body, ['name', 'description', 'icon_key', 'color']);
         if (isset($project['color'])) {
             $project['color'] = strtoupper((string) $project['color']);
         }

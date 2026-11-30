@@ -114,26 +114,6 @@ final class DbalStore implements DbalStoreAccess
         return array_map(static fn ($row) => json_decode($row, true, flags: JSON_THROW_ON_ERROR), $this->connection->fetchFirstColumn($sql.' ORDER BY seq', $params));
     }
 
-    public function latestEventId(): ?string
-    {
-        $id = $this->connection->fetchOne('SELECT id FROM events ORDER BY seq DESC LIMIT 1');
-
-        return false === $id ? null : (string) $id;
-    }
-
-    public function projectEventsAfter(string $projectId, string $eventType, ?string $cursor): array
-    {
-        $sql = "SELECT data FROM events WHERE project_id=? AND json_extract(data,'$.event_type')=? AND json_extract(data,'$.kind')='domain' AND json_extract(data,'$.aggregate.type')!='trigger'";
-        $parameters = [$projectId, $eventType];
-        if (null !== $cursor) {
-            $sql .= ' AND seq > (SELECT seq FROM events WHERE id=?)';
-            $parameters[] = $cursor;
-        }
-        $events = $this->connection->fetchFirstColumn($sql.' ORDER BY seq LIMIT 128', $parameters);
-
-        return array_map(static fn (string $event): array => json_decode($event, true, flags: JSON_THROW_ON_ERROR), $events);
-    }
-
     public function page(array $items, array $p = []): array
     {
         $offset = 0;
@@ -237,7 +217,7 @@ final class DbalStore implements DbalStoreAccess
             'aggregate_sequence' => $record['version'],
             'data' => ['change' => $change],
         ];
-        if (in_array($type, ['tasks', 'runs', 'intakes', 'classifications', 'approvals'], true)) {
+        if (in_array($type, ['tasks', 'runs'], true)) {
             $keys = array_flip([
                 'task_id',
                 'run_id',
@@ -245,19 +225,10 @@ final class DbalStore implements DbalStoreAccess
                 'status_category',
                 'priority',
                 'blocked',
+                'origin',
                 'state',
                 'external_state',
                 'outcome',
-                'waiting_for',
-                'origin',
-                'status',
-                'workflow_label_id',
-                'routing_rules_version',
-                'classification_id',
-                'primary_topic_label_id',
-                'label_ids',
-                'assessment_status',
-                'policy_version',
             ]);
             $envelope['data']['transition'] = ['before' => array_intersect_key($old ?? [], $keys), 'after' => array_intersect_key($record, $keys)];
         }
@@ -292,16 +263,11 @@ final class DbalStore implements DbalStoreAccess
             'board',
             'run',
             'evidence',
-            'approval',
             'connection',
             'agent_profile',
             'plugin',
             'action',
-            'label',
-            'intake',
-            'classification',
             'link_collection',
-            'decision_policy',
         ];
         $ui = in_array($name, $uiTypes, true)
             ? [

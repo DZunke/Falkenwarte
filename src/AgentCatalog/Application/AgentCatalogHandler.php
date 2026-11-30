@@ -423,7 +423,6 @@ final class AgentCatalogHandler implements OperationHandler
         $profile['max_parallel_runs'] = 1;
         $profile['prompt_template'] = (string) ($body['prompt_template'] ?? ($existing['prompt_template'] ?? ''));
         $profile['prompt_template_version'] = $this->profileRules->promptTemplateVersion($existing, $profile['prompt_template']);
-        $profile['default_run_completion_policy'] = $body['default_run_completion_policy'] ?? ($existing['default_run_completion_policy'] ?? $this->defaultRunPolicy());
         $readiness = $this->profileRules->connectionReadiness($connection);
         $profile['configuration_valid'] = $readiness['valid'];
         $profile['configuration_error'] = $readiness['error'];
@@ -586,14 +585,5 @@ final class AgentCatalogHandler implements OperationHandler
         }
 
         return $this->store->redact($record);
-    }
-
-    private function defaultRunPolicy(): array
-    {
-        return [
-            'require_external_settled' => true, 'required_evidence_kinds' => [],
-            'required_criterion_ids' => [], 'require_human_phase_decision' => false,
-            'require_human_confirmed_evidence' => false,
-        ];
     }
 }

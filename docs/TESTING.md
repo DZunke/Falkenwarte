@@ -33,7 +33,7 @@ Starte die Anwendung mit `make app-up`, verfolge ihre Logs mit `make app-logs` u
 
 ## Browser-QA
 
-`make e2e` baut das produktionsnahe App-Image, startet App und zustandsbehaftete T3- und Decisions-Mocks einmal pro Playwright-Suite und prüft die öffentlichen Browser-, JSON- und MCP-Schnittstellen mit Chromium und Playwright. Der [Fixture-Reset](QA_FIXTURES.md) gibt jedem Fall einen frischen Zustand im laufenden App-Container.
+`make e2e` baut das produktionsnahe App-Image, startet die App und einen zustandsbehafteten T3-Mock einmal pro Playwright-Suite und prüft die öffentlichen Browser-, JSON- und MCP-Schnittstellen mit Chromium und Playwright. Der [Fixture-Reset](QA_FIXTURES.md) gibt jedem Fall einen frischen Zustand im laufenden App-Container.
 
 `make plugin-upgrade` prüft den Plugin-Lebenszyklus über die Test- und Produktionsimages und erstellt Berichte für `plans`, `prepare`, `verify`, `readback` und `verify-after-readback`.
 
@@ -45,4 +45,4 @@ Starte die Anwendung mit `make app-up`, verfolge ihre Logs mit `make app-logs` u
 
 Ein direkter Playwright-Lauf schreibt den Debugbericht nach `qa/results.json`. Der nächste Lauf überschreibt ihn. `make e2e` und `make plugin-upgrade` erzeugen bereinigte lokale Belege unter `var/ci-evidence/`. Git ignoriert diese Ausgaben.
 
-Ein erfolgreicher Mock-Lauf prüft die vereinbarten Protokolle und das Verhalten der Anwendung gegenüber den Testdiensten. Er belegt keinen Zugriff auf eine private T3-Instanz oder ein produktives OpenAI-Konto. Weitere Details stehen in [QA-Fixtures und Nachweise](QA_FIXTURES.md) und im [GitHub-Prüf- und Releaseablauf](GITHUB_DELIVERY.md).
+Ein erfolgreicher Mock-Lauf prüft die vereinbarten Protokolle und das Verhalten der Anwendung gegenüber dem T3-Testdienst. Er belegt keinen Zugriff auf eine private T3-Instanz. Weitere Details stehen in [QA-Fixtures und Nachweise](QA_FIXTURES.md) und im [GitHub-Prüf- und Releaseablauf](GITHUB_DELIVERY.md).

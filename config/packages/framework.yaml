@@ -9,9 +9,6 @@ framework:
       t3.client:
         scope: '^https?://'
         max_redirects: 0
-      decisions.client:
-        scope: '^https?://'
-        max_redirects: 0
   serializer: true
   validation: true
   router:

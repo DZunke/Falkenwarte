@@ -3,8 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { components } from '@/generated/api'
 import { ChevronDown, CirclePlus, Columns3, List, Plus, Search, Settings2 } from 'lucide-react'
-import { api, formatError, mutationParams, request, type Label as ProjectLabel, type Project, type Task } from '@/lib/api'
-import { useBoardView, useBoards, useProjectCustomFields, useProjectLabels, useProjectStatuses } from '@/lib/queries'
+import { api, formatError, mutationParams, request, type Project, type Task } from '@/lib/api'
+import { useBoardView, useBoards, useProjectCustomFields, useProjectStatuses } from '@/lib/queries'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -31,7 +31,6 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
   const queryClient = useQueryClient()
   const boardsQuery = useBoards(project.id)
   const statusesQuery = useProjectStatuses(project.id)
-  const labelsQuery = useProjectLabels(project.id)
   const customFieldsQuery = useProjectCustomFields(project.id)
   const [boardId, setBoardId] = useState<string>()
   const [layout, setLayout] = useState<'board' | 'list'>('board')
@@ -61,7 +60,6 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
   const columns = viewQuery.data?.columns ?? []
   const boardDefinition = viewQuery.data?.board ?? selectedBoard
   const statuses = statusesQuery.data?.items ?? []
-  const labels = labelsQuery.data?.items ?? []
   const customFields = customFieldsQuery.data?.items ?? []
   const missingCustomFields = missingRequiredCustomFields(customFields, customFieldDraft)
   const allTasks = columns.flatMap((column) => column.items)
@@ -78,7 +76,6 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
       queryClient.invalidateQueries({ queryKey: ['board-view'] }),
       queryClient.invalidateQueries({ queryKey: ['task'] }),
       queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-      queryClient.invalidateQueries({ queryKey: ['history'] }),
     ])
     onRefreshProject()
   }
@@ -92,7 +89,7 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
       const criteria = criteriaText.split('\n').map((text) => text.trim()).filter(Boolean).map((text) => ({ text, is_required: true }))
       return request(api.POST('/projects/{project_id}/tasks', {
         params: { path: { project_id: project.id }, ...mutationParams() },
-        body: { title: title.trim(), description: description.trim(), priority, status_id: status.id, criteria, custom_fields: customFieldsPayload(customFields, customFieldDraft), prefer_wait_ms: 0 },
+        body: { title: title.trim(), description: description.trim(), priority, status_id: status.id, criteria, custom_fields: customFieldsPayload(customFields, customFieldDraft) },
       }))
     },
     onSuccess: async (receipt) => {
@@ -137,7 +134,7 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
         params: { path: { project_id: project.id }, ...mutationParams() },
         body: {
           name: boardName.trim() || 'Projektboard',
-          config: { filter: {}, sort: 'updated_at', group_by: 'status', swimlane_by: 'none', visible_fields: ['key', 'title', 'priority', 'labels', 'criteria'] },
+          config: { filter: {}, sort: 'updated_at', group_by: 'status', swimlane_by: 'none', visible_fields: ['key', 'title', 'priority', 'criteria'] },
           columns,
         },
       }))
@@ -271,7 +268,7 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
               </div>
               {column.wip_exceeded && <p className="mb-2 rounded-md bg-amber-100 px-2.5 py-1.5 text-xs text-amber-900">WIP-Grenze überschritten</p>}
               <div className="grid gap-2">
-                {tasks.map((task) => <TaskCard key={task.id} task={task} statuses={statuses} labels={labels} onOpen={() => setTaskId(task.id)} onMove={(statusId) => moveTask.mutate({ task, statusId })} />)}
+                {tasks.map((task) => <TaskCard key={task.id} task={task} statuses={statuses} onOpen={() => setTaskId(task.id)} onMove={(statusId) => moveTask.mutate({ task, statusId })} />)}
                 {tasks.length === 0 && <div className="rounded-lg border border-dashed bg-background/70 px-3 py-8 text-center text-xs text-muted-foreground">Keine Tickets in dieser Spalte</div>}
               </div>
             </div>
@@ -318,7 +315,7 @@ export default function ProjectBoard({ project, initialTaskId, initialCreate, on
   )
 }
 
-function TaskCard({ task, statuses, labels, onOpen, onMove }: { task: Task; statuses: { id: string; name: string }[]; labels: ProjectLabel[]; onOpen: () => void; onMove: (statusId: string) => void }) {
+function TaskCard({ task, statuses, onOpen, onMove }: { task: Task; statuses: { id: string; name: string }[]; onOpen: () => void; onMove: (statusId: string) => void }) {
   const statusLabel = categoryLabels[task.status_category] ?? task.status_category
   return <Card draggable aria-roledescription="Ticketkarte" onDragStart={(event) => { event.dataTransfer.setData('text/plain', task.id); event.dataTransfer.effectAllowed = 'move' }} className="group border-border/80 shadow-sm transition-shadow hover:shadow-md">
     <CardContent className="p-3.5">
@@ -330,12 +327,9 @@ function TaskCard({ task, statuses, labels, onOpen, onMove }: { task: Task; stat
         <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="-mr-2 -mt-1 size-7 opacity-70" aria-label={`Aktionen für ${task.key}`}><ChevronDown /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={onOpen}>Ticket öffnen</DropdownMenuItem><DropdownMenuItem className="text-muted-foreground" disabled>{statusLabel}</DropdownMenuItem>{statuses.map((status) => <DropdownMenuItem key={status.id} onSelect={() => onMove(status.id)}>{status.name}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>
       </div>
       {task.description && <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">{task.description}</p>}
-      {task.label_ids.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{task.label_ids.map((id) => labels.find((label) => label.id === id)).filter((label): label is ProjectLabel => Boolean(label)).map((label) => <Badge key={label.id} variant="outline" className="h-5 gap-1.5 px-1.5 text-[10px] font-normal"><span className="size-1.5 rounded-full" style={{ backgroundColor: label.color }} />{label.name}</Badge>)}</div>}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2.5 text-[11px] text-muted-foreground">
         {task.origin !== 'manual' && <Badge variant="outline" className="h-5 px-1.5 text-[10px]">{task.origin === 'mcp' ? 'MCP-Eingang' : 'Technische API'}</Badge>}
         {task.criteria.length > 0 && <span>{task.criteria.filter((item) => item.state === 'human_confirmed').length}/{task.criteria.length} Kriterien</span>}
-        {task.human_attention.required && <Badge variant="outline" className="h-5 border-amber-300 bg-amber-50 px-1.5 text-[10px] text-amber-900">Mensch erforderlich</Badge>}
-        {task.intake_outcome === 'needs_information' && <Badge variant="outline" className="h-5 border-blue-200 bg-blue-50 px-1.5 text-[10px] text-blue-900">Rückfrage an Agent</Badge>}
       </div>
     </CardContent>
   </Card>

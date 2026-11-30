@@ -44,14 +44,6 @@ export function useProjectStatuses(projectId: string | undefined) {
   })
 }
 
-export function useProjectLabels(projectId: string | undefined) {
-  return useQuery({
-    queryKey: ['project-labels', projectId],
-    enabled: Boolean(projectId),
-    queryFn: () => request(api.GET('/projects/{project_id}/labels', { params: { path: { project_id: projectId! } } })),
-  })
-}
-
 export function useProjectCustomFields(projectId: string | undefined) {
   return useQuery({
     queryKey: ['project-custom-fields', projectId],

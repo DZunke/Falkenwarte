@@ -100,10 +100,6 @@ export default function RolesView({ initialProjectId, initialConnectionId }: { i
           all_projects: allProjects, allowed_project_ids: allProjects ? [] : projectIds,
           max_parallel_runs: 1, prompt_template: prompt.trim() || undefined,
           enabled: true,
-          default_run_completion_policy: {
-            require_external_settled: true, required_evidence_kinds: [], required_criterion_ids: [],
-            require_human_phase_decision: false, require_human_confirmed_evidence: false,
-          },
           execution_target: executionTarget,
         },
       }))
@@ -119,7 +115,7 @@ export default function RolesView({ initialProjectId, initialConnectionId }: { i
         name: profile.name, icon_key: profile.icon_key, role: profile.role, connection_id: profile.connection_id,
         allowed_project_ids: profile.allowed_project_ids, all_projects: profile.all_projects,
         max_parallel_runs: profile.max_parallel_runs, prompt_template: profile.prompt_template,
-        enabled: !profile.enabled, default_run_completion_policy: profile.default_run_completion_policy,
+        enabled: !profile.enabled,
         execution_target: profile.execution_target,
       },
     })),
@@ -141,7 +137,7 @@ export default function RolesView({ initialProjectId, initialConnectionId }: { i
           allowed_project_ids: profile.allowed_project_ids, all_projects: profile.all_projects,
           max_parallel_runs: profile.max_parallel_runs,
           prompt_template: profile.prompt_template, enabled: profile.enabled,
-          default_run_completion_policy: profile.default_run_completion_policy, execution_target: target,
+          execution_target: target,
         },
       }))
     },
@@ -157,7 +153,7 @@ export default function RolesView({ initialProjectId, initialConnectionId }: { i
         allowed_project_ids: editor.allProjects ? [] : editor.projectIds,
         all_projects: editor.allProjects,
         max_parallel_runs: profile.max_parallel_runs, prompt_template: profile.prompt_template,
-        enabled: profile.enabled, default_run_completion_policy: profile.default_run_completion_policy,
+        enabled: profile.enabled,
         execution_target: profile.execution_target,
       },
     })),
@@ -284,7 +280,7 @@ export default function RolesView({ initialProjectId, initialConnectionId }: { i
                 onReadyChange={setProviderTargetReady}
               />
             )}
-            <div className="space-y-1.5"><Label htmlFor="profile-prompt">Auftragsvorlage <span className="font-normal text-muted-foreground">(optional)</span></Label><Textarea id="profile-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={30000} placeholder="Zusätzlicher Rollenhinweis für Übergaben" /></div>
+            <div className="space-y-1.5"><Label htmlFor="profile-prompt">Auftragshinweis <span className="font-normal text-muted-foreground">(optional)</span></Label><Textarea id="profile-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={30000} placeholder="Zusätzlicher Hinweis für manuell gestartete Aufträge" /></div>
             <Button disabled={!name.trim() || !role.trim() || !connectionId || (!allProjects && projectIds.length === 0) || (targetMode === 't3_reference_thread' && !referenceThread.trim()) || (targetMode === 't3_provider_instance' && (!providerTargetReady || !providerTarget?.model)) || createProfile.isPending} onClick={() => createProfile.mutate()}><Plus />Rolle anlegen</Button>
           </CardContent>
         </Card>

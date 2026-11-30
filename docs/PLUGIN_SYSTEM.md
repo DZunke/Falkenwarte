@@ -17,7 +17,7 @@ Der Vertrag erwartet ein statisches Manifest mit Paketidentität, Version, Fähi
 | `falkenwarte.t3-mcp-bridge` | `execution.bridge`, Adapter-ID `t3.mcp.v0_1_10`. Standardzustand `enabled` | Stellt die T3-Ausführungsbridge bereit. Enthält keine Plugin-Migration |
 | `falkenwarte.link-notes` | Capability `links.notes`, UI-Beitrag `task.tabs / link-notes.tab` und vier MCP-Werkzeuge | Speichert lokale Notizen zu registrierten Tasklinks. Lädt deren URLs nicht |
 
-Die Linknotizen begrenzen den Text auf 1 bis 2.000 Zeichen. Eine Notiz wird nur an eine Link-ID angehängt, die bereits bei derselben Aufgabe registriert ist. Änderungen erzeugen Revisionen und Entfernen erhält den historischen Eintrag. Die Einstellung `enabled_labels` kann auf Label-IDs begrenzen. Eine leere Liste gilt für alle Aufgaben.
+Die Linknotizen begrenzen den Text auf 1 bis 2.000 Zeichen. Eine Notiz wird nur an eine Link-ID angehängt, die bereits bei derselben Aufgabe registriert ist. Änderungen erzeugen Revisionen und Entfernen erhält den vorherigen Inhalt im Ticketverlauf.
 
 Die Implementierung steht im [Link-Notes-Manifest](../packages/link-notes/manifest.json), im [Paketcode](../packages/link-notes/src/PluginDefinition.php) und in der vorinstallierten [LinkNotesPanel-Komponente](../frontend/src/features/plugins/LinkNotesPanel.tsx).
 

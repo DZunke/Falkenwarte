@@ -82,7 +82,7 @@ final class Access implements OperationHandler
     {
         $owner = $this->store->all('owners')[0] ?? null;
         if ('bootstrap_get' === $op) {
-            return ['setup_required' => null === $owner, 'app_version' => $this->appVersion, 'contract_version' => '0.2.0', 'login_url' => '/api/v1/session'];
+            return ['setup_required' => null === $owner, 'app_version' => $this->appVersion, 'contract_version' => '0.3.0', 'login_url' => '/api/v1/session'];
         }
         if ('session_get' === $op) {
             return $this->sessionView($a, $a?->owner ? $owner : null);

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Blocks, Download, Pause, Play, RefreshCw, Settings2, ShieldCheck } from 'lucide-react'
+import { Blocks, Download, Pause, Play, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, formatError, mutationParams, request } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
@@ -24,7 +24,6 @@ export default function PluginsView() {
     refetchInterval: (query) => query.state.data?.items.some((item) => ['enabling', 'draining'].includes(item.state)) ? 2000 : false,
   })
   const [selectedId, setSelectedId] = useState('')
-  const [labelDraft, setLabelDraft] = useState<{ text: string; version: number } | null>(null)
   const [newPluginId, setNewPluginId] = useState('')
   const [newVersion, setNewVersion] = useState('')
   const [installSource, setInstallSource] = useState<'registry' | 'local_build'>('local_build')
@@ -32,16 +31,10 @@ export default function PluginsView() {
   const [removalPluginId, setRemovalPluginId] = useState('')
   const plugins = pluginsQuery.data?.items ?? []
   const plugin = plugins.find((item) => item.id === selectedId) ?? plugins[0]
-  const configurationQuery = useQuery({
-    queryKey: ['plugin-configuration', plugin?.id],
-    enabled: Boolean(plugin) && plugin?.state !== 'removed',
-    queryFn: () => request(api.GET('/plugins/{plugin_id}/config', { params: { path: { plugin_id: plugin!.id } } })),
-  })
   const plansQuery = useQuery({ queryKey: ['plugin-install-plans'], queryFn: () => request(api.GET('/plugin-install-plans', { params: { query: { limit: 100 } } })), retry: false })
 
   const refresh = async () => Promise.all([
     client.invalidateQueries({ queryKey: ['plugins'] }),
-    client.invalidateQueries({ queryKey: ['plugin-configuration'] }),
     client.invalidateQueries({ queryKey: ['plugin-install-plans'] }),
     client.invalidateQueries({ queryKey: ['link-notes'] }),
   ])
@@ -69,19 +62,6 @@ export default function PluginsView() {
     })),
     onSuccess: async () => { await refresh(); toast.success('Plugin deaktiviert') },
     onError: (error) => toast.error(formatError(error)),
-  })
-  const configuredLabels = configurationQuery.data?.values.enabled_labels
-  const labelInput = labelDraft?.text ?? (Array.isArray(configuredLabels) ? configuredLabels.filter((label) => typeof label === 'string').join(', ') : '')
-  const saveConfiguration = useMutation({
-    mutationFn: () => request(api.PUT('/plugins/{plugin_id}/config', {
-      params: { path: { plugin_id: plugin!.id }, ...mutationParams(labelDraft?.version ?? configurationQuery.data!.plugin_version) },
-      body: {
-        schema_id: configurationQuery.data!.schema_id,
-        values: { enabled_labels: labelInput.split(',').map((value) => value.trim()).filter(Boolean) },
-      },
-    })),
-    onSuccess: async () => { await refresh(); setLabelDraft(null); toast.success('Plugin-Einstellungen gespeichert') },
-    onError: async (error) => { await refresh(); toast.error(formatError(error)) },
   })
   const createPlan = useMutation({
     mutationFn: () => request(api.POST('/plugin-install-plans', {
@@ -121,7 +101,7 @@ export default function PluginsView() {
   const dependents = plugins.filter((item) => ['enabled', 'draining'].includes(item.state) && item.dependencies.some((dependency) => dependency.plugin_id === plugin?.id))
   const installedPlans = plansQuery.data?.items ?? []
   const removablePlugins = plugins.filter((item) => ['installed_disabled', 'disabled'].includes(item.state))
-  const anyMutationPending = activate.isPending || drain.isPending || deactivate.isPending || saveConfiguration.isPending || cancelRemovalPlan.isPending
+  const anyMutationPending = activate.isPending || drain.isPending || deactivate.isPending || cancelRemovalPlan.isPending
   const actionAllowed = (action: string) => plugin?.allowed_actions.some((item) => item.action === action && item.enabled) ?? false
 
   return (
@@ -152,17 +132,7 @@ export default function PluginsView() {
           </div>
           {plugin.state === 'removed' && plugin.configuration_retained && <p className="text-sm text-muted-foreground">Die gespeicherte Pluginkonfiguration bleibt erhalten; der entfernte Code wird nicht geladen.</p>}
 
-          {plugin.id === 'falkenwarte.link-notes' && plugin.state !== 'removed' && <section className="space-y-3 border-t pt-4">
-            <h3 className="flex items-center gap-2 text-sm font-semibold"><Settings2 className="size-4" />Linknotizen-Einstellungen</h3>
-            {configurationQuery.isError && <p className="text-sm text-muted-foreground">{formatError(configurationQuery.error)}</p>}
-            {configurationQuery.isPending ? <Skeleton className="h-14" /> : configurationQuery.data && <>
-              <div className="space-y-1.5"><Label htmlFor="enabled-link-note-labels">Nur für diese Label-IDs <span className="font-normal text-muted-foreground">(optional, kommasepariert)</span></Label><Input id="enabled-link-note-labels" value={labelInput} onChange={(event) => setLabelDraft({ text: event.target.value, version: labelDraft?.version ?? configurationQuery.data!.plugin_version })} placeholder="Leer lassen für alle Tickets" /></div>
-              <p className="text-xs text-muted-foreground">Die Erweiterung speichert nur lokale Notizen zu vorhandenen Ticketlinks. URLs werden nicht abgerufen.</p>
-              {plugin.state === 'uninstall_pending' && <p className="text-sm text-muted-foreground">Ein Entfernungsplan ist vorbereitet. Einstellungen bleiben bis zur Betreiberentscheidung schreibgeschützt.</p>}
-              {labelDraft && labelDraft.version !== configurationQuery.data.plugin_version && <div role="alert" className="space-y-2 text-sm"><p>Die Einstellungen wurden inzwischen geändert.</p><Button variant="outline" size="sm" onClick={() => setLabelDraft(null)}>Aktuellen Stand laden</Button></div>}
-              <Button variant="outline" size="sm" disabled={!labelDraft || plugin.state === 'uninstall_pending' || saveConfiguration.isPending} onClick={() => saveConfiguration.mutate()}><ShieldCheck />Einstellungen speichern</Button>
-            </>}
-          </section>}
+          {plugin.id === 'falkenwarte.link-notes' && <p className="border-t pt-4 text-sm text-muted-foreground">Die Erweiterung speichert lokale Notizen zu Ticketlinks. URLs werden nicht abgerufen.</p>}
         </CardContent></Card>}
       </section>
 

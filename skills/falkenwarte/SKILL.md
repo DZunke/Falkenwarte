@@ -1,64 +1,36 @@
 ---
 name: falkenwarte
-description: Use when Falkenwarte dispatches a task into the active project or the user requests a read-only Falkenwarte connection check. Read its handoff, work in the assigned phase, and report only work and evidence actually completed.
+description: Use when a person starts a T3 task from a Falkenwarte ticket, or explicitly asks you to read or create a Falkenwarte ticket.
 ---
 
-# Falkenwarte-Aufträge bearbeiten
+# Work on a Falkenwarte ticket
 
-Dieser Skill dient allein der Arbeit am beauftragten Zielprojekt. Falkenwarte verwaltet Ticket, Projektfreigaben, Rollen, Phasen und Laufstatus; der Agent führt die eigentliche Projektarbeit aus. Ein Bericht ist eine Meldung und keine von Falkenwarte ausgeführte Prüfung.
+Falkenwarte manages projects and tickets. T3 provides the agent and its workspace. A person chooses the agent and explicitly starts each run from the ticket. You cannot start or schedule runs yourself.
 
-## Start und Übergabe
+## Read the assigned task
 
-Nutze Projekt-ID, Ticket-ID, Phase-ID, Run-ID, Versuch und Aufgabenrevision aus dem Startauftrag als feste Referenz (`project_id`, `task_id`, `stage`, `run_id`, `attempt_no`, `task_revision`). Lies die Anweisungen des Zielprojekts und bleibe in der zugewiesenen Phase und Rolle.
+Use the `task_id`, `run_id`, and attempt from the T3 task message as your reference. Follow the target project's instructions and work in the project workspace that T3 opened.
 
-Für einen ausdrücklich angeforderten Verbindungstest vor dem ersten Ticket rufe `tasks_list` mit der mitgeteilten `project_id` und `limit: 1` auf. Auch eine erfolgreiche leere Liste bestätigt den Zugriff. Bei einem Lesetest mit einer konkreten `task_id` verwende `task_handoff_get`. Melde das tatsächliche Ergebnis oder den Verbindungsfehler. Diese Tests verwenden ausschließlich lesende Werkzeuge.
+Call `task_handoff_get` for the given `task_id`. Read the ticket description, success criteria, registered links, and any context from the explicitly named previous run. Do not guess missing details or replace the assigned ticket with another one.
 
-Rufe `task_handoff_get` mit der gelieferten `task_id` und dem im Startauftrag genannten vorherigen `source_run_id` auf, wenn eines angegeben ist. Ohne `source_run_id` liefert das Werkzeug Ticket, Kriterien, Nachweise und Link-Collections; offene Fragen des vorherigen Laufs sind nur mit diesem optionalen Argument enthalten. Der eingefrorene Run-Snapshot und der Startauftrag gehören zu deinem Lauf; ersetze sie nicht durch einen späteren Ticketstand.
+Use only tools, credentials, and project paths available in your environment. Never ask the user to paste a token into chat. If a required permission or provider setting is missing, explain which one and wait for it to be provided through the secure setup.
 
-Nutze nur Werkzeuge, Zugänge und Projektpfade, die deine Umgebung tatsächlich anbietet. Bitte den Nutzer nie, ein Token in den Chat einzufügen; nenne fehlende Berechtigungen oder Provider-Konfiguration und bitte um sichere Bereitstellung. Ändere weder Agentenrolle noch Workflow. Technische Agenten dürfen einen Folgeauftrag nur mit ausdrücklich erteiltem `runs.request` und passendem `parent_run_id` anfordern; dieses Recht ist standardmäßig nicht erteilt.
+## Ask for input when blocked
 
-## Rückfragen und Intake
+Ask the user through the active T3 conversation if the answer can unblock the work. Otherwise include the question in `open_questions` and report `blocked`. Do not decide for the ticket owner.
 
-Stelle eine Rückfrage über den sichtbaren T3- oder Nutzer-Dialog, wenn dieser eine Antwort aufnehmen kann. Wenn eine fehlende Antwort die Arbeit stoppt und kein solcher Weg verfügbar ist, melde sie konkret in `summary` und `open_questions` und verwende `blocked`; erfinde keine Antwort. T3-Berechtigungsanfragen müssen in T3 selbst freigegeben werden.
+Create a Falkenwarte ticket only when the user explicitly asks you to do so. `tasks_create` creates a normal project ticket immediately at the project's default status. It does not classify the ticket or start an agent. Include the returned `task_id` in your response.
 
-Lege ein Falkenwarte-Ticket nur auf ausdrücklichen Auftrag an. `tasks_create` benötigt `project_id`, `title` und eine neue `client_request_id`; `outcome=accepted` quittiert die Anlage, nicht den Abschluss der asynchronen Klassifikation. Lies den Intake mit `tasks_intake_get({"task_id":"<task_id>"})` und der Fähigkeit `tasks.read`. Bei `needs_information` darfst du nur an den ursprünglichen Melder gerichtete Felder mit `tasks_supply_information` beantworten: `task_id`, `answers` als Liste aus `{"field_key":"...","value":"..."}`, neue `client_request_id` und aktuelle Taskversion als `expected_version`. Beide schreibenden Werkzeuge benötigen `tasks.write`; lies danach den Intake erneut. Eigentümerentscheidungen triffst du nicht.
+## Report completed work
 
-## Ergebnisbericht
+Before reporting, call `runs_get` with the given `run_id`. Check that the returned attempt and ticket revision match the start message. Use the current run version as `expected_version`.
 
-Rufe unmittelbar vor dem Bericht `runs_get({"run_id":"<Run-ID>"})` auf. Die Antwortfelder `id`, `attempt_no`, `snapshot.task_revision` müssen zu deinem Startauftrag passen; verwende `version` als `expected_version`. Wenn Lesen oder aktuelle Version fehlen, rate nicht, sondern bitte um `runs.read`.
+Call `runs_report_result` with the run and attempt identity, ticket revision, current expected version, a fresh `report_id`, a fresh `client_request_id`, your outcome, a clear summary, artifacts, and open questions. Each artifact needs a `kind`, `label`, and actual `text` or registered `link_ids`.
 
-Melde mit `runs_report_result` die Werte `run_id`, `report_id`, `attempt_no`, `task_revision`, `expected_version`, `client_request_id`, `outcome`, `summary` und `artifacts`. `report_id` ist eine UUID; `client_request_id` ist ein Idempotenzschlüssel.
+Write the summary for the person who will review the ticket. State what changed, why it was needed, and how you checked it. Cover each success criterion. Name exact versions, commands, and observed results. If you skipped a check, say why. Keep the report easy to read with short paragraphs and one check result per artifact line.
 
-Schreibe `summary` für die Person, die das Ticket abnimmt. Nenne zuerst das konkrete Ergebnis, etwa welche Abhängigkeiten von welcher auf welche Version aktualisiert wurden. Trenne Änderungen, Prüfergebnisse und verbleibende Grenzen durch Leerzeilen. Gehe auf jedes Erfolgskriterium des Tickets ein. Wenn du eine Prüfung ausgelassen hast, nenne den Grund. Zahlen, Versionsstände und Prüfresultate stammen ausschließlich aus deiner Arbeit im Zielprojekt.
+For each artifact, include only the `criterion_ids` it actually supports. An installation report can support an installation criterion, while a test report can support the test criterion. If a criterion remains unchecked, name it in the summary and leave it unassigned.
 
-Gib Nachweisen kurze, aussagekräftige Bezeichnungen. In einem Prüfnachweis steht pro Zeile ein ausgeführter Befehl mit Ergebnis, etwa die Zahl bestandener Tests. Fasse lange Logs zusammen. Falls eine gewünschte Aktualisierung blockiert ist, nenne die betroffene Abhängigkeit und die konkrete Einschränkung. Falkenwarte übernimmt die Zeilenumbrüche aus deinen Textfeldern.
+Choose `reported_success` only when the assigned work is complete. Choose `needs_changes`, `blocked`, or `failed` when the evidence calls for it. Do not claim a test passed unless you ran it and observed the result. A reported result is the agent's statement; the owner reviews it and decides whether the ticket is complete.
 
-Lies die IDs und Texte der Erfolgskriterien aus der Übergabe. Gib bei jedem Artefakt in `criterion_ids` genau die IDs an, für die **dieser Nachweis** eine Aussage belegt. Ein Installationsprotokoll kann beispielsweise das Installationskriterium belegen, ein Testprotokoll das Prüfkriterium. Deckt derselbe Nachweis beide ab, kannst du beide IDs zuordnen. Bleibt ein Kriterium ungeprüft, nenne es in der Zusammenfassung. Bei einem älteren Server, dessen Werkzeugschema keine `criterion_ids` im Artefakt anbietet, schreibe die Zuordnung in den Nachweistext. Die fachliche Bestätigung trifft der Eigentümer.
-
-Beispiel für einen erfolgreichen Aufruf:
-
-```text
-runs_report_result({
-  run_id: "<Run-ID>",
-  report_id: "<neue UUID>",
-  attempt_no: <Versuch>,
-  task_revision: <eingefrorene Aufgabenrevision>,
-  expected_version: <runs_get.version>,
-  client_request_id: "<neue UUID>",
-  outcome: "reported_success",
-  summary: "<Änderung und Auswirkung auf das Projekt>.\n\n<Was Installation, Lint und Tests ergeben haben>.\n\n<Verbleibende Versionsgrenze und Grund, falls vorhanden>.",
-  artifacts: [{
-    kind: "test_report",
-    label: "Installation und Tests",
-    criterion_ids: ["<ID des Installationskriteriums>", "<ID des Prüfkriteriums>"],
-    text: "<Installationsbefehl>: <Ergebnis>\n<Lint-Befehl>: <Ergebnis>\n<Testbefehl>: <beobachtete Anzahl bestandener und fehlgeschlagener Tests>"
-  }],
-  open_questions: []
-})
-```
-
-Wähle `reported_success` nur, wenn die Phasenkriterien erfüllt sind; sonst nutze passend `needs_changes`, `blocked` oder `failed`. Jeder Eintrag in `artifacts` braucht `kind`, `label` und entweder tatsächlichen `text` oder registrierte `link_ids`. Gültige Standardarten sind `test_report`, `document`, `review` und `note`; verwende keine frei erfundenen Ticketlink-IDs. Schreibe nur über tatsächlich ausgeführte Prüfungen.
-
-Wenn eine Antwort verloren geht, wiederhole denselben Bericht mit identischem Payload, `report_id` und `client_request_id`. Bei einem echten `412 version_conflict` wurde der Bericht nicht angenommen: Lies `runs_get` erneut und fahre nur fort, wenn Run-ID, Versuch und Aufgabenrevision noch passen; verwende die aktuelle `version` und eine neue `client_request_id`. Behalte die `report_id` nur, wenn der Bericht inhaltlich unverändert ist.
-
-Die Annahme des Berichts setzt den Lauf nicht auf `succeeded`. Falkenwarte gleicht T3-Status, Bericht, Nachweise und Eigentümerentscheidungen anhand der gespeicherten Phasenregeln ab. Behaupte keinen bestätigten Gesamterfolg, solange der gelesene Laufstatus ihn nicht zeigt.
+If the response is lost, repeat the same report with the identical payload, `report_id`, and `client_request_id`. On `412 version_conflict`, call `runs_get` again and continue only if the run, attempt, and task revision still match. Use the current version and a new request ID for a changed report.

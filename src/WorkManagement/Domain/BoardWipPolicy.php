@@ -86,15 +86,6 @@ final class BoardWipPolicy
         if (isset($filter['blocked']) && $task['blocked'] !== $filter['blocked']) {
             return false;
         }
-        if (($filter['label_ids'] ?? []) !== [] && [] === array_intersect($filter['label_ids'], $task['label_ids'])) {
-            return false;
-        }
-        if (isset($filter['human_attention_required']) && $task['human_attention']['required'] !== $filter['human_attention_required']) {
-            return false;
-        }
-        if (($filter['intake_outcomes'] ?? []) !== [] && !in_array($task['intake_outcome'], $filter['intake_outcomes'], true)) {
-            return false;
-        }
         if (isset($filter['query']) && '' !== trim((string) $filter['query']) && !str_contains(mb_strtolower($task['title'].' '.$task['description']), mb_strtolower($filter['query']))) {
             return false;
         }

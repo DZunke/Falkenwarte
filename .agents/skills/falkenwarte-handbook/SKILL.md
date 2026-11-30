@@ -16,10 +16,10 @@ Beschreibe das heute beobachtbare Verhalten. Prüfe dafür die Bedienhandlung, d
 
 Verlinke eine neue Seite am Einstieg ihrer Leser. Schreibe jeden Prosaabsatz auf eine Quellzeile. Speichere persönliche Entwürfe unter `.notes/` und einmalige lokale Prüfergebnisse unter `var/ci-evidence/`. Reproduzierbare Fälle gehören nach `qa/acceptance/`, ausgewählte historische Release-Belege nach `qa/evidence/`. [QA-Übersicht](../../../qa/README.md)
 
-Für die ursprüngliche M0–M6-Abnahme ist `.notes/falkenwarte-concept/` die vereinbarte Grundlage. Prüfe dabei jeden Meilenstein gegen das betreffende Ziel und seine Abnahmekriterien. Dieser lokale Snapshot kann in einem frischen Checkout fehlen. Das aktuelle Handbuch lässt sich vollständig aus Code, Verträgen und Tests pflegen. [Archiv der historischen Grundlagen](../../../qa/evidence/README.md)
+Beschreibe im aktuellen Handbuch nur die heute verfügbare Bedienung und Verträge. Lege einen nicht ausgelieferten Arbeitsplan unter `.notes/` ab. Führe historische Konzept- oder Release-Belege nicht als Voraussetzungen für die aktuelle Nutzung auf.
 
 ## Eine Änderung gleich lesen
 
-`make docs` prüft lokale Linkziele und Absatzformatierung und erzeugt `public/docs/`. Mit `make docs-serve` öffnest du die Vorschau unter `http://127.0.0.1:8081/docs/`. Dafür genügen die lokalen Composer-Abhängigkeiten. Handbuchänderungen können unabhängig von Release, T3 und OpenAI geprüft werden.
+`make docs` prüft lokale Linkziele und Absatzformatierung und erzeugt `public/docs/`. Mit `make docs-serve` öffnest du die Vorschau unter `http://127.0.0.1:8081/docs/`. Dafür genügen die lokalen Composer-Abhängigkeiten. Handbuchänderungen können unabhängig von Release und T3 geprüft werden.
 
 Bei Änderungen an Navigation oder Ankern prüfe denselben Link auch im eingebetteten Leser unter `/#/docs/README.md`. Beide Ansichten nutzen denselben Build, scrollen aber in unterschiedlichen Layouts. Der vorhandene Chromium-Fall folgt einem Link zu einem anderen Kapitel und prüft bei 390 Pixeln die sichtbare Zielüberschrift und seitlich bedienbare Tabellen. [Handbuch-Browsertest](../../../tests/e2e/tests/handbook.spec.mjs)

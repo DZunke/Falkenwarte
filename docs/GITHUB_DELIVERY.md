@@ -4,7 +4,7 @@ GitHub prüft Pull Requests vor dem Merge. Für die Veröffentlichung übernimmt
 
 ## Lokale Arbeit und Pull Requests
 
-Die lokale Praxis und die Make-Ziele stehen in [Lokal entwickeln und testen](TESTING.md). GitHub führt für Pull Requests gegen `main` den Workflow [quality.yml](../.github/workflows/quality.yml) auf dem exakten Head-Commit aus. Die QA verwendet keine produktiven Zugangsdaten und prüft T3- und Decisions-Verkehr gegen die isolierten Testdienste.
+Die lokale Praxis und die Make-Ziele stehen in [Lokal entwickeln und testen](TESTING.md). GitHub führt für Pull Requests gegen `main` den Workflow [quality.yml](../.github/workflows/quality.yml) auf dem exakten Head-Commit aus. Die QA verwendet keine produktiven Zugangsdaten und prüft den T3-Verkehr gegen einen isolierten Testdienst.
 
 | Job | Prüfung |
 |---|---|

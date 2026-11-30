@@ -98,7 +98,7 @@ final readonly class JournalHandler implements OperationHandler
         $this->store->atomic(function () use ($export, &$result) {
             foreach ($export['project_ids'] as $id) {
                 $result[] = ['type' => 'project', 'record' => $this->store->redact($this->store->get('projects', $id))];
-                $types = ['tasks', 'labels', 'boards', 'link_collections', 'runs', 'approvals'];
+                $types = ['tasks', 'boards', 'statuses', 'link_collections', 'runs'];
                 if ($export['include_history']) {
                     $types[] = 'revisions';
                 }
@@ -108,6 +108,14 @@ final readonly class JournalHandler implements OperationHandler
                 foreach ($types as $type) {
                     foreach ($this->store->all($type, $id) as $row) {
                         $result[] = ['type' => $type, 'record' => $this->store->redact($row)];
+                    }
+                }
+                foreach ($this->store->all('runs', $id) as $run) {
+                    foreach ($run['report_ids'] ?? [] as $reportId) {
+                        $report = $this->store->find('run_reports', (string) $reportId);
+                        if (null !== $report) {
+                            $result[] = ['type' => 'run_report', 'record' => $this->store->redact($report)];
+                        }
                     }
                 }
             }
