@@ -1,6 +1,6 @@
 # T3-Integration: Verbindung, manuelle Läufe und Wiederaufnahme
 
-Falkenwarte verbindet ein Projekt mit einer vorhandenen T3-Instanz über deren MCP-Endpunkt. Nur der Eigentümer startet einen Agentenauftrag an einem Thema oder Ticket. Falkenwarte verwaltet Themen, Planfreigaben, Tickets, Laufstatus und Ergebnisberichte. T3 besitzt Provider, Modellwahl, Laufzeit und Workspace.
+Falkenwarte verbindet ein Projekt mit einer vorhandenen T3-Instanz über deren MCP-Endpunkt. Nur der Eigentümer startet einen Agentenauftrag an einer Aufgabe. Falkenwarte verwaltet Aufgaben, Planfreigaben, Laufstatus und Ergebnisberichte. T3 besitzt Provider, Modellwahl, Laufzeit und Workspace.
 
 ## Konfiguration und Transport
 
@@ -73,11 +73,11 @@ Der Modus `t3_reference_thread` liest den gewählten Thread aus T3, prüft seine
 
 ## Datenfluss eines Laufs
 
-1. `RunHandler` speichert Themen- oder Ticketrevision, den Umfang eines Themenlaufs, Agentprofil, Projektbinding, Policy, T3-Verbindung und Versuch als dauerhaften Snapshot.
+1. `RunHandler` speichert Aufgabenrevision, den Umfang eines Themenlaufs, Agentprofil, Projektbinding, Policy, T3-Verbindung und Versuch als dauerhaften Snapshot.
 2. Vor dem Netzaufruf speichert Falkenwarte einen Dispatch-Request mit Hash und stabiler `clientRequestId`.
 3. T3 liefert Thread- und gegebenenfalls Runreferenz. Falkenwarte speichert die Zuordnung und plant Beobachtung.
 4. Der Maintenance-Prozess stellt Beobachtungsaufträge ein. Der nächste Laufstatus wird etwa alle 5 Sekunden angefragt.
-5. Agenten melden Rückfragen, Themenanalyse, Planänderungen, Bilder und Ergebnisse für Themen oder Tickets separat über die Falkenwarte-API beziehungsweise den Falkenwarte-MCP-Server.
+5. Agenten melden Rückfragen, Themenanalyse, Planänderungen, Bilder und Ergebnisse für Aufgaben separat über die Falkenwarte-API beziehungsweise den Falkenwarte-MCP-Server.
 
 Ein beobachteter T3-Status `completed` führt in Falkenwarte zunächst zu `verifying`. Der Run endet erst, wenn passende Agentmeldungen, verlangte Nachweise und die gespeicherte Completion-Policy erfüllt sind. Diese Anwendung bestätigt keine gemeldeten Tests, Commits oder Pull Requests selbst.
 

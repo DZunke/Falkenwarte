@@ -22,4 +22,5 @@ Die DDD-Seiten und maschinenlesbaren Verträge beschreiben das heutige Fachverha
 | [ADR-0014](adr/0014.md) | Restore mit gesperrten T3-Starts | accepted |
 | [ADR-0015](adr/0015.md) | QA für den Release-Pull-Request | accepted, präzisiert ADR-0012 |
 | [ADR-0016](adr/0016.md) | Explizite Provider- und Modellauswahl aus T3 | accepted, ergänzt ADR-0004 |
-| [ADR-0017](adr/0017.md) | Manuelle Tickets und ausdrücklich gestartete T3-Aufträge | accepted |
+| [ADR-0017](adr/0017.md) | Manuelle Tickets und ausdrücklich gestartete T3-Aufträge | superseded by ADR-0018 |
+| [ADR-0018](adr/0018.md) | Rekursiver Aufgabenbaum mit Voraussetzungen | accepted |

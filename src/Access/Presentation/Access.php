@@ -181,7 +181,7 @@ final class Access implements OperationHandler
     public function handle(string $op, array $p, array $b, Actor $a): array
     {
         if ('ui_config_get' === $op) {
-            return ['icons' => array_map(fn ($k) => ['key' => $k, 'label' => $k], ['bird', 'archive', 'folder', 'book', 'compass', 'code']), 'task_types' => ['task', 'bug', 'feature'], 'priorities' => ['low', 'normal', 'high', 'urgent'], 'capabilities' => $a->capabilities, 'idempotency_retention_seconds' => 2592000, 'timezone' => $this->store->get('settings', self::SETTINGS)['timezone'], 'allowed_actions' => []];
+            return ['icons' => array_map(fn ($k) => ['key' => $k, 'label' => $k], ['bird', 'archive', 'folder', 'book', 'compass', 'code']), 'capabilities' => $a->capabilities, 'idempotency_retention_seconds' => 2592000, 'timezone' => $this->store->get('settings', self::SETTINGS)['timezone'], 'allowed_actions' => []];
         }
         $a->requireOwner();
         if (isset($b['timezone'])) {

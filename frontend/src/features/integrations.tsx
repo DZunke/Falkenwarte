@@ -101,7 +101,7 @@ export default function IntegrationsView() {
     <main className="space-y-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">T3-Verbindung</h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Verbinde Falkenwarte mit T3, um Aufträge zu starten. Installiere den Agent-Skill in deinem Arbeitsprojekt, damit die Agents ihre Übergaben und Ergebnisse am Ticket melden können.</p>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Verbinde dein Projekt mit T3. Den Skill für die beauftragten Agenten kannst du hier herunterladen.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm"><a href="#/docs/user/AGENT_SKILL.md"><BookOpen />Agent-Skill einrichten</a></Button>
           <Button asChild variant="ghost" size="sm"><a href="/skills/falkenwarte/SKILL.md" download="SKILL.md"><Download />Skill herunterladen</a></Button>

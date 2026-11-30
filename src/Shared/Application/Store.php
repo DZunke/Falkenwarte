@@ -9,10 +9,7 @@ interface Store
 {
     public const PUBLIC_TYPES = [
         'projects' => 'project',
-        'boards' => 'board',
-        'tasks' => 'task',
         'runs' => 'run',
-        'evidence' => 'evidence',
         'connections' => 'connection',
         'agent_profiles' => 'agent_profile',
         'plugins' => 'plugin',

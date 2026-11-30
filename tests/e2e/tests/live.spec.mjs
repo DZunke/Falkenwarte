@@ -4,19 +4,18 @@ import { test, expect, recordEvidence } from '../support/fixtures.mjs';
 
 test('A15 two private live subscribers, scoped hints, reconnect and expiring credentials', async ({ ownerApi, ownerPage, browser, baseURL }) => {
   test.setTimeout(180_000);
-  const project = await ownerApi.createProject({ name: 'Live Board' });
-  const other = await ownerApi.createProject({ name: 'Privates zweites Board' });
-  await ownerApi.ensureDefaultBoard(project.id);
+  const project = await ownerApi.createProject({ name: 'Live-Aufgaben' });
+  const other = await ownerApi.createProject({ name: 'Privates Projekt' });
   const topic = (id) => 'urn:falkenwarte:project:' + id;
   const initial = await ownerApi.createTask(project.id, { title: 'Live vor der Änderung' });
   const mutation = async (id, title) => {
-    const current = await ownerApi.get('/tasks/' + id);
-    const updated = await ownerApi.patch('/tasks/' + id, { title }, { version: current.data.version });
+    const current = await ownerApi.get('/topics/' + id);
+    const updated = await ownerApi.patch('/topics/' + id, { title }, { version: current.data.topic.version });
     expect(updated.response.status()).toBe(200);
-    return updated.data;
+    return updated.data.topic;
   };
 
-  await ownerPage.goto('/#/project/' + project.id + '/board');
+  await ownerPage.goto('/#/topics?project=' + project.id);
   await expect(ownerPage.getByText(initial.title ?? 'Live vor der Änderung', { exact: true })).toBeVisible();
   await expect(ownerPage.getByRole('status').filter({ hasText: /^Live$/ })).toBeVisible();
 
@@ -95,7 +94,7 @@ test('A15 two private live subscribers, scoped hints, reconnect and expiring cre
     const logout = await restricted.request.delete('/api/v1/session', { headers: { 'X-CSRF-Token': csrf } });
     expect(logout.ok()).toBe(true);
     expect((await restricted.cookies(hub)).some((c) => c.name === '__Secure-mercure_access_token')).toBe(false);
-    recordEvidence('Private Projektupdates, Entzug bei Ablauf und erneuter Datenabruf im Browser funktionieren über den eingebetteten Hub.', 'Zwei unabhängige Sitzungen empfingen private Updates. Der eingeschränkte Subscriber sah nur sein Projekt und konnte nicht publizieren. Ein abgelaufener Grant wurde abgelehnt. Das Browserboard erneuerte sein Cookie und zeigte nach Wiederverbindung die zwischenzeitliche Ticketänderung.');
+    recordEvidence('Private Projektupdates, Entzug bei Ablauf und erneuter Datenabruf im Browser funktionieren über den eingebetteten Hub.', 'Zwei unabhängige Sitzungen empfingen private Updates. Der eingeschränkte Subscriber sah nur sein Projekt und konnte nicht publizieren. Ein abgelaufener Grant wurde abgelehnt. Das Aufgabenbaum erneuerte sein Cookie und zeigte nach Wiederverbindung die zwischenzeitliche Aufgabenänderung.');
   } finally {
     await restricted.close();
   }

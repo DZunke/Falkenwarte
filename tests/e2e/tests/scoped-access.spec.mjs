@@ -8,7 +8,7 @@ async function createAgent(ownerApi, baseURL, projectId) {
   const issued = await ownerApi.createTechnicalToken({
     label: `A02 ${randomUUID().slice(0, 8)}`,
     projectIds: [projectId],
-    capabilities: ['projects.read', 'tasks.read', 'tasks.write', 'tasks.links.write', 'history.read', 'live.read'],
+    capabilities: ['projects.read', 'topics.read', 'topics.write', 'tasks.links.write', 'history.read', 'live.read', 'metrics.read'],
   });
   const simulator = await createAgentSimulator(baseURL, issued.token);
   const context = await playwrightRequest.newContext({
@@ -23,55 +23,44 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
 
   const projectA = await ownerApi.createProject({ name: 'A02 Principal Projekt A', color: '#B8914C' });
   const projectB = await ownerApi.createProject({ name: 'A02 Principal Projekt B', color: '#7C97B6' });
-  const boardB = await ownerApi.ensureDefaultBoard(projectB.id);
-  const taskA = await ownerApi.createTask(projectA.id, { title: 'A02 erlaubtes Ticket A' });
+  const taskA = await ownerApi.createTask(projectA.id, { title: 'A02 erlaubte Aufgabe A' });
   const cursorState = await ownerApi.get('/live/config');
   expect(cursorState.response.status(), JSON.stringify(cursorState.data)).toBe(200);
   const taskB = await ownerApi.createTask(projectB.id, {
-    title: 'A02 fremdes Ticket B',
-    description: 'Ein manuell angelegtes Ticket im nicht freigegebenen Projekt.',
-    link_collections: [{
-      name: 'B Quellen',
-      kind: 'source',
-      links: [{
-        title: 'B Quellissue',
-        url: 'https://example.org/issues/a02-b',
-        kind: 'source_issue',
-        relation: 'source',
-      }],
-    }],
+    title: 'A02 fremde Aufgabe B',
+    description: 'Eine manuell angelegte Aufgabe im nicht freigegebenen Projekt.',
   });
   const agentA = await createAgent(ownerApi, baseURL, projectA.id);
 
   try {
-    const ownerTaskBefore = await ownerApi.get(`/tasks/${taskB.id}`);
+    const ownerTaskBefore = await ownerApi.get(`/topics/${taskB.id}`);
     expect(ownerTaskBefore.response.status()).toBe(200);
     const collectionCreate = await ownerApi.post(`/tasks/${taskB.id}/link-collections`, {
       name: 'B Eigentümerreferenzen',
       kind: 'reference',
-    }, { version: ownerTaskBefore.data.version });
+    }, { version: ownerTaskBefore.data.topic.version });
     expect(collectionCreate.response.status(), JSON.stringify(collectionCreate.data)).toBe(201);
     const collectionId = collectionCreate.data.id;
-    const ownerTaskAfterCollection = await ownerApi.get(`/tasks/${taskB.id}`);
+    const ownerTaskAfterCollection = await ownerApi.get(`/topics/${taskB.id}`);
     expect(ownerTaskAfterCollection.response.status()).toBe(200);
 
-    const httpTaskRead = await agentA.context.get(`${apiPrefix}/tasks/${taskB.id}`);
+    const httpTaskRead = await agentA.context.get(`${apiPrefix}/topics/${taskB.id}`);
     expect([403, 404]).toContain(httpTaskRead.status());
-    const httpTaskWrite = await agentA.context.patch(`${apiPrefix}/tasks/${taskB.id}`, {
+    const httpTaskWrite = await agentA.context.patch(`${apiPrefix}/topics/${taskB.id}`, {
       data: { title: 'A02 unberechtigter Titelwechsel' },
       headers: {
         'Idempotency-Key': `a02-write-${randomUUID()}`,
-        'If-Match': `"${ownerTaskAfterCollection.data.version}"`,
+        'If-Match': `"${ownerTaskAfterCollection.data.topic.version}"`,
       },
     });
     expect([403, 404]).toContain(httpTaskWrite.status());
-    const mcpTaskRead = await agentA.agent.callRaw('tasks_get', { task_id: taskB.id });
+    const mcpTaskRead = await agentA.agent.callRaw('topics_get', { topic_id: taskB.id });
     expect(mcpTaskRead.data?.result?.isError).toBe(true);
-    const mcpTaskWrite = await agentA.agent.callRaw('tasks_update', {
-      task_id: taskB.id,
+    const mcpTaskWrite = await agentA.agent.callRaw('topics_update', {
+      topic_id: taskB.id,
       title: 'A02 unberechtigter MCP-Titelwechsel',
       client_request_id: `a02-mcp-write-${randomUUID()}`,
-      expected_version: ownerTaskAfterCollection.data.version,
+      expected_version: ownerTaskAfterCollection.data.topic.version,
     });
     expect(mcpTaskWrite.data?.result?.isError).toBe(true);
 
@@ -81,14 +70,14 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
       data: { name: 'Nicht autorisierte Collection', kind: 'delivery' },
       headers: {
         'Idempotency-Key': `a02-link-${randomUUID()}`,
-        'If-Match': `"${ownerTaskAfterCollection.data.version}"`,
+        'If-Match': `"${ownerTaskAfterCollection.data.topic.version}"`,
       },
     });
     expect([403, 404]).toContain(httpLinksWrite.status());
     const httpLinksRemove = await agentA.context.delete(`${apiPrefix}/tasks/${taskB.id}/link-collections/${collectionId}`, {
       headers: {
         'Idempotency-Key': `a02-unlink-${randomUUID()}`,
-        'If-Match': `"${ownerTaskAfterCollection.data.version}"`,
+        'If-Match': `"${ownerTaskAfterCollection.data.topic.version}"`,
       },
     });
     expect([403, 404]).toContain(httpLinksRemove.status());
@@ -100,21 +89,24 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
       name: 'Nicht autorisierte Änderung',
       kind: 'reference',
       client_request_id: `a02-mcp-link-${randomUUID()}`,
-      expected_version: ownerTaskAfterCollection.data.version,
+      expected_version: ownerTaskAfterCollection.data.topic.version,
     });
     expect(mcpLinksWrite.data?.result?.isError).toBe(true);
 
-    const listA = await agentA.context.get(`${apiPrefix}/tasks`);
+    await ownerApi.post('/topics', { title: 'Privater Gedanke im Eingang' });
+    const scopedDashboard = await agentA.agent.call('dashboard_get', {});
+    expect(scopedDashboard.structuredContent.open_tasks).toBe(1);
+    const listA = await agentA.context.get(`${apiPrefix}/topics`);
     expect(listA.status()).toBe(200);
     const listAData = await listA.json();
     expect(listAData.items.map((task) => task.id)).toContain(taskA.id);
     expect(listAData.items.map((task) => task.id)).not.toContain(taskB.id);
-    const listB = await agentA.context.get(`${apiPrefix}/tasks?project_id=${encodeURIComponent(projectB.id)}`);
+    const listB = await agentA.context.get(`${apiPrefix}/topics?project_id=${encodeURIComponent(projectB.id)}`);
     expect([403, 404]).toContain(listB.status());
-    const mcpListA = await agentA.agent.call('tasks_list', {});
+    const mcpListA = await agentA.agent.call('topics_list', {});
     expect(mcpListA.structuredContent.items.map((task) => task.id)).toContain(taskA.id);
     expect(mcpListA.structuredContent.items.map((task) => task.id)).not.toContain(taskB.id);
-    const mcpListB = await agentA.agent.callRaw('tasks_list', { project_id: projectB.id });
+    const mcpListB = await agentA.agent.callRaw('topics_list', { project_id: projectB.id });
     expect(mcpListB.data?.result?.isError).toBe(true);
 
     const httpHistoryAll = await agentA.context.get(`${apiPrefix}/history?limit=100`);
@@ -144,16 +136,16 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
     const httpEventsB = await agentA.context.get(`${apiPrefix}/events?cursor=${cursor}&project_id=${encodeURIComponent(projectB.id)}&limit=100`);
     expect([403, 404]).toContain(httpEventsB.status());
 
-    const ownerTask = await ownerApi.get(`/tasks/${taskB.id}`);
+    const ownerTask = await ownerApi.get(`/topics/${taskB.id}`);
     expect(ownerTask.response.status()).toBe(200);
-    expect(ownerTask.data.title).toBe('A02 fremdes Ticket B');
-    expect(ownerTask.data.version).toBe(ownerTaskAfterCollection.data.version);
+    expect(ownerTask.data.topic.title).toBe('A02 fremde Aufgabe B');
+    expect(ownerTask.data.topic.version).toBe(ownerTaskAfterCollection.data.topic.version);
     const ownerLinks = await ownerApi.get(`/tasks/${taskB.id}/link-collections`);
     expect(ownerLinks.response.status()).toBe(200);
     const ownerCollections = ownerLinks.data.collections ?? ownerLinks.data.items ?? [];
     expect(ownerCollections.map((collection) => collection.id)).toContain(collectionId);
-    expect(ownerCollections).toHaveLength(2);
-    const ownerHistory = await ownerApi.get(`/history?resource_type=task&resource_id=${encodeURIComponent(taskB.id)}&limit=100`);
+    expect(ownerCollections).toHaveLength(1);
+    const ownerHistory = await ownerApi.get(`/history?resource_type=topic&resource_id=${encodeURIComponent(taskB.id)}&limit=100`);
     expect(ownerHistory.response.status()).toBe(200);
     expect(ownerHistory.data.items.some((revision) => revision.project_id === projectB.id)).toBe(true);
     const ownerLiveConfig = await ownerApi.get('/live/config');
@@ -176,19 +168,19 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
       version: agentA.issued.metadata.version,
     });
     expect(revoked.response.status(), JSON.stringify(revoked.data)).toBe(200);
-    const revokedHttp = await agentA.context.get(`${apiPrefix}/tasks/${taskA.id}`);
+    const revokedHttp = await agentA.context.get(`${apiPrefix}/topics/${taskA.id}`);
     expect(revokedHttp.status()).toBe(401);
-    const revokedMcp = await agentA.agent.callRaw('tasks_get', { task_id: taskA.id });
+    const revokedMcp = await agentA.agent.callRaw('topics_get', { topic_id: taskA.id });
     expect(revokedMcp.response.status()).toBe(401);
 
-    await ownerPage.goto(`/#/project/${projectB.id}/board`);
-    await ownerPage.getByRole('button', { name: boardB.name, exact: true }).click();
-    await expect(ownerPage.getByRole('heading', { name: projectB.name })).toBeVisible();
-    await expect(ownerPage.getByText('A02 fremdes Ticket B', { exact: true })).toBeVisible();
+    await ownerPage.goto(`/#/topics?project=${projectB.id}`);
+    await expect(ownerPage.getByRole('heading', { name: 'Aufgaben', exact: true })).toBeVisible();
+    await expect(ownerPage.getByRole('combobox', { name: 'Projekt filtern' })).toHaveText(projectB.name);
+    await expect(ownerPage.getByText('A02 fremde Aufgabe B', { exact: true })).toBeVisible();
 
     recordEvidence(
-      'Ein auf Projekt A beschränktes Agententoken kann Tickets, Links, History und Live-Ereignisse aus Projekt B weder über JSON noch MCP lesen oder verändern. Der Eigentümer behält den projektübergreifenden Zugriff und kann das Token widerrufen.',
-      `Agent A konnte Ticket ${taskB.id} und seine Link-Collections weder über JSON noch MCP lesen oder ändern. Task-, History- und Live-Listen gaben Projekt B nicht aus; direkte Abfragen zu B wurden abgewiesen. Der Eigentümer las Ticket, Links und History, sah B im Browserboard und las die Live-Ereignisse. Nach Widerruf des Tokens ${agentA.issued.metadata.id} lieferten JSON und MCP HTTP 401.`,
+      'Ein auf Projekt A beschränktes Agententoken kann Aufgaben, Links, History und Live-Ereignisse aus Projekt B weder über JSON noch MCP lesen oder verändern. Der Eigentümer behält den projektübergreifenden Zugriff und kann das Token widerrufen.',
+      `Agent A konnte Aufgabe ${taskB.id} und ihre Link-Collections weder über JSON noch MCP lesen oder ändern. Task-, History- und Live-Listen gaben Projekt B nicht aus; direkte Abfragen zu B wurden abgewiesen. Der Eigentümer las Aufgabe, Links und History, sah B in der gefilterten Aufgabenliste und las die Live-Ereignisse. Nach Widerruf des Tokens ${agentA.issued.metadata.id} lieferten JSON und MCP HTTP 401.`,
     );
   } finally {
     await agentA.close();

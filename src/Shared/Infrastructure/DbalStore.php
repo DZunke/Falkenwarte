@@ -193,14 +193,10 @@ final class DbalStore implements DbalStoreAccess
                 'schema_version' => 1,
                 'summary' => $event,
                 'changes' => $changes,
-                'restorable' => 'tasks' === $type && 'removed' !== $change,
+                'restorable' => 'projects' === $type && 'removed' !== $change,
                 'allowed_actions' => [],
                 '_snapshot' => $snapshot,
             ];
-            if ('tasks' === $type && !empty($snapshot['custom_fields'])) {
-                $labels = array_column($this->all('custom_fields', $project), 'label', 'key');
-                $revision['custom_field_values'] = CustomFieldHistory::snapshot($snapshot['custom_fields'], $labels);
-            }
             $this->connection->insert('revisions', ['id' => $revision['id'], 'project_id' => $project, 'data' => json_encode($revision, JSON_THROW_ON_ERROR)]);
         }
         $envelope = [
@@ -222,7 +218,7 @@ final class DbalStore implements DbalStoreAccess
             'aggregate_sequence' => $record['version'],
             'data' => ['change' => $change],
         ];
-        if (in_array($type, ['tasks', 'runs'], true)) {
+        if (in_array($type, ['topics', 'runs'], true)) {
             $keys = array_flip([
                 'task_id',
                 'topic_id',
@@ -240,17 +236,6 @@ final class DbalStore implements DbalStoreAccess
             ]);
             $envelope['data']['transition'] = ['before' => array_intersect_key($old ?? [], $keys), 'after' => array_intersect_key($record, $keys)];
         }
-        if ('tasks' === $type && $old && ($old['status_id'] ?? null) !== ($record['status_id'] ?? null) && isset($record['status_id'])) {
-            $envelope['event_type'] = 'work.task_moved';
-            $envelope['data'] += [
-                'task_id' => $record['id'],
-                'from_status_id' => $old['status_id'],
-                'to_status_id' => $record['status_id'],
-                'from_category' => $old['status_category'],
-                'to_category' => $record['status_category'],
-                'board_id' => null,
-            ];
-        }
         if ('actions' === $type) {
             $envelope['aggregate'] = null;
             unset($envelope['aggregate_sequence']);
@@ -267,10 +252,7 @@ final class DbalStore implements DbalStoreAccess
         }
         $uiTypes = [
             'project',
-            'task',
-            'board',
             'run',
-            'evidence',
             'connection',
             'agent_profile',
             'plugin',

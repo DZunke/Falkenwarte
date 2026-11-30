@@ -1,7 +1,7 @@
 {
   "id": "falkenwarte.link-notes",
   "name": "Linknotizen",
-  "description": "Ergänzt lokale Notizen zu registrierten Ticketlinks; externe Inhalte werden nicht abgerufen.",
+  "description": "Ergänzt lokale Notizen zu registrierten Aufgabenlinks; externe Inhalte werden nicht abgerufen.",
   "version": "1.0.0",
   "contract_version": "1.0",
   "api_compatibility": {
@@ -57,10 +57,10 @@
   "mcp_tools": [
     {
       "name": "link_notes_list",
-      "description": "Lokale Notizen zu registrierten Ticketlinks lesen.",
+      "description": "Lokale Notizen zu registrierten Aufgabenlinks lesen.",
       "operation_id": "task_link_notes_list",
       "required_plugin_capability": "links.notes",
-      "required_capabilities": ["tasks.read"],
+      "required_capabilities": ["topics.read"],
       "default_enabled": true,
       "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
       "inputSchema": {
@@ -73,7 +73,7 @@
     },
     {
       "name": "link_note_create",
-      "description": "Eine lokale Notiz zu einem registrierten Ticketlink anlegen.",
+      "description": "Eine lokale Notiz zu einem registrierten Aufgabenlink anlegen.",
       "operation_id": "task_link_note_create",
       "required_plugin_capability": "links.notes",
       "required_capabilities": ["links.notes.write"],

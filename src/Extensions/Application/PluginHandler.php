@@ -519,7 +519,9 @@ final class PluginHandler implements OperationHandler
     {
         $task = $this->task($taskId, $actor);
 
-        return $this->store->page($this->linkNotes->forTask($task['project_id'], $taskId));
+        $notes = array_map(static fn (array $note): array => array_replace($note, ['project_id' => $task['project_id']]), $this->linkNotes->forTask($taskId));
+
+        return $this->store->page($notes);
     }
 
     private function createLinkNote(string $taskId, array $body, Actor $actor): array
@@ -541,7 +543,7 @@ final class PluginHandler implements OperationHandler
         $task = $this->task($taskId, $actor);
         $this->requireLinkNotesEnabled();
         $note = $this->linkNotes->find($noteId);
-        if (null === $note || ($note['task_id'] ?? null) !== $taskId || ($note['project_id'] ?? null) !== $task['project_id'] || ($note['deleted_at'] ?? null) !== null) {
+        if (null === $note || ($note['task_id'] ?? null) !== $taskId || ($note['deleted_at'] ?? null) !== null) {
             throw new Problem(404, 'resource_not_found', 'The requested link note does not exist.');
         }
 
@@ -558,20 +560,24 @@ final class PluginHandler implements OperationHandler
         $task = $this->task($taskId, $actor);
         $this->requireLinkNotesEnabled();
         $note = $this->linkNotes->find($noteId);
-        if (null === $note || ($note['task_id'] ?? null) !== $taskId || ($note['project_id'] ?? null) !== $task['project_id'] || ($note['deleted_at'] ?? null) !== null) {
+        if (null === $note || ($note['task_id'] ?? null) !== $taskId || ($note['deleted_at'] ?? null) !== null) {
             throw new Problem(404, 'resource_not_found', 'The requested link note does not exist.');
         }
 
-        return $this->linkNotes->remove($noteId, $actor->ref(), $this->store->now());
+        return array_replace($this->linkNotes->remove($noteId, $actor->ref(), $this->store->now()), ['project_id' => $task['project_id']]);
     }
 
     private function task(string $taskId, Actor $actor): array
     {
-        $task = $this->store->find('tasks', $taskId);
+        $task = $this->store->find('topics', $taskId);
         if (null === $task) {
             throw new Problem(404, 'resource_not_found', 'The requested task does not exist.');
         }
 
+        if (null === $task['project_id']) {
+            $actor->requireOwner();
+            throw new Problem(409, 'project_required', 'Ordne die Aufgabe für Linknotizen einem Projekt zu.');
+        }
         $actor->requireProject($task['project_id']);
 
         return $task;
@@ -591,7 +597,7 @@ final class PluginHandler implements OperationHandler
             }
         }
 
-        $task = $this->store->find('tasks', $taskId);
+        $task = $this->store->find('topics', $taskId);
         foreach ($task['link_collections'] ?? [] as $collection) {
             foreach ($collection['links'] ?? [] as $link) {
                 if (($link['id'] ?? null) === $linkId) {

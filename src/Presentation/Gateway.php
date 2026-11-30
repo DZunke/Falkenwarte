@@ -28,8 +28,7 @@ final class Gateway
 
     private const TARGETS = [
         'project_id' => 'projects',
-        'task_id' => 'tasks',
-        'board_id' => 'boards',
+        'task_id' => 'topics',
         'run_id' => 'runs',
         'connection_id' => 'connections',
         'profile_id' => 'agent_profiles',
@@ -37,7 +36,6 @@ final class Gateway
         'token_id' => 'tokens',
         'secret_id' => 'secret_references',
         'field_id' => 'custom_fields',
-        'evidence_id' => 'evidence',
         'backup_id' => 'backups',
         'revision_id' => 'revisions',
         'action_id' => 'actions',
@@ -199,7 +197,11 @@ final class Gateway
             $resource = $this->store->get('revisions', $p['revision_id'])['resource'];
             $type = array_search($resource['resource_type'], Store::PUBLIC_TYPES, true);
 
-            return $this->store->get($type ?: 'tasks', $resource['id'])['version'];
+            if (false === $type) {
+                throw new Problem(409, 'revision_not_restorable', 'Diese Ressource unterstützt keine Wiederherstellung.');
+            }
+
+            return $this->store->get($type, $resource['id'])['version'];
         }
         $get = 'plugin' === ($op['x-version-resource'] ?? '') ? 'plugins_get' : null;
         if ($get) {

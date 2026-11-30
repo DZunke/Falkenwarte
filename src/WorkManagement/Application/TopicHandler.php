@@ -9,6 +9,7 @@ use App\Shared\Application\Actor;
 use App\Shared\Application\OperationHandler;
 use App\Shared\Application\Store;
 use App\Shared\Domain\Problem;
+use App\WorkManagement\Domain\TaskTree;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 #[AsAlias(TopicReadPort::class)]
@@ -78,30 +79,42 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             return $actor->owner || $actor->canProject((string) ($topic['project_id'] ?? ''));
         }));
 
-        $state = $parameters['state'] ?? 'open';
-        if ('all' !== $state) {
-            $state = in_array($state, ['open', 'done'], true) ? $state : 'open';
-            $topics = array_values(array_filter($topics, static fn (array $topic): bool => ($topic['state'] ?? 'open') === $state));
-        }
-        if (isset($parameters['topic_type_id']) && is_string($parameters['topic_type_id'])) {
-            $topics = array_values(array_filter($topics, static fn (array $topic): bool => ($topic['topic_type_id'] ?? null) === $parameters['topic_type_id']));
+        $groups = [];
+        foreach ($topics as $task) {
+            $groups[$task['project_id'] ?? ''][] = $task;
         }
         $query = mb_strtolower(trim((string) ($parameters['q'] ?? '')));
-        if ('' !== $query) {
-            $topics = array_values(array_filter($topics, function (array $topic) use ($query): bool {
-                $parts = [$topic['title'] ?? '', $topic['description'] ?? '', $topic['analysis_instructions'] ?? '', ...array_values($topic['analysis'] ?? [])];
-                foreach (($topic['plan']['nodes'] ?? []) as $node) {
-                    $parts[] = $node['title'] ?? '';
-                    $parts[] = $node['description'] ?? '';
+        $state = $parameters['state'] ?? 'open';
+        $type = $parameters['topic_type_id'] ?? null;
+        $items = [];
+        foreach ($groups as $records) {
+            $tree = new TaskTree($records);
+            $byId = array_column($records, null, 'id');
+            foreach ($tree->children(null) as $rootId) {
+                $branch = $tree->branch($rootId);
+                $matches = [];
+                foreach ($branch as $id) {
+                    $task = $byId[$id];
+                    $progress = $tree->node($id)['progress'];
+                    if ('all' !== $state && ('done' === $state) !== ('done' === $progress)) {
+                        continue;
+                    }
+                    if (null !== $type && ($task['topic_type_id'] ?? null) !== $type) {
+                        continue;
+                    }
+                    $text = implode(' ', [$task['title'], $task['description'] ?? '', ...array_values($task['analysis'] ?? [])]);
+                    if ('' !== $query && !str_contains(mb_strtolower($text), $query)) {
+                        continue;
+                    }
+                    $matches[] = $id;
                 }
-
-                return str_contains(mb_strtolower(implode(' ', $parts)), $query);
-            }));
+                if ([] !== $matches) {
+                    $items[] = $this->summary($byId[$rootId], $tree) + ['matched_ids' => $matches];
+                }
+            }
         }
-
-        usort($topics, static fn (array $left, array $right): int => ($right['updated_at'] ?? '') <=> ($left['updated_at'] ?? ''));
-        $page = $this->store->page($topics, $parameters);
-        $page['items'] = array_map(fn (array $topic): array => $this->summary($topic), $page['items']);
+        usort($items, static fn (array $a, array $b): int => [$b['updated_at'], $b['id']] <=> [$a['updated_at'], $a['id']]);
+        $page = $this->store->page($items, $parameters);
 
         return $page;
     }
@@ -113,6 +126,13 @@ final class TopicHandler implements OperationHandler, TopicReadPort
     {
         $projectId = isset($body['project_id']) && is_string($body['project_id']) ? $body['project_id'] : null;
         $this->requireCapture($actor, $projectId);
+        $topic = $this->createTask($body, $projectId, null);
+
+        return ['topic' => $this->present($topic, $actor->owner || (null !== $projectId && in_array('topics.read', $actor->capabilities, true)))];
+    }
+
+    private function createTask(array $body, ?string $projectId, ?string $parentId): array
+    {
         $title = $this->requiredText($body, 'title', 300);
         $typeId = isset($body['topic_type_id']) && is_string($body['topic_type_id']) ? $body['topic_type_id'] : null;
         $type = null;
@@ -135,12 +155,18 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             'analysis' => $analysis,
             'state' => 'open',
             'agent_profile_id' => null,
-            'plan' => ['version' => 1, 'nodes' => []],
+            'parent_id' => $parentId, 'depends_on' => $body['depends_on'] ?? [], 'progress' => 'open',
+            'position' => $body['position'] ?? 0, 'content_version' => 1,
             'feedback' => [],
         ];
+        $topic['id'] = $this->store->id();
+        $tree = $this->tree($projectId, $topic);
+        $tree->validate();
+        $tree->validateProgress();
         $topic = $this->store->save('topics', $topic, 'topic.captured');
+        $this->touchAncestors($this->tree($projectId)->ancestors($topic['id']));
 
-        return ['topic' => $this->present($topic)];
+        return $topic;
     }
 
     /** @param array<string, mixed> $body
@@ -151,7 +177,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         $topic = $this->topic($id, $actor);
         $reopening = $actor->owner && 'done' === ($topic['state'] ?? 'open') && 'open' === ($body['state'] ?? null);
         if (!$reopening) {
-            $this->assertOpen($topic);
+            $this->ensureOpen($topic);
         }
         $projectId = $topic['project_id'] ?? null;
         $this->requireWrite($actor, is_string($projectId) ? $projectId : null);
@@ -176,6 +202,36 @@ final class TopicHandler implements OperationHandler, TopicReadPort
                 $this->assertProjectActive($newProject);
             }
             if (null !== ($topic['agent_profile_id'] ?? null) && null === $newProject) {
+                $topic['agent_profile_id'] = null;
+            }
+            if ($newProject !== $projectId) {
+                $tree = $this->tree($projectId);
+                $branch = $tree->branch($id);
+                if (null !== ($topic['parent_id'] ?? null)) {
+                    throw new Problem(409, 'task_project_relation', 'Löse die Aufgabe zuerst von ihrer übergeordneten Aufgabe.');
+                }
+                foreach ($branch as $memberId) {
+                    $node = $tree->node($memberId);
+                    if ([] !== array_diff([...$node['depends_on'], ...$node['blocks']], $branch)) {
+                        throw new Problem(409, 'task_project_relation', 'Löse zuerst die Verbindungen zu Aufgaben außerhalb dieses Zweigs.');
+                    }
+                }
+                $members = array_fill_keys($branch, true);
+                foreach (['link_collections' => 'task_id', 'topic_artifacts' => 'topic_id'] as $type => $key) {
+                    foreach ($this->store->all($type, $projectId) as $attached) {
+                        if (isset($members[$attached[$key]])) {
+                            $attached['project_id'] = $newProject;
+                            $this->store->save($type, $attached, 'topic.attachment_project_changed');
+                        }
+                    }
+                }
+                foreach (array_slice($branch, 1) as $memberId) {
+                    $member = $this->store->get('topics', $memberId);
+                    $member['project_id'] = $newProject;
+                    $member['agent_profile_id'] = null;
+                    $this->invalidateContent($member);
+                    $this->store->save('topics', $member, 'topic.project_changed');
+                }
                 $topic['agent_profile_id'] = null;
             }
             $topic['project_id'] = $newProject;
@@ -216,18 +272,16 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             if (!in_array($body['state'], ['open', 'done'], true)) {
                 throw new Problem(422, 'validation_failed', 'Der Themenstatus muss offen oder erledigt sein.');
             }
-            $topic['state'] = $body['state'];
+            $this->setProgress($topic, 'done' === $body['state'] ? 'done' : 'open', $actor);
         }
 
-        if ($beforeContext !== $this->contextFingerprint($topic)) {
-            foreach ($topic['plan']['nodes'] as &$node) {
-                $this->clearApproval($node);
-                $node['updated_at'] = $this->store->now();
-            }
-            unset($node);
-            ++$topic['plan']['version'];
+        $this->tree($topic['project_id'], $topic)->validateProgress();
+        $contentChanged = $beforeContext !== $this->contextFingerprint($topic);
+        if ($contentChanged) {
+            $this->invalidateContent($topic);
         }
         $topic = $this->store->save('topics', $topic, 'topic.updated');
+        $this->touchAncestors($this->tree($topic['project_id'])->ancestors($id), $contentChanged);
 
         return ['topic' => $this->present($topic)];
     }
@@ -238,167 +292,93 @@ final class TopicHandler implements OperationHandler, TopicReadPort
     private function addNode(string $topicId, array $body, Actor $actor): array
     {
         $topic = $this->topic($topicId, $actor);
-        $this->assertOpen($topic);
+        $this->ensureOpen($topic);
         $this->requireWrite($actor, $topic['project_id'] ?? null);
-        $kind = $body['kind'] ?? null;
-        if (!in_array($kind, ['milestone', 'task'], true)) {
-            throw new Problem(422, 'validation_failed', 'Ein Planeintrag muss Meilenstein oder Aufgabe sein.');
-        }
-        $parentId = $this->nullableId($body['parent_id'] ?? null);
-        $this->assertNodePlacement($topic, $kind, $parentId);
-        $nodes = $topic['plan']['nodes'] ?? [];
-        $position = $this->nextPosition($nodes, $parentId);
-        if (array_key_exists('position', $body)) {
-            if (!is_int($body['position']) || $body['position'] < 0) {
-                throw new Problem(422, 'validation_failed', 'Die Reihenfolge muss eine nicht negative Ganzzahl sein.');
-            }
-            $position = $body['position'];
-        }
-        if (count($nodes) >= 500) {
-            throw new Problem(409, 'topic_plan_limit', 'Ein Themenplan kann höchstens 500 Meilensteine und Aufgaben enthalten.');
-        }
-        $node = [
-            'id' => $this->store->id(),
-            'kind' => $kind,
-            'parent_id' => $parentId,
-            'title' => $this->requiredText($body, 'title', 300),
-            'description' => $this->optionalText($body, 'description', 30000),
-            'position' => $position,
-            'progress' => 'open',
-            'content_version' => 1,
-            'approved_version' => null,
-            'approved_at' => null,
-            'approved_by' => null,
-            'completed_at' => null,
-            'created_at' => $this->store->now(),
-            'updated_at' => $this->store->now(),
-        ];
-        if (null !== $parentId) {
-            $this->revokeMilestoneApproval($nodes, $parentId);
-        }
-        $nodes[] = $node;
-        $topic['plan']['nodes'] = $nodes;
-        ++$topic['plan']['version'];
-        $topic = $this->store->save('topics', $topic, 'topic.plan_node_added');
+        $parentId = $body['parent_id'] ?? $topicId;
+        $tree = $this->tree($topic['project_id']);
+        $this->assertInBranch($tree, $topicId, $parentId);
+        $this->createTask($body, $topic['project_id'], $parentId);
 
-        return ['topic' => $this->present($topic)];
+        return ['topic' => $this->present($this->topic($topicId, $actor))];
     }
 
-    /** @param array<string, mixed> $body
-     * @return array<string, mixed>
-     */
     private function updateNode(string $topicId, string $nodeId, array $body, Actor $actor): array
     {
-        $topic = $this->topic($topicId, $actor);
-        $this->assertOpen($topic);
-        $this->requireWrite($actor, $topic['project_id'] ?? null);
-        $nodes = $topic['plan']['nodes'] ?? [];
-        $index = $this->nodeIndex($nodes, $nodeId);
-        $node = $nodes[$index];
-        $expected = $body['expected_content_version'] ?? null;
-        if (!is_int($expected) || $expected !== ($node['content_version'] ?? 0)) {
-            throw new Problem(412, 'topic_node_version_conflict', 'Dieser Planeintrag wurde geändert. Lade ihn erneut, bevor du speicherst.', ['current_content_version' => $node['content_version']]);
+        $context = $this->topic($topicId, $actor);
+        $project = $context['project_id'];
+        $this->requireWrite($actor, $project);
+        $before = $this->tree($project);
+        $this->assertInBranch($before, $topicId, $nodeId);
+        $task = $this->topic($nodeId, $actor);
+        $version = $task['content_version'] ?? 1;
+        if ($body['expected_content_version'] !== $version) {
+            throw new Problem(412, 'topic_node_version_conflict', 'Die Aufgabe wurde geändert. Lade sie erneut.', ['current_content_version' => $version]);
         }
 
-        $oldParent = $node['parent_id'] ?? null;
-        $newParent = array_key_exists('parent_id', $body) ? $this->nullableId($body['parent_id']) : $oldParent;
-        if (array_key_exists('parent_id', $body)) {
-            $this->assertNodePlacement($topic, $node['kind'], $newParent, $nodeId);
-        }
-        $contentChanged = false;
-        foreach (['title' => 300, 'description' => 30000] as $field => $maximum) {
-            if (!array_key_exists($field, $body)) {
-                continue;
-            }
-            $value = 'title' === $field ? $this->requiredText($body, $field, $maximum) : $this->optionalText($body, $field, $maximum);
-            if (($node[$field] ?? '') !== $value) {
-                $node[$field] = $value;
-                $contentChanged = true;
+        $previous = $task;
+        foreach (['title' => 300, 'description' => 50000] as $field => $max) {
+            if (array_key_exists($field, $body)) {
+                $task[$field] = 'title' === $field ? $this->requiredText($body, $field, $max) : $this->optionalText($body, $field, $max);
             }
         }
-        if ($newParent !== $oldParent) {
-            $node['parent_id'] = $newParent;
-            $contentChanged = true;
-            if (null !== $oldParent) {
-                $this->revokeMilestoneApproval($nodes, $oldParent);
-            }
-            if (null !== $newParent) {
-                $this->revokeMilestoneApproval($nodes, $newParent);
+        foreach (['depends_on', 'parent_id', 'position'] as $field) {
+            if (array_key_exists($field, $body)) {
+                $task[$field] = $body[$field];
             }
         }
-        if (array_key_exists('position', $body)) {
-            if (!is_int($body['position']) || $body['position'] < 0) {
-                throw new Problem(422, 'validation_failed', 'Die Reihenfolge muss eine nicht negative Ganzzahl sein.');
-            }
-            $node['position'] = $body['position'];
+        $task['work_order'] = $task['description'];
+        $after = $this->tree($project, $task);
+        $after->validate();
+        $contentChanged = $previous !== $task;
+        if ($contentChanged) {
+            $this->invalidateContent($task);
         }
         if (array_key_exists('progress', $body)) {
-            if (!in_array($body['progress'], ['open', 'in_progress', 'done'], true)) {
-                throw new Problem(422, 'validation_failed', 'Der Fortschritt muss offen, in Arbeit oder erledigt sein.');
-            }
-            $hasChildTasks = [] !== array_filter(
-                $nodes,
-                static fn (array $candidate): bool => ($candidate['parent_id'] ?? null) === $nodeId,
-            );
-            if ('milestone' === $node['kind'] && $hasChildTasks) {
-                throw new Problem(409, 'topic_milestone_progress_derived', 'Der Fortschritt dieses Meilensteins ergibt sich aus seinen Aufgaben. Ändere stattdessen den Fortschritt der einzelnen Aufgaben.');
-            }
-            $node['progress'] = $body['progress'];
-            $node['completed_at'] = 'done' === $body['progress'] ? ($node['completed_at'] ?? $this->store->now()) : null;
-            if (null !== $newParent) {
-                $this->touchMilestone($nodes, $newParent);
-            }
+            $this->setProgress($task, $body['progress'], $actor);
         }
-        if ($contentChanged) {
-            ++$node['content_version'];
-            $this->clearApproval($node);
-            if (null !== ($node['parent_id'] ?? null)) {
-                $this->revokeMilestoneApproval($nodes, $node['parent_id']);
-            }
-        }
-        $node['updated_at'] = $this->store->now();
-        $nodes[$index] = $node;
-        $topic['plan']['nodes'] = $nodes;
-        ++$topic['plan']['version'];
-        $topic = $this->store->save('topics', $topic, $contentChanged ? 'topic.plan_node_updated' : 'topic.plan_progress_updated');
+        $this->tree($project, $task)->validateProgress();
+        $this->store->save('topics', $task, 'topic.plan_node_updated');
+        $this->touchAncestors(array_unique([...$before->ancestors($nodeId), ...$after->ancestors($nodeId)]), $contentChanged);
 
-        return ['topic' => $this->present($topic)];
+        return ['topic' => $this->present($this->topic($topicId, $actor))];
     }
 
-    /** @param array<string, mixed> $body
-     * @return array<string, mixed>
-     */
+    private function setProgress(array &$task, string $progress, Actor $actor): void
+    {
+        $tree = $this->tree($task['project_id'], $task);
+        $node = $tree->node($task['id']);
+        if ($node['has_children']) {
+            throw new Problem(409, 'task_progress_derived', 'Der Fortschritt ergibt sich aus den Unteraufgaben.');
+        }
+        if ('open' !== $progress && [] !== $node['blocked_by']) {
+            throw new Problem(409, 'task_blocked', 'Schließe zuerst die offenen Voraussetzungen ab.', ['blocked_by' => $node['blocked_by']]);
+        }
+        if (!$actor->owner && !$node['is_approved']) {
+            throw new Problem(409, 'topic_node_unapproved', 'Gib die Aufgabe zuerst frei.');
+        }
+        $task['progress'] = $progress;
+        $task['state'] = 'done' === $progress ? 'done' : 'open';
+        $task['completed_at'] = 'done' === $progress ? ($task['completed_at'] ?? $this->store->now()) : null;
+    }
+
     private function approveNode(string $topicId, array $body, Actor $actor): array
     {
         $actor->requireOwner();
         $topic = $this->topic($topicId, $actor);
-        $this->assertOpen($topic);
-        $nodeId = $this->requiredText($body, 'node_id', 64);
-        $nodes = $topic['plan']['nodes'] ?? [];
-        $index = $this->nodeIndex($nodes, $nodeId);
-        $node = $nodes[$index];
-        $node['approved_version'] = $node['content_version'];
-        $node['approved_at'] = $this->store->now();
-        $node['approved_by'] = $actor->ref();
-        $node['updated_at'] = $this->store->now();
-        $nodes[$index] = $node;
-        if ('milestone' === $node['kind']) {
-            foreach ($nodes as &$child) {
-                if ($child['parent_id'] !== $nodeId) {
-                    continue;
-                }
-                $child['approved_version'] = $child['content_version'];
-                $child['approved_at'] = $this->store->now();
-                $child['approved_by'] = $actor->ref();
-                $child['updated_at'] = $this->store->now();
-            }
-            unset($child);
+        $tree = $this->tree($topic['project_id']);
+        $id = $body['node_id'];
+        $this->assertInBranch($tree, $topicId, $id);
+        foreach ($tree->branch($id) as $member) {
+            $task = $this->store->get('topics', $member);
+            $task['approved_version'] = $task['content_version'] ?? 1;
+            $task['approved_at'] = $this->store->now();
+            $task['approved_by'] = $actor->ref();
+            $task['needs_review'] = false;
+            $this->store->save('topics', $task, 'topic.plan_approved');
         }
-        $topic['plan']['nodes'] = $nodes;
-        ++$topic['plan']['version'];
-        $topic = $this->store->save('topics', $topic, 'topic.plan_node_approved');
+        $this->touchAncestors($tree->ancestors($id), false);
 
-        return ['topic' => $this->present($topic)];
+        return ['topic' => $this->present($this->topic($topicId, $actor))];
     }
 
     /** @param array<string, mixed> $body
@@ -407,17 +387,17 @@ final class TopicHandler implements OperationHandler, TopicReadPort
     private function addFeedback(string $topicId, array $body, Actor $actor): array
     {
         $topic = $this->topic($topicId, $actor);
-        $this->assertOpen($topic);
+        $this->ensureOpen($topic);
         $this->requireWrite($actor, $topic['project_id'] ?? null);
         $nodeId = $this->nullableId($body['node_id'] ?? null);
         if (null !== $nodeId) {
-            $this->nodeIndex($topic['plan']['nodes'] ?? [], $nodeId);
+            $this->assertInBranch($this->tree($topic['project_id']), $topicId, $nodeId);
         }
         $agentProfileId = isset($body['agent_profile_id']) && is_string($body['agent_profile_id']) && '' !== $body['agent_profile_id'] ? $body['agent_profile_id'] : null;
         $this->assertAssignableProfile($agentProfileId, $topic['project_id'] ?? null);
         $feedback = $topic['feedback'] ?? [];
         if (count($feedback) >= 500) {
-            throw new Problem(409, 'topic_feedback_limit', 'Zu diesem Thema können höchstens 500 Rückmeldungen gespeichert werden.');
+            throw new Problem(409, 'topic_feedback_limit', 'Zu dieser Aufgabe können höchstens 500 Rückmeldungen gespeichert werden.');
         }
         $round = 1;
         foreach ($feedback as $entry) {
@@ -444,7 +424,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
     public function getForRun(string $topicId, Actor $actor): array
     {
         $topic = $this->topic($topicId, $actor);
-        $this->assertOpen($topic);
+        $this->ensureOpen($topic);
         if (is_string($topic['project_id'] ?? null)) {
             $this->assertProjectActive($topic['project_id']);
         }
@@ -460,13 +440,22 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         if (null === $nodeId) {
             return null;
         }
-        $nodes = $topic['plan']['nodes'] ?? [];
-        $node = $this->node($nodes, $nodeId);
-        if (!in_array($node['kind'] ?? null, ['milestone', 'task'], true)) {
-            throw new Problem(404, 'resource_not_found', 'Der Planeintrag wurde nicht gefunden.');
+        $tree = $this->tree($topic['project_id']);
+        $this->assertInBranch($tree, $topic['id'], $nodeId);
+        $node = $tree->node($nodeId);
+        if (!$node['is_approved']) {
+            throw new Problem(409, 'topic_node_unapproved', 'Gib die Aufgabe zuerst frei.');
         }
-        if (!$this->isApproved($node, $nodes)) {
-            throw new Problem(409, 'topic_node_unapproved', 'Der Planeintrag muss nach seiner letzten Änderung menschlich freigegeben werden.');
+        if ('done' === $node['progress']) {
+            throw new Problem(409, 'task_completed', 'Diese Aufgabe ist bereits erledigt.');
+        }
+        $scope = $tree->branch($nodeId);
+        foreach ($scope as $member) {
+            $part = $tree->node($member);
+            $external = array_values(array_diff($part['blocked_by'], $scope));
+            if ('done' !== $part['progress'] && [] !== $external) {
+                throw new Problem(409, 'task_blocked', 'Eine Voraussetzung außerhalb des Auftrags ist noch offen.', ['blocked_by' => $external]);
+            }
         }
 
         return $node;
@@ -477,10 +466,10 @@ final class TopicHandler implements OperationHandler, TopicReadPort
     {
         $topic = $this->store->find('topics', $id);
         if (null === $topic) {
-            throw new Problem(404, 'resource_not_found', 'Das Thema wurde nicht gefunden.');
+            throw new Problem(404, 'resource_not_found', 'Die Aufgabe wurde nicht gefunden.');
         }
         if (!$actor->owner && null === ($topic['project_id'] ?? null)) {
-            throw new Problem(404, 'resource_not_found', 'Das Thema wurde nicht gefunden.');
+            throw new Problem(404, 'resource_not_found', 'Die Aufgabe wurde nicht gefunden.');
         }
         if (isset($topic['project_id'])) {
             $actor->requireProject($topic['project_id']);
@@ -494,33 +483,15 @@ final class TopicHandler implements OperationHandler, TopicReadPort
      */
     private function present(array $topic, bool $includeActivity = true): array
     {
-        $nodes = $topic['plan']['nodes'] ?? [];
-        foreach ($nodes as &$node) {
-            $node['is_approved'] = $this->isApproved($node, $nodes);
-        }
-        unset($node);
-        foreach ($nodes as &$node) {
-            if ('milestone' !== ($node['kind'] ?? null)) {
-                continue;
-            }
-            $parentId = $node['id'];
-            $children = array_values(array_filter($nodes, static fn (array $candidate): bool => ($candidate['parent_id'] ?? null) === $parentId));
-            if ([] !== $children) {
-                if (count(array_filter($children, static fn (array $child): bool => 'done' === ($child['progress'] ?? 'open'))) === count($children)) {
-                    $node['progress'] = 'done';
-                    $node['completed_at'] = $this->latestCompletion($children);
-                } elseif (count(array_filter($children, static fn (array $child): bool => 'open' !== ($child['progress'] ?? 'open'))) > 0) {
-                    $node['progress'] = 'in_progress';
-                    $node['completed_at'] = null;
-                } else {
-                    $node['progress'] = 'open';
-                    $node['completed_at'] = null;
-                }
+        $tree = $this->tree($topic['project_id']);
+        $topic = array_replace($topic, $this->summary($topic, $tree));
+        $topic['relations'] = [];
+        if ($includeActivity) {
+            foreach ($tree->ids() as $id) {
+                $node = $tree->node($id);
+                $topic['relations'][] = ['id' => $id, 'title' => $node['title'], 'parent_id' => $node['parent_id']];
             }
         }
-        unset($node);
-        usort($nodes, static fn (array $left, array $right): int => (($left['parent_id'] ?? '') <=> ($right['parent_id'] ?? '')) ?: (($left['position'] ?? 0) <=> ($right['position'] ?? 0)));
-        $topic['plan'] = ['version' => $topic['plan']['version'] ?? 1, 'nodes' => $nodes];
         $topic['feedback'] ??= [];
         $topic['artifacts'] = $includeActivity ? array_map(static fn (array $artifact): array => array_intersect_key($artifact, array_flip(['id', 'topic_id', 'node_id', 'kind', 'caption', 'mime_type', 'byte_length', 'sha256', 'uploaded_by', 'created_at', 'review'])), array_values(array_filter($this->store->all('topic_artifacts'), static fn (array $artifact): bool => ($artifact['topic_id'] ?? null) === $topic['id']))) : [];
         $topic['runs'] = $includeActivity ? $this->topicRuns($topic) : [];
@@ -534,164 +505,74 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         return array_intersect_key($topic, array_flip([
             'id', 'version', 'created_at', 'updated_at', 'project_id', 'topic_type_id', 'topic_type_snapshot',
             'title', 'description', 'work_order', 'state', 'agent_profile_id', 'analysis_instructions', 'analysis',
-            'plan', 'feedback', 'artifacts', 'runs',
+            'plan', 'feedback', 'artifacts', 'runs', 'relations',
         ]));
     }
 
     /** @param array<string, mixed> $topic
      * @return array<string, mixed>
      */
-    private function summary(array $topic): array
+    private function summary(array $topic, TaskTree $tree): array
     {
-        $nodes = $topic['plan']['nodes'] ?? [];
-        foreach ($nodes as &$node) {
-            $node['is_approved'] = $this->isApproved($node, $nodes);
-        }
-        unset($node);
-        foreach ($nodes as &$node) {
-            if ('milestone' !== ($node['kind'] ?? null)) {
-                continue;
-            }
-            $parentId = $node['id'];
-            $children = array_values(array_filter($nodes, static fn (array $candidate): bool => ($candidate['parent_id'] ?? null) === $parentId));
-            if ([] === $children) {
-                continue;
-            }
-            $done = count(array_filter($children, static fn (array $child): bool => 'done' === ($child['progress'] ?? 'open')));
-            $active = count(array_filter($children, static fn (array $child): bool => 'open' !== ($child['progress'] ?? 'open')));
-            $node['progress'] = $done === count($children) ? 'done' : ($active > 0 ? 'in_progress' : 'open');
-        }
-        unset($node);
-        $presented = array_intersect_key($topic, array_flip([
-            'id', 'version', 'created_at', 'updated_at', 'project_id', 'topic_type_id', 'title', 'description',
-            'work_order', 'state', 'agent_profile_id',
-        ]));
-        $presented['description'] = (string) ($topic['description'] ?? $topic['work_order'] ?? '');
-        $presented['work_order'] = $presented['description'];
-        $presented['agent_profile_id'] ??= null;
-        $presented['open_count'] = count(array_filter($nodes, static fn (array $node): bool => 'task' === $node['kind'] && 'done' !== ($node['progress'] ?? 'open')));
-        $presented['plan'] = [
-            'version' => $topic['plan']['version'] ?? 1,
-            'nodes' => $nodes,
+        $self = $tree->node($topic['id']);
+        $view = array_intersect_key($topic, array_flip(['id', 'version', 'created_at', 'updated_at', 'project_id', 'topic_type_id', 'title', 'description', 'agent_profile_id']));
+        $view['state'] = 'done' === $self['progress'] ? 'done' : 'open';
+        $view['work_order'] = $view['description'];
+        $view['open_count'] = $self['leaf_count'] - $self['done_count'];
+        $view['plan'] = [
+            'version' => $topic['version'], 'self' => $self,
+            'nodes' => array_map($tree->node(...), array_slice($tree->branch($topic['id']), 1)),
         ];
 
-        return $presented;
+        return $view;
     }
 
-    /** @param list<array<string, mixed>> $nodes */
-    private function isApproved(array $node, array $nodes): bool
+    public function openCount(?string $projectId): int
     {
-        if (($node['approved_version'] ?? null) === ($node['content_version'] ?? null)) {
-            return true;
-        }
-        if ('milestone' !== ($node['kind'] ?? null)) {
-            return false;
-        }
-        $children = array_values(array_filter($nodes, static fn (array $candidate): bool => ($candidate['parent_id'] ?? null) === ($node['id'] ?? null)));
-        if ([] === $children) {
-            return false;
+        $tree = $this->tree($projectId);
+        $count = 0;
+        foreach ($tree->children(null) as $root) {
+            $node = $tree->node($root);
+            $count += $node['leaf_count'] - $node['done_count'];
         }
 
-        return count(array_filter($children, static fn (array $child): bool => ($child['approved_version'] ?? null) === ($child['content_version'] ?? null))) === count($children);
+        return $count;
     }
 
-    /** @param array<string, mixed> $topic */
-    private function assertNodePlacement(array $topic, string $kind, ?string $parentId, ?string $selfId = null): void
+    private function tree(?string $project, ?array $replacement = null): TaskTree
     {
-        if ('milestone' === $kind && null !== $parentId) {
-            throw new Problem(422, 'validation_failed', 'Meilensteine können nicht unter anderen Planeinträgen liegen.');
+        $records = array_filter($this->store->all('topics', $project), static fn (array $row): bool => $row['project_id'] === $project);
+        $byId = array_column($records, null, 'id');
+        if (null !== $replacement) {
+            $byId[$replacement['id']] = $replacement;
         }
-        if (null === $parentId) {
-            return;
-        }
-        if ('task' !== $kind) {
-            throw new Problem(422, 'validation_failed', 'Nur Aufgaben können einem Meilenstein zugeordnet werden.');
-        }
-        $parent = $this->node($topic['plan']['nodes'] ?? [], $parentId);
-        if ('milestone' !== ($parent['kind'] ?? null) || $parentId === $selfId) {
-            throw new Problem(422, 'validation_failed', 'Aufgaben können nur direkt einem Meilenstein zugeordnet werden.');
+
+        return new TaskTree($byId);
+    }
+
+    private function assertInBranch(TaskTree $tree, string $root, string $node): void
+    {
+        if (!in_array($node, $tree->branch($root), true)) {
+            throw new Problem(404, 'resource_not_found', 'Diese Aufgabe gehört nicht zum gewählten Zweig.');
         }
     }
 
-    /** @param list<array<string, mixed>> $nodes */
-    private function revokeMilestoneApproval(array &$nodes, string $id): void
+    private function invalidateContent(array &$task): void
     {
-        foreach ($nodes as &$node) {
-            if (($node['id'] ?? null) === $id && 'milestone' === ($node['kind'] ?? null)) {
-                $this->clearApproval($node);
-                $node['updated_at'] = $this->store->now();
-                break;
+        $task['content_version'] = ($task['content_version'] ?? 1) + 1;
+        $task['approved_version'] = $task['approved_at'] = $task['approved_by'] = null;
+        $task['needs_review'] = [] !== $this->tree($task['project_id'])->children($task['id']);
+    }
+
+    private function touchAncestors(array $ids, bool $invalidate = true): void
+    {
+        foreach ($ids as $id) {
+            $parent = $this->store->get('topics', $id);
+            if ($invalidate) {
+                $parent['approved_version'] = $parent['approved_at'] = $parent['approved_by'] = null;
             }
+            $this->store->save('topics', $parent, 'topic.branch_updated');
         }
-        unset($node);
-    }
-
-    /** @param array<string, mixed> $node */
-    private function clearApproval(array &$node): void
-    {
-        $node['approved_version'] = null;
-        $node['approved_at'] = null;
-        $node['approved_by'] = null;
-    }
-
-    /** @param list<array<string, mixed>> $nodes */
-    private function touchMilestone(array &$nodes, string $id): void
-    {
-        foreach ($nodes as &$node) {
-            if (($node['id'] ?? null) === $id && 'milestone' === ($node['kind'] ?? null)) {
-                $node['updated_at'] = $this->store->now();
-                break;
-            }
-        }
-        unset($node);
-    }
-
-    /** @param list<array<string, mixed>> $nodes
-     * @return array<string, mixed>
-     */
-    private function node(array $nodes, string $id): array
-    {
-        foreach ($nodes as $node) {
-            if (($node['id'] ?? null) === $id) {
-                return $node;
-            }
-        }
-
-        throw new Problem(404, 'resource_not_found', 'Der Planeintrag wurde nicht gefunden.');
-    }
-
-    /** @param list<array<string, mixed>> $nodes */
-    private function nodeIndex(array $nodes, string $id): int
-    {
-        foreach ($nodes as $index => $node) {
-            if (($node['id'] ?? null) === $id) {
-                return $index;
-            }
-        }
-
-        throw new Problem(404, 'resource_not_found', 'Der Planeintrag wurde nicht gefunden.');
-    }
-
-    /** @param list<array<string, mixed>> $nodes */
-    private function nextPosition(array $nodes, ?string $parentId): int
-    {
-        $position = 0;
-        foreach ($nodes as $node) {
-            if (($node['parent_id'] ?? null) === $parentId) {
-                $position = max($position, ((int) $node['position']) + 1);
-            }
-        }
-
-        return $position;
-    }
-
-    /** @param list<array<string, mixed>> $children */
-    private function latestCompletion(array $children): ?string
-    {
-        $completed = array_values(array_filter(array_column($children, 'completed_at'), 'is_string'));
-        sort($completed);
-
-        return [] === $completed ? null : end($completed);
     }
 
     /** @return list<array<string, mixed>> */
@@ -812,7 +693,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             return;
         }
         if (!in_array('topics.capture', $actor->capabilities, true)) {
-            throw new Problem(403, 'forbidden', 'Dem Token fehlt die Berechtigung, Themen zu erfassen.');
+            throw new Problem(403, 'forbidden', 'Dem Token fehlt die Berechtigung, Aufgaben zu erfassen.');
         }
         if (null !== $projectId) {
             $actor->requireProject($projectId);
@@ -827,7 +708,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             throw new Problem(404, 'resource_not_found', 'Das Projekt wurde nicht gefunden.');
         }
         if (!empty($project['archived'])) {
-            throw new Problem(409, 'project_archived', 'Themen können keinem archivierten Projekt zugeordnet werden.');
+            throw new Problem(409, 'project_archived', 'Aufgaben können keinem archivierten Projekt zugeordnet werden.');
         }
     }
 
@@ -837,7 +718,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             return;
         }
         if (null === $projectId) {
-            throw new Problem(404, 'resource_not_found', 'Das Thema wurde nicht gefunden.');
+            throw new Problem(404, 'resource_not_found', 'Die Aufgabe wurde nicht gefunden.');
         }
         $actor->requireProject($projectId);
         if (!in_array('topics.write', $actor->capabilities, true)) {
@@ -846,10 +727,10 @@ final class TopicHandler implements OperationHandler, TopicReadPort
     }
 
     /** @param array<string, mixed> $topic */
-    private function assertOpen(array $topic): void
+    public function ensureOpen(array $topic): void
     {
-        if ('done' === ($topic['state'] ?? 'open')) {
-            throw new Problem(409, 'topic_closed', 'Dieses Thema ist erledigt. Ein Eigentümer muss es zuerst wieder öffnen.');
+        if ('done' === $this->tree($topic['project_id'])->node($topic['id'])['progress']) {
+            throw new Problem(409, 'topic_closed', 'Diese Aufgabe ist erledigt. Ein Eigentümer muss es zuerst wieder öffnen.');
         }
     }
 

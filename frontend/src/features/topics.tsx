@@ -1,21 +1,9 @@
+import { TaskTree } from '@/components/TaskTree'
 import { useEffect, useMemo, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  Circle,
-  CircleCheck,
-  FolderKanban,
-  ImagePlus,
-  ListTodo,
-  LoaderCircle,
-  Plus,
-  Search,
-  Settings2,
-  Sparkles,
-  X,
+  ArrowRight, ImagePlus, ListTodo, LoaderCircle, Plus, Search, Settings2, SlidersHorizontal, X,
 } from 'lucide-react'
 import { api, formatError, mutationParams, request, type Project } from '@/lib/api'
 import { useProjects } from '@/lib/queries'
@@ -31,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 
-type TopicNode = components['schemas']['TopicPlanNode']
 type TopicSummary = components['schemas']['TopicSummary']
 type TopicTypeSection = components['schemas']['TopicTypeSectionInput']
 type TopicType = components['schemas']['TopicType']
@@ -43,16 +30,19 @@ const noTypeValue = '__none__'
 function useTopicTypes(includeInactive = true) {
   return useQuery({
     queryKey: ['topic-types', includeInactive],
-    queryFn: () => request(api.GET('/topic-types', { params: { query: { include_inactive: includeInactive } } })),
+    queryFn: () =>
+      request(api.GET('/topic-types', { params: { query: { include_inactive: includeInactive } } })),
   })
 }
 
 function projectName(projects: Project[], projectId: string | null) {
-  return projectId ? (projects.find((project) => project.id === projectId)?.name ?? 'Projekt') : 'Ohne Projekt'
+  return projectId
+    ? (projects.find((project) => project.id === projectId)?.name ?? 'Projekt')
+    : 'Ohne Projekt'
 }
 
 function typeName(types: TopicType[], typeId: string | null) {
-  return typeId ? (types.find((type) => type.id === typeId)?.name ?? 'Themenart') : undefined
+  return typeId ? (types.find((type) => type.id === typeId)?.name ?? 'Aufgabentyp') : undefined
 }
 
 function topicsPath(filters: { projectId: string; state: string; typeId: string; search: string }) {
@@ -73,7 +63,6 @@ export default function TopicsView({
   initialTypeId,
   initialSearch = '',
   onOpenTopic,
-  onOpenBoard,
 }: {
   initialProjectId?: string
   initialInbox?: boolean
@@ -81,18 +70,20 @@ export default function TopicsView({
   initialTypeId?: string
   initialSearch?: string
   onOpenTopic: (topicId: string, returnTo?: string) => void
-  onOpenBoard: (projectId: string) => void
 }) {
   const projectsQuery = useProjects()
   const typesQuery = useTopicTypes()
   const projects = projectsQuery.data?.items ?? []
   const types = typesQuery.data?.items ?? []
-  const [projectFilter, setProjectFilter] = useState(initialInbox ? inboxValue : (initialProjectId ?? allValue))
+  const [projectFilter, setProjectFilter] = useState(
+    initialInbox ? inboxValue : (initialProjectId ?? allValue),
+  )
   const [stateFilter, setStateFilter] = useState(initialState)
   const [typeFilter, setTypeFilter] = useState(initialTypeId ?? allValue)
   const [search, setSearch] = useState(initialSearch)
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch)
   const [createOpen, setCreateOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
     setProjectFilter(initialInbox ? inboxValue : (initialProjectId ?? allValue))
@@ -137,92 +128,103 @@ export default function TopicsView({
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   })
   const topics = topicQuery.data?.pages.flatMap((page) => page.items) ?? []
-  const selectedProjectId = projectFilter !== allValue && projectFilter !== inboxValue ? projectFilter : undefined
-  const selectedProject = projects.find((project) => project.id === selectedProjectId)
+  const matchedCount = topics.reduce((total, root) => total + root.matched_ids.length, 0)
+  const selectedProjectId =
+    projectFilter !== allValue && projectFilter !== inboxValue ? projectFilter : undefined
   const filters = { projectId: projectFilter, state: stateFilter, typeId: typeFilter, search }
+  const activeFilters = [projectFilter !== allValue, typeFilter !== allValue, stateFilter !== 'open'].filter(
+    Boolean,
+  ).length
   const openTopic = (topicId: string) => onOpenTopic(topicId, topicsPath(filters))
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
-          <h1 className="text-2xl font-semibold tracking-tight">Themen</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Ideen, Vorhaben und offene Aufgaben an einem Ort.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Aufgaben</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          {selectedProject && (
-            <Button variant="outline" onClick={() => onOpenBoard(selectedProject.id)}>
-              <FolderKanban />
-              Board öffnen
-            </Button>
-          )}
           <Button onClick={() => setCreateOpen(true)}>
             <Plus />
-            Thema anlegen
+            Aufgabe anlegen
           </Button>
         </div>
       </header>
 
       <TopicQuickCapture initialProjectId={selectedProjectId} />
 
-      <section aria-label="Themen filtern" className="rounded-xl border bg-card p-3 sm:p-4">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(12rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.4fr)]">
+      <section aria-label="Aufgaben filtern" className="rounded-xl border bg-card p-3 sm:p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-[minmax(12rem,1.4fr)_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1.4fr)]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              aria-label="Themen und Aufgaben suchen"
+              aria-label="Aufgaben suchen"
               className="pl-9"
-              placeholder="Themen und Aufgaben suchen"
+              placeholder="Aufgaben suchen"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          <Select value={projectFilter} onValueChange={setProjectFilter}>
-            <SelectTrigger aria-label="Projekt filtern">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allValue}>Alle Projekte</SelectItem>
-              <SelectItem value={inboxValue}>Ohne Projekt</SelectItem>
-              {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
-                  {project.name}
-                  {project.archived ? ' · Archiv' : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger aria-label="Themenart filtern">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allValue}>Alle Themenarten</SelectItem>
-              {types.map((type) => (
-                <SelectItem key={type.id} value={type.id}>
-                  {type.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={stateFilter} onValueChange={(value) => setStateFilter(value as 'open' | 'done' | 'all')}>
-            <SelectTrigger aria-label="Themenstatus filtern">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="open">Offen</SelectItem>
-              <SelectItem value="done">Erledigt</SelectItem>
-              <SelectItem value="all">Alle Themen</SelectItem>
-            </SelectContent>
-          </Select>
+          <Button
+            variant="outline"
+            className="sm:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls="task-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <SlidersHorizontal /> Filter{activeFilters > 0 && ` (${activeFilters})`}
+          </Button>
+          <div id="task-filters" className={`col-span-2 gap-2 sm:contents ${filtersOpen ? 'grid' : 'hidden'}`}>
+            <Select value={projectFilter} onValueChange={setProjectFilter}>
+              <SelectTrigger aria-label="Projekt filtern">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allValue}>Alle Projekte</SelectItem>
+                <SelectItem value={inboxValue}>Ohne Projekt</SelectItem>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                    {project.archived ? ' · Archiv' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger aria-label="Aufgabentyp filtern">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allValue}>Alle Aufgabentypen</SelectItem>
+                {types.map((type) => (
+                  <SelectItem key={type.id} value={type.id}>
+                    {type.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={stateFilter}
+              onValueChange={(value) => setStateFilter(value as 'open' | 'done' | 'all')}
+            >
+              <SelectTrigger aria-label="Aufgabenstatus filtern">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="open">Offen</SelectItem>
+                <SelectItem value="done">Erledigt</SelectItem>
+                <SelectItem value="all">Alle Aufgaben</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {topicQuery.isPending
-              ? 'Themen werden geladen…'
-              : `${topics.length}${topicQuery.hasNextPage ? '+' : ''} ${topics.length === 1 ? 'Thema' : 'Themen'}`}
+              ? 'Aufgaben werden geladen…'
+              : `${matchedCount}${topicQuery.hasNextPage ? '+' : ''} ${matchedCount === 1 ? 'Aufgabe' : 'Aufgaben'}`}
           </span>
-          {(projectFilter !== allValue || stateFilter !== 'open' || typeFilter !== allValue || search) && (
+          {(activeFilters > 0 || search) && (
             <Button
               variant="ghost"
               size="sm"
@@ -270,32 +272,25 @@ export default function TopicsView({
               <ListTodo />
             </span>
             <h2 className="font-semibold">
-              {debouncedSearch || projectFilter !== allValue || typeFilter !== allValue || stateFilter !== 'open'
-                ? 'Keine passenden Themen'
-                : 'Noch keine offenen Themen'}
+              {debouncedSearch ||
+              projectFilter !== allValue ||
+              typeFilter !== allValue ||
+              stateFilter !== 'open'
+                ? 'Keine passenden Aufgaben'
+                : 'Noch keine offenen Aufgaben'}
             </h2>
-            <p className="mt-2 max-w-md text-sm text-muted-foreground">
-              {stateFilter === 'open'
-                ? 'Erfasse eine Idee direkt oben oder beginne mit einem ausführlichen Thema.'
-                : 'Passe die Suche oder Filter an, um weitere Themen zu finden.'}
-            </p>
-            <Button className="mt-4" onClick={() => setCreateOpen(true)}>
-              <Plus />
-              Thema anlegen
-            </Button>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+        <div className="grid min-w-0 gap-2">
           {topics.map((topic) => (
             <TopicCard
-              key={topic.id}
+              key={JSON.stringify([topic.id, debouncedSearch, stateFilter, typeFilter])}
               topic={topic}
               projects={projects}
               types={types}
-              stateFilter={stateFilter}
-              search={debouncedSearch}
-              onOpen={() => openTopic(topic.id)}
+              expandMatches={Boolean(debouncedSearch) || stateFilter === 'done' || typeFilter !== allValue}
+              onOpen={openTopic}
             />
           ))}
         </div>
@@ -311,7 +306,7 @@ export default function TopicsView({
             disabled={topicQuery.isFetchingNextPage}
           >
             {topicQuery.isFetchingNextPage ? <LoaderCircle className="animate-spin" /> : <ArrowRight />}
-            {topicQuery.isFetchingNextPage ? 'Lädt…' : 'Weitere Themen laden'}
+            {topicQuery.isFetchingNextPage ? 'Lädt…' : 'Weitere Aufgaben laden'}
           </Button>
         </div>
       )}
@@ -334,233 +329,36 @@ function TopicCard({
   topic,
   projects,
   types,
-  stateFilter,
-  search,
+  expandMatches,
   onOpen,
 }: {
   topic: TopicSummary
   projects: Project[]
   types: TopicType[]
-  stateFilter: string
-  search: string
-  onOpen: () => void
+  expandMatches: boolean
+  onOpen: (id: string) => void
 }) {
-  const nodes = [...topic.plan.nodes].sort((left, right) => left.position - right.position)
-  const milestones = nodes.filter((node) => node.kind === 'milestone')
-  const allTasks = nodes.filter((node) => node.kind === 'task')
-  const searchText = search.trim().toLocaleLowerCase()
-  const matchedIds = new Set(
-    searchText
-      ? nodes
-          .filter((node) => `${node.title} ${node.description}`.toLocaleLowerCase().includes(searchText))
-          .map((node) => node.id)
-      : [],
-  )
-  const visibleIds = new Set<string>()
-  if (matchedIds.size > 0) {
-    for (const node of nodes) {
-      if (!matchedIds.has(node.id)) continue
-      visibleIds.add(node.id)
-      if (node.kind === 'task' && node.parent_id) visibleIds.add(node.parent_id)
-      if (node.kind === 'milestone')
-        for (const task of allTasks) if (task.parent_id === node.id) visibleIds.add(task.id)
-    }
-  } else if (!searchText && stateFilter === 'open') {
-    for (const task of allTasks) if (task.progress !== 'done') visibleIds.add(task.id)
-    for (const milestone of milestones) {
-      const children = allTasks.filter((task) => task.parent_id === milestone.id)
-      if (
-        children.some((task) => task.progress !== 'done') ||
-        (children.length === 0 && milestone.progress !== 'done')
-      )
-        visibleIds.add(milestone.id)
-    }
-  } else {
-    for (const node of nodes) visibleIds.add(node.id)
-  }
-  const visibleNodes = nodes.filter((node) => visibleIds.has(node.id))
-  const visibleMilestones = visibleNodes.filter((node) => node.kind === 'milestone')
-  const directTasks = visibleNodes.filter((node) => node.kind === 'task' && !node.parent_id)
-  const parentedTasks = visibleNodes.filter((node) => node.kind === 'task' && node.parent_id)
-  const looseTasks = parentedTasks.filter(
-    (node) => !visibleMilestones.some((milestone) => milestone.id === node.parent_id),
-  )
-  const sections = visibleMilestones.map((milestone) => ({
-    milestone,
-    tasks: parentedTasks.filter((task) => task.parent_id === milestone.id),
-  }))
-  const nodeCount = nodes.length
-  const type = typeName(types, topic.topic_type_id)
-
+  const root = topic.plan.self
   return (
-    <Card className="min-w-0 overflow-hidden transition-shadow hover:shadow-sm">
-      <CardHeader className="gap-3 px-4 pb-3 pt-4 sm:px-5">
-        <div className="flex min-w-0 items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <button
-              onClick={onOpen}
-              className="block max-w-full text-left text-base font-semibold leading-snug hover:text-primary focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {topic.title}
-            </button>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <Badge variant="secondary">{projectName(projects, topic.project_id)}</Badge>
-              {type && <Badge variant="outline">{type}</Badge>}
-              {topic.state === 'done' && (
-                <Badge variant="outline">
-                  <Check className="mr-1 size-3" />
-                  Erledigt
-                </Badge>
-              )}
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`Thema ${topic.title} öffnen`}
-            className="-mr-2 -mt-2 shrink-0"
-            onClick={onOpen}
-          >
-            <ArrowRight />
-          </Button>
-        </div>
-        {topic.description && (
-          <p className="line-clamp-2 text-sm leading-5 text-muted-foreground">{topic.description}</p>
-        )}
-        {nodeCount > 0 && (
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {allTasks.length > 0 && (
-              <span>
-                {topic.open_count} von {allTasks.length}{' '}
-                {allTasks.length === 1 ? 'Aufgabe offen' : 'Aufgaben offen'}
-              </span>
-            )}
-            {milestones.length > 0 && (
-              <span>
-                {milestones.length} {milestones.length === 1 ? 'Meilenstein' : 'Meilensteine'}
-              </span>
-            )}
-          </div>
-        )}
-      </CardHeader>
-      <CardContent className="min-w-0 border-t px-4 py-3 sm:px-5">
-        {nodeCount === 0 ? (
-          <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
-            <Sparkles className="size-4" />
-            Plan noch nicht erarbeitet
-          </div>
-        ) : visibleNodes.length === 0 ? (
-          <div className="py-2 text-sm text-muted-foreground">Keine offenen Planpunkte</div>
-        ) : (
-          <div className="space-y-2.5">
-            {sections.map(({ milestone, tasks }) => (
-              <div key={milestone.id} className="min-w-0">
-                <NodeRow node={milestone} onOpen={onOpen} matched={matchedIds.has(milestone.id)} />
-                {tasks.length > 0 && (
-                  <div className="ml-3 mt-1 space-y-1 border-l pl-3">
-                    {tasks.map((task) => (
-                      <NodeRow
-                        key={task.id}
-                        node={task}
-                        onOpen={onOpen}
-                        nested
-                        matched={matchedIds.has(task.id)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            {directTasks.map((task) => (
-              <NodeRow key={task.id} node={task} onOpen={onOpen} matched={matchedIds.has(task.id)} />
-            ))}
-            {looseTasks.map((task) => (
-              <NodeRow key={task.id} node={task} onOpen={onOpen} matched={matchedIds.has(task.id)} />
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function NodeRow({
-  node,
-  onOpen,
-  nested = false,
-  matched = false,
-}: {
-  node: TopicNode
-  onOpen: () => void
-  nested?: boolean
-  matched?: boolean
-}) {
-  const milestone = node.kind === 'milestone'
-  const approved = node.is_approved
-  const staleApproval = node.approved_version !== null && !approved
-  const ProgressIcon =
-    node.progress === 'done' ? CircleCheck : node.progress === 'in_progress' ? LoaderCircle : Circle
-  return (
-    <button
-      onClick={onOpen}
-      className={`group flex w-full min-w-0 items-center gap-2 rounded-md py-1 text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${nested ? 'text-[13px]' : 'text-sm'}`}
-    >
-      <span
-        className={`grid size-5 shrink-0 place-items-center rounded ${milestone ? 'bg-accent text-primary' : 'text-muted-foreground'}`}
-      >
-        {milestone ? (
-          <BookOpen className="size-3.5" />
-        ) : (
-          <ProgressIcon className={`size-3.5 ${node.progress === 'in_progress' ? 'animate-spin' : ''}`} />
-        )}
-      </span>
-      <span
-        className={`min-w-0 flex-1 truncate ${milestone ? 'font-medium' : ''} ${matched ? 'rounded bg-accent px-1 text-accent-foreground' : ''}`}
-      >
-        {node.title}
-      </span>
-      {matched && (
-        <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[10px]">
-          Treffer
-        </Badge>
-      )}
-      {approved && (
-        <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-          Freigegeben
-        </Badge>
-      )}
-      {staleApproval && (
-        <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
-          Veraltet
-        </Badge>
-      )}
-      <span className="shrink-0 text-[10px] text-muted-foreground">
-        {node.progress === 'done' ? 'Erledigt' : node.progress === 'in_progress' ? 'In Arbeit' : 'Offen'}
-      </span>
-    </button>
+    <article className="min-w-0 rounded-xl border bg-card px-3 py-2">
+      <div className="flex items-center gap-2 px-2 pt-1 text-xs text-muted-foreground">
+        <span>{projectName(projects, topic.project_id)}</span>
+        {topic.topic_type_id && <span>{typeName(types, topic.topic_type_id)}</span>}
+      </div>
+      <TaskTree
+        nodes={[root, ...topic.plan.nodes]}
+        parent={null}
+        onOpen={onOpen}
+        matches={topic.matched_ids}
+        expandMatches={expandMatches}
+      />
+    </article>
   )
 }
 
 export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: string }) {
   const queryClient = useQueryClient()
-  const projectsQuery = useProjects()
-  const typesQuery = useTopicTypes()
-  const projects = projectsQuery.data?.items ?? []
-  const types = (typesQuery.data?.items ?? []).filter((type) => type.is_active)
   const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [projectId, setProjectId] = useState(initialProjectId ?? noTypeValue)
-  const [typeId, setTypeId] = useState(noTypeValue)
-  const [expanded, setExpanded] = useState(false)
-  useEffect(() => {
-    if (!initialProjectId) {
-      setProjectId(noTypeValue)
-      return
-    }
-    const selected = projects.find((project) => project.id === initialProjectId)
-    setProjectId(selected?.archived ? noTypeValue : initialProjectId)
-  }, [initialProjectId, projects])
-
   const create = useMutation({
     mutationFn: () =>
       request(
@@ -568,25 +366,24 @@ export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: str
           params: mutationParams(),
           body: {
             title: title.trim(),
-            ...(description.trim() ? { description: description.trim() } : {}),
-            ...(projectId !== noTypeValue ? { project_id: projectId } : {}),
-            ...(typeId !== noTypeValue ? { topic_type_id: typeId } : {}),
+            ...(initialProjectId ? { project_id: initialProjectId } : {}),
           },
         }),
       ),
     onSuccess: async () => {
       setTitle('')
-      setDescription('')
-      setExpanded(false)
-      setTypeId(noTypeValue)
-      await queryClient.invalidateQueries({ queryKey: ['topics'] })
-      toast.success('Thema erfasst')
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['topics'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+      ])
+      toast.success('Aufgabe erfasst')
     },
     onError: (error) => toast.error(formatError(error)),
   })
 
   return (
-    <Card className="border-primary/20 bg-primary/[0.025]">
+    <Card className="border-primary/20 bg-primary/[0.025] py-0">
       <CardContent className="p-3 sm:p-4">
         <form
           onSubmit={(event) => {
@@ -594,10 +391,10 @@ export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: str
             if (title.trim()) create.mutate()
           }}
         >
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex gap-2">
             <Input
-              aria-label="Neues Thema"
-              placeholder="Was möchtest du als Nächstes angehen?"
+              aria-label="Neue Aufgabe"
+              placeholder="Neue Aufgabe"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               maxLength={240}
@@ -605,76 +402,6 @@ export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: str
             <Button type="submit" className="shrink-0" disabled={!title.trim() || create.isPending}>
               {create.isPending ? <LoaderCircle className="animate-spin" /> : <Plus />}
               {create.isPending ? 'Wird erfasst…' : 'Erfassen'}
-            </Button>
-          </div>
-          {expanded && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="quick-topic-description">
-                  Beschreibung <span className="font-normal text-muted-foreground">· optional</span>
-                </Label>
-                <Textarea
-                  id="quick-topic-description"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  rows={3}
-                  maxLength={20000}
-                  placeholder="Ein Satz reicht fürs Erste."
-                />
-              </div>
-              <div className="grid content-start gap-3">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="quick-topic-project">
-                    Projekt <span className="font-normal text-muted-foreground">· optional</span>
-                  </Label>
-                  <Select value={projectId} onValueChange={setProjectId}>
-                    <SelectTrigger id="quick-topic-project">
-                      <SelectValue placeholder="Kein Projekt" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={noTypeValue}>Ohne Projekt</SelectItem>
-                      {projects
-                        .filter((project) => !project.archived)
-                        .map((project) => (
-                          <SelectItem key={project.id} value={project.id}>
-                            {project.name}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="quick-topic-type">
-                    Themenart <span className="font-normal text-muted-foreground">· optional</span>
-                  </Label>
-                  <Select value={typeId} onValueChange={setTypeId}>
-                    <SelectTrigger id="quick-topic-type">
-                      <SelectValue placeholder="Keine Themenart" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={noTypeValue}>Ohne Themenart</SelectItem>
-                      {types.map((type) => (
-                        <SelectItem key={type.id} value={type.id}>
-                          {type.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
-          )}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">Du kannst Details und Zuordnung später ergänzen.</p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((value) => !value)}
-            >
-              {expanded ? 'Weniger' : 'Details hinzufügen'}
             </Button>
           </div>
         </form>
@@ -730,7 +457,7 @@ function TopicCreateDialog({
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: ['topics'] })
       onOpenChange(false)
-      toast.success('Thema angelegt')
+      toast.success('Aufgabe angelegt')
       onCreated(response.topic.id)
     },
     onError: (error) => toast.error(formatError(error)),
@@ -740,9 +467,9 @@ function TopicCreateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Neues Thema</DialogTitle>
+          <DialogTitle>Neue Aufgabe</DialogTitle>
           <DialogDescription>
-            Beschreibe den Arbeitsauftrag. Projekt und Themenart kannst du später ändern.
+            Beschreibe den Arbeitsauftrag. Projekt und Aufgabentyp kannst du später ändern.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -795,13 +522,13 @@ function TopicCreateDialog({
               </Select>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="new-topic-type">Themenart</Label>
+              <Label htmlFor="new-topic-type">Aufgabentyp</Label>
               <Select value={typeId} onValueChange={setTypeId}>
                 <SelectTrigger id="new-topic-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={noTypeValue}>Keine Themenart</SelectItem>
+                  <SelectItem value={noTypeValue}>Keine Aufgabentyp</SelectItem>
                   {activeTypes.map((type) => (
                     <SelectItem key={type.id} value={type.id}>
                       {type.name}
@@ -814,12 +541,13 @@ function TopicCreateDialog({
           {typeId !== noTypeValue && (
             <p className="-mt-2 text-xs text-muted-foreground">
               {activeTypes.find((type) => type.id === typeId)?.description ||
-                'Die gewählte Themenart legt fest, welche Bestandteile die Analyse ausarbeiten soll.'}
+                'Die gewählte Aufgabentyp legt fest, welche Bestandteile die Analyse ausarbeiten soll.'}
             </p>
           )}
           <div className="grid gap-1.5">
             <Label htmlFor="new-topic-analysis">
-              Zusätzlicher Analyseauftrag <span className="font-normal text-muted-foreground">· optional</span>
+              Zusätzlicher Analyseauftrag{' '}
+              <span className="font-normal text-muted-foreground">· optional</span>
             </Label>
             <Textarea
               id="new-topic-analysis"
@@ -835,7 +563,7 @@ function TopicCreateDialog({
               Abbrechen
             </Button>
             <Button type="submit" disabled={!title.trim() || create.isPending}>
-              {create.isPending ? 'Wird angelegt…' : 'Thema anlegen'}
+              {create.isPending ? 'Wird angelegt…' : 'Aufgabe anlegen'}
             </Button>
           </div>
         </form>
@@ -953,7 +681,7 @@ export function TopicTypesView() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['topic-types'] })
       clear()
-      toast.success('Themenart gespeichert')
+      toast.success('Aufgabentyp gespeichert')
     },
     onError: (error) => toast.error(formatError(error)),
   })
@@ -962,14 +690,14 @@ export function TopicTypesView() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Themenarten</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Aufgabentypen</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Lege fest, welche Bestandteile ein Analyse-Agent für einen Arbeitsauftrag ausarbeitet.
           </p>
         </div>
         <Button onClick={beginCreate}>
           <Plus />
-          Themenart anlegen
+          Aufgabentyp anlegen
         </Button>
       </header>
       {typesQuery.isPending ? (
@@ -988,9 +716,9 @@ export function TopicTypesView() {
       ) : types.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center">
-            <h2 className="font-semibold">Noch keine Themenarten</h2>
+            <h2 className="font-semibold">Noch keine Aufgabentypen</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Erstelle Themenarten für wiederkehrende Arbeitsaufträge.
+              Erstelle Aufgabentypen für wiederkehrende Arbeitsaufträge.
             </p>
           </CardContent>
         </Card>
@@ -1005,7 +733,9 @@ export function TopicTypesView() {
                     <Badge variant="outline">{type.slug}</Badge>
                     {!type.is_active && <Badge variant="secondary">Inaktiv</Badge>}
                   </div>
-                  <p className="mt-2 text-sm text-muted-foreground">{type.description || 'Keine Beschreibung'}</p>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {type.description || 'Keine Beschreibung'}
+                  </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => beginEdit(type)}>
                   <Settings2 />
@@ -1041,9 +771,9 @@ export function TopicTypesView() {
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>{editing?.id ? 'Themenart bearbeiten' : 'Themenart anlegen'}</DialogTitle>
+            <DialogTitle>{editing?.id ? 'Aufgabentyp bearbeiten' : 'Aufgabentyp anlegen'}</DialogTitle>
             <DialogDescription>
-              Themenarten helfen dem Analyse-Agenten, die passende Ausarbeitung zu erstellen.
+              Aufgabentypen helfen dem Analyse-Agenten, die passende Ausarbeitung zu erstellen.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -1076,7 +806,9 @@ export function TopicTypesView() {
                   onChange={(event) => setSlug(event.target.value)}
                   required
                 />
-                <p className="text-xs text-muted-foreground">Bleibt stabil, auch wenn du den Namen änderst.</p>
+                <p className="text-xs text-muted-foreground">
+                  Bleibt stabil, auch wenn du den Namen änderst.
+                </p>
               </div>
             </div>
             <div className="grid gap-1.5">
@@ -1097,7 +829,7 @@ export function TopicTypesView() {
                 onChange={(event) => setDefaultInstructions(event.target.value)}
                 rows={4}
                 maxLength={8000}
-                placeholder="Was soll bei jedem Thema dieser Themenart untersucht werden?"
+                placeholder="Was soll bei jeder Aufgabe dieses Typs untersucht werden?"
               />
             </div>
             <section className="space-y-3 rounded-xl border p-3 sm:p-4">
@@ -1105,8 +837,8 @@ export function TopicTypesView() {
                 <div>
                   <h3 className="font-medium">Bestandteile der Ausarbeitung</h3>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Der Agent arbeitet diese Abschnitte aus. Bildnachweise können als Mockup oder Skizze angehängt
-                    werden.
+                    Der Agent arbeitet diese Abschnitte aus. Bildnachweise können als Mockup oder Skizze
+                    angehängt werden.
                   </p>
                 </div>
                 <Button
@@ -1138,7 +870,10 @@ export function TopicTypesView() {
                       value={section.label}
                       maxLength={100}
                       onChange={(event) =>
-                        patchSection(index, { label: event.target.value, key: sectionKey(event.target.value) })
+                        patchSection(index, {
+                          label: event.target.value,
+                          key: sectionKey(event.target.value),
+                        })
                       }
                       placeholder="z. B. Fachregeln"
                     />
@@ -1189,7 +924,7 @@ export function TopicTypesView() {
             </section>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={active} onCheckedChange={(checked) => setActive(checked === true)} />
-              Für neue Themen verfügbar
+              Für neue Aufgaben verfügbar
             </label>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={clear}>
@@ -1204,7 +939,7 @@ export function TopicTypesView() {
                   save.isPending
                 }
               >
-                {save.isPending ? 'Speichert…' : editing?.id ? 'Änderungen speichern' : 'Themenart anlegen'}
+                {save.isPending ? 'Speichert…' : editing?.id ? 'Änderungen speichern' : 'Aufgabentyp anlegen'}
               </Button>
             </div>
           </form>
@@ -1233,6 +968,7 @@ function sectionKey(value: string) {
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
   return (
-    `${/^[a-z]/.test(normalized) ? '' : 'section_'}${normalized}`.slice(0, 48).replace(/_+$/g, '') || 'section'
+    `${/^[a-z]/.test(normalized) ? '' : 'section_'}${normalized}`.slice(0, 48).replace(/_+$/g, '') ||
+    'section'
   )
 }

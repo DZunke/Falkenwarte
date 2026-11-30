@@ -4,29 +4,18 @@ declare(strict_types=1);
 
 namespace App\Portfolio\Application;
 
-use App\Extensions\Application\PluginAvailability;
-use App\Portfolio\Domain\CustomFieldPolicy;
 use App\Portfolio\Domain\ProjectSlug;
 use App\Shared\Application\Actor;
 use App\Shared\Application\OperationHandler;
 use App\Shared\Application\Store;
 use App\Shared\Domain\Problem;
+use App\WorkManagement\Application\TopicReadPort;
 
 final class PortfolioHandler implements OperationHandler
 {
-    private const DEFAULT_STATUSES = [
-        ['name' => 'Backlog', 'category' => 'backlog', 'color' => '#64748B', 'is_default' => true],
-        ['name' => 'Bereit', 'category' => 'ready', 'color' => '#0EA5E9', 'is_default' => false],
-        ['name' => 'In Arbeit', 'category' => 'active', 'color' => '#8B5CF6', 'is_default' => false],
-        ['name' => 'Review', 'category' => 'review', 'color' => '#F59E0B', 'is_default' => false],
-        ['name' => 'Erledigt', 'category' => 'done', 'color' => '#10B981', 'is_default' => false],
-        ['name' => 'Abgebrochen', 'category' => 'cancelled', 'color' => '#64748B', 'is_default' => false],
-    ];
-
     public function __construct(
         private readonly Store $store,
-        private readonly CustomFieldPolicy $customFieldPolicy,
-        private readonly PluginAvailability $plugins,
+        private readonly TopicReadPort $topics,
     ) {
     }
 
@@ -34,7 +23,6 @@ final class PortfolioHandler implements OperationHandler
     {
         return in_array($op, [
             'projects_list', 'projects_get', 'projects_create', 'projects_update', 'projects_archive',
-            'custom_fields_list', 'custom_fields_create', 'custom_fields_update',
         ], true);
     }
 
@@ -47,9 +35,6 @@ final class PortfolioHandler implements OperationHandler
             'projects_create' => $this->createProject($body),
             'projects_update' => $this->updateProject($this->pathId($p, 'project_id'), $body, $actor),
             'projects_archive' => $this->archiveProject($this->pathId($p, 'project_id'), $body, $actor),
-            'custom_fields_list' => $this->listCustomFields($this->pathId($p, 'project_id'), $p, $actor),
-            'custom_fields_create' => $this->createCustomField($this->pathId($p, 'project_id'), $body, $actor),
-            'custom_fields_update' => $this->updateCustomField($this->pathId($p, 'project_id'), $this->pathId($p, 'field_id'), $body, $actor),
             default => throw new Problem(404, 'operation_not_found', 'Unbekannte Portfolio-Operation.'),
         };
     }
@@ -106,17 +91,6 @@ final class PortfolioHandler implements OperationHandler
             'active_binding_id' => null,
         ], 'project.created');
 
-        foreach (self::DEFAULT_STATUSES as $position => $status) {
-            $this->store->save('statuses', [
-                'project_id' => $project['id'],
-                'name' => $status['name'],
-                'category' => $status['category'],
-                'color' => $status['color'],
-                'position' => $position,
-                'is_default' => $status['is_default'],
-            ], 'task_status.created');
-        }
-
         return $this->withCounts($project);
     }
 
@@ -143,74 +117,10 @@ final class PortfolioHandler implements OperationHandler
         return $this->withCounts($this->store->save('projects', $project, $project['archived'] ? 'project.archived' : 'project.reactivated'));
     }
 
-    /** @param array<string, mixed> $p @return array<string, mixed> */
-    private function listCustomFields(string $projectId, array $p, Actor $actor): array
-    {
-        $actor->requireProject($projectId);
-        $fields = $this->store->all('custom_fields', $projectId);
-        foreach ($fields as &$field) {
-            if (isset($field['plugin_id']) && !$this->plugins->enabled($field['plugin_id'])) {
-                $field['active'] = false;
-            }
-        }
-        unset($field);
-        usort($fields, static fn (array $a, array $b): int => strcasecmp($a['label'], $b['label']));
-
-        return $this->store->page($fields, $p);
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function createCustomField(string $projectId, array $body, Actor $actor): array
-    {
-        $actor->requireProject($projectId);
-        $pluginId = $body['plugin_id'] ?? null;
-        if (null !== $pluginId) {
-            $actor->requireOwner();
-            if (!$this->plugins->enabled($pluginId) || !str_starts_with($body['key'], $pluginId.'.')) {
-                throw new Problem(422, 'validation_failed', 'Ein Pluginfeld benötigt eine aktive Erweiterung und einen Schlüssel in deren Namensraum.');
-            }
-        }
-        foreach ($this->store->all('custom_fields', $projectId) as $definition) {
-            if ($definition['key'] === $body['key']) {
-                throw new Problem(409, 'custom_field_key_conflict', 'Dieser Zusatzfeldschlüssel ist bereits vergeben.');
-            }
-        }
-
-        return $this->store->save('custom_fields', [
-            'project_id' => $projectId,
-            'key' => $body['key'],
-            'label' => trim($body['label']),
-            'value_type' => $body['value_type'],
-            'required' => (bool) $body['required'],
-            'choices' => $body['choices'] ?? [],
-            'plugin_id' => $pluginId,
-            'active' => (bool) $body['active'],
-        ], 'custom_field.created');
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function updateCustomField(string $projectId, string $fieldId, array $body, Actor $actor): array
-    {
-        $actor->requireProject($projectId);
-        $field = $this->store->find('custom_fields', $fieldId);
-        if (null === $field || $field['project_id'] !== $projectId) {
-            throw new Problem(404, 'resource_not_found', 'Zusatzfeld wurde nicht gefunden.');
-        }
-        $this->customFieldPolicy->assertUpdateAllowed($field, $body, $this->store->all('tasks', $projectId));
-        foreach (['label', 'value_type', 'required', 'choices', 'active'] as $key) {
-            if (array_key_exists($key, $body)) {
-                $field[$key] = $body[$key];
-            }
-        }
-
-        return $this->store->save('custom_fields', $field, 'custom_field.updated');
-    }
-
     /** @param array<string, mixed> $project @return array<string, mixed> */
     private function withCounts(array $project): array
     {
-        $tasks = $this->store->all('tasks', $project['id']);
-        $project['open_task_count'] = count(array_filter($tasks, static fn (array $task): bool => !in_array($task['status_category'], ['done', 'cancelled'], true)));
+        $project['open_task_count'] = $this->topics->openCount($project['id']);
         $project['active_run_count'] = count(array_filter($this->store->all('runs', $project['id']), static fn (array $run): bool => in_array($run['state'] ?? '', ['queued', 'dispatching', 'running', 'waiting_input', 'auth_blocked', 'reconciling', 'cancel_requested'], true)));
         $project['allowed_actions'] = [];
 

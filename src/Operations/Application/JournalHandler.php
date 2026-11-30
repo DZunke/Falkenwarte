@@ -99,7 +99,7 @@ final readonly class JournalHandler implements OperationHandler
             $exportedTopics = [];
             foreach ($export['project_ids'] as $id) {
                 $result[] = ['type' => 'project', 'record' => $this->store->redact($this->store->get('projects', $id))];
-                $types = ['topics', 'tasks', 'boards', 'statuses', 'link_collections', 'runs'];
+                $types = ['topics', 'link_collections', 'runs'];
                 if ($export['include_history']) {
                     $types[] = 'revisions';
                 }

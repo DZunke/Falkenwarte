@@ -2,9 +2,7 @@ openapi: 3.1.0
 info:
   title: Falkenwarte JSON-HTTP API
   version: 0.3.0
-  description: Laufender JSON-HTTP-Vertrag der Linux-Anwendung Falkenwarte. Eine lokale Single-User-Anwendung für
-    Projekte, Themen mit Meilensteinen und Tasks, Tickets, zugeordnete Agentenrollen und manuell gestartete T3-Aufträge. Kein Code-, Repository-, GitHub-/GitLab-/Jira-API-Zugriff
-    und keine Merge-Funktion. Fachregeln für Tickets und Agentenberichte gelten für HTTP und MCP gleichermaßen.
+  description: Aufgaben, rekursive Unteraufgaben, Voraussetzungen, Agentrollen und ausdrücklich gestartete T3-Aufträge. HTTP und MCP verwenden dieselben Fachregeln.
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 servers:
 - url: /api/v1
@@ -14,11 +12,9 @@ security:
 tags:
 - name: access
 - name: projects
-- name: boards
 - name: tasks
 - name: topics
 - name: runs
-- name: evidence
 - name: history
 - name: agents
 - name: plugins
@@ -42,9 +38,6 @@ x-write-policy:
     und OAuth-Callback besitzen ihre eigenen Origin-, Einmal-Token- beziehungsweise state/PKCE-Prüfungen.
   payload_hash: Der Server berechnet SHA256 über kanonische fachliche Daten; Clients müssen keinen selbst behaupteten
     Hash mitsenden. Secrets werden nicht in Historie, Diagnose oder normale Idempotenz-Response-Snapshots geschrieben.
-  hard_wip: Jede Ticketmutation prüft in derselben Transaktion alle betroffenen aktiven Boards des Projekts anhand
-    alter und neuer Filter-/Spaltenmitgliedschaft. Harte WIP-Limits gelten unabhängig von HTTP- oder MCP-Einstieg.
-    board_id dient nur dem Rangkontext.
 x-live-protocol:
   transport: Mercure
   hub_path: /.well-known/mercure
@@ -481,752 +474,6 @@ paths:
       security:
       - browser_session: []
       x-owner-only: true
-  /projects/{project_id}/statuses:
-    parameters:
-    - name: project_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: project_statuses_get
-      tags:
-      - projects
-      summary: Statusdefinitionen lesen
-      responses:
-        '200':
-          $ref: '#/components/responses/StatusCollection'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: project_statuses_get
-      x-required-capabilities:
-      - projects.read
-    put:
-      operationId: project_statuses_replace
-      tags:
-      - projects
-      summary: Statusdefinitionen und Zuordnungen ändern
-      description: Verwendete entfernte Status benötigen explizite Reassignments für Tasks/Spalten. Genau ein Standardstatus; atomare
-        Migration.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StatusesWrite'
-      responses:
-        '200':
-          $ref: '#/components/responses/StatusCollection'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: project_statuses_replace
-      x-required-capabilities:
-      - projects.write
-      x-version-resource: project
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /projects/{project_id}/custom-fields:
-    parameters:
-    - name: project_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: custom_fields_list
-      tags:
-      - projects
-      summary: Typisierte Zusatzfelder lesen
-      parameters:
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          $ref: '#/components/responses/CustomFieldDefinitionPage'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: custom_fields_list
-      x-required-capabilities:
-      - projects.read
-    post:
-      operationId: custom_fields_create
-      tags:
-      - projects
-      summary: Zusatzfeld definieren
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CustomFieldWrite'
-      responses:
-        '201':
-          $ref: '#/components/responses/CustomFieldDefinition'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: custom_fields_create
-      x-required-capabilities:
-      - projects.write
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /projects/{project_id}/custom-fields/{field_id}:
-    parameters:
-    - name: project_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    - name: field_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    put:
-      operationId: custom_fields_update
-      tags:
-      - projects
-      summary: Zusatzfelddefinition ändern
-      description: Typänderungen mit vorhandenen Werten benötigen Migration; historische Plugin-Felder bleiben lesbar.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CustomFieldWrite'
-      responses:
-        '200':
-          $ref: '#/components/responses/CustomFieldDefinition'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: custom_fields_update
-      x-required-capabilities:
-      - projects.write
-      x-version-resource: custom_field_definition
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /projects/{project_id}/boards:
-    parameters:
-    - name: project_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: boards_list
-      tags:
-      - boards
-      summary: Projektboards lesen
-      parameters:
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      - name: archived
-        in: query
-        required: false
-        schema:
-          type: boolean
-          default: false
-      responses:
-        '200':
-          $ref: '#/components/responses/BoardPage'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: boards_list
-      x-required-capabilities:
-      - boards.read
-    post:
-      operationId: boards_create
-      tags:
-      - boards
-      summary: Gespeicherte Boardansicht anlegen
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BoardCreate'
-      responses:
-        '201':
-          $ref: '#/components/responses/Board'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: boards_create
-      x-required-capabilities:
-      - boards.write
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /boards/{board_id}:
-    parameters:
-    - name: board_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: boards_get
-      tags:
-      - boards
-      summary: Boardkonfiguration lesen
-      responses:
-        '200':
-          $ref: '#/components/responses/Board'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: boards_get
-      x-required-capabilities:
-      - boards.read
-    patch:
-      operationId: boards_update
-      tags:
-      - boards
-      summary: Filter, Darstellung und Name ändern
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BoardUpdate'
-      responses:
-        '200':
-          $ref: '#/components/responses/Board'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: boards_update
-      x-required-capabilities:
-      - boards.write
-      x-version-resource: path aggregate
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /boards/{board_id}/columns:
-    parameters:
-    - name: board_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    put:
-      operationId: board_columns_replace
-      tags:
-      - boards
-      summary: Spalten und WIP-Regeln ersetzen
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BoardColumnsWrite'
-      responses:
-        '200':
-          $ref: '#/components/responses/Board'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: board_columns_replace
-      x-required-capabilities:
-      - boards.write
-      x-version-resource: board
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /boards/{board_id}/view:
-    parameters:
-    - name: board_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: board_view_get
-      tags:
-      - boards
-      summary: Board samt begrenzten Taskseiten lesen
-      description: Initial höchstens 500 Karten gesamt; jede Spalte besitzt next_cursor. Folgeseite mit column_id und Cursor; keine
-        Taskkopien.
-      parameters:
-      - name: column_id
-        in: query
-        required: false
-        schema:
-          $ref: '#/components/schemas/Id'
-      - $ref: '#/components/parameters/Cursor'
-      - name: limit_per_column
-        in: query
-        required: false
-        schema:
-          type: integer
-          minimum: 1
-          maximum: 100
-          default: 30
-      responses:
-        '200':
-          $ref: '#/components/responses/BoardView'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: board_view_get
-      x-required-capabilities:
-      - boards.read
-  /tasks:
-    get:
-      operationId: tasks_list
-      tags:
-      - tasks
-      summary: Projektübergreifend erlaubte Aufgaben suchen
-      parameters:
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      - $ref: '#/components/parameters/ProjectFilter'
-      - $ref: '#/components/parameters/Query'
-      - name: status_ids
-        in: query
-        required: false
-        schema:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 40
-      - name: agent_profile_id
-        in: query
-        required: false
-        schema:
-          $ref: '#/components/schemas/Id'
-      - name: blocked
-        in: query
-        required: false
-        schema:
-          type: boolean
-      - name: sort
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-          - updated_at
-          - created_at
-          - priority
-          - due_at
-          - title
-      - name: direction
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-          - asc
-          - desc
-      responses:
-        '200':
-          $ref: '#/components/responses/TaskPage'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_list
-      x-required-capabilities:
-      - tasks.read
-  /projects/{project_id}/tasks:
-    parameters:
-    - name: project_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: tasks_create
-      tags:
-      - tasks
-      summary: Ticket direkt anlegen
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TaskCreate'
-      responses:
-        '201':
-          $ref: '#/components/responses/TicketReceipt'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_create
-      x-required-capabilities:
-      - tasks.write
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-      - server_derived_origin
-      - done_status_requires_owner
-      description: Ein Ticket wird direkt im Standardstatus oder im ausdrücklich gewählten Projektstatus angelegt.
-        Der Vorgang startet keinen Agenten. Tickets im Status Erledigt können nur Eigentümer anlegen.
-  /tasks/{task_id}:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: tasks_get
-      tags:
-      - tasks
-      summary: Aufgabe mit Kriterien und Zuweisung lesen
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_get
-      x-required-capabilities:
-      - tasks.read
-    patch:
-      operationId: tasks_update
-      tags:
-      - tasks
-      summary: Aufgabeninhalt ändern
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TaskUpdate'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_update
-      x-required-capabilities:
-      - tasks.write
-      x-version-resource: path aggregate
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-  /tasks/{task_id}/move:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: tasks_move
-      tags:
-      - tasks
-      summary: Ticketstatus ändern
-      description: Prüft Projektzugehörigkeit und Board-WIP. Nur der Eigentümer darf ein Ticket auf Erledigt setzen;
-        aktive Läufe und unbestätigte Pflichtkriterien verhindern den Abschluss.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TaskMove'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_move
-      x-required-capabilities:
-      - tasks.write
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-      - done_status_requires_owner
-      - active_runs_block_completion
-      - required_criteria_require_human_confirmation
-  /tasks/{task_id}/assignment:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: tasks_assign
-      tags:
-      - tasks
-      summary: Profil oder gewünschte Rolle zuordnen
-      description: Zuweisung startet keinen Agent. Das Profil muss das Projekt erlauben.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TaskAssign'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_assign
-      x-required-capabilities:
-      - tasks.write
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-  /tasks/{task_id}/criteria:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    put:
-      operationId: criteria_update
-      tags:
-      - tasks
-      summary: Kriterien mit stabilen IDs ersetzen
-      description: Definitionsänderungen invalidieren passende menschliche Bestätigungen. Technische Agents können kein human_confirmed
-        setzen.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CriteriaWrite'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: criteria_update
-      x-required-capabilities:
-      - tasks.write
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-  /tasks/{task_id}/dependencies:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    put:
-      operationId: task_dependencies_update
-      tags:
-      - tasks
-      summary: Abhängigkeiten ersetzen
-      description: Nur gleiches Projekt; Zyklen und Selbstabhängigkeit sind 409.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DependenciesWrite'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: task_dependencies_update
-      x-required-capabilities:
-      - tasks.write
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-  /tasks/{task_id}/blocker:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: tasks_report_blocker
-      tags:
-      - tasks
-      summary: Blockade setzen oder beenden
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BlockerWrite'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_report_blocker
-      x-required-capabilities:
-      - tasks.write
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      x-domain-invariants:
-      - project_membership
-      - all_affected_active_board_hard_wip
-  /tasks/{task_id}/handoff:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: task_handoff_get
-      tags:
-      - tasks
-      summary: Ticketkontext mit früherem Agentenbericht lesen
-      parameters:
-      - name: source_run_id
-        in: query
-        required: false
-        schema:
-          $ref: '#/components/schemas/Id'
-      responses:
-        '200':
-          $ref: '#/components/responses/TaskHandoff'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: task_handoff_get
-      x-required-capabilities:
-      - tasks.read
   /topics:
     get:
       operationId: topics_list
@@ -1352,7 +599,7 @@ paths:
       operationId: topic_plan_add
       tags:
       - topics
-      summary: Meilenstein oder Task zum Plan hinzufügen
+      summary: Unteraufgabe hinzufügen
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       - $ref: '#/components/parameters/IfMatch'
@@ -1430,7 +677,7 @@ paths:
       tags:
       - topics
       summary: Planpunkt menschlich freigeben
-      description: Das Freigeben eines Meilensteins schließt seine Tasks ein. Freigaben sind an die aktuellen Planversionen gebunden.
+      description: Die Freigabe umfasst den gewählten Punkt und alle Nachfahren. Freigaben sind an die aktuellen Planversionen gebunden.
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       - $ref: '#/components/parameters/IfMatch'
@@ -1737,11 +984,6 @@ paths:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/ProjectFilter'
-      - name: task_id
-        in: query
-        required: false
-        schema:
-          $ref: '#/components/schemas/Id'
       - name: topic_id
         in: query
         required: false
@@ -1763,53 +1005,9 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
       x-application-operation: runs_list
-      description: Manuelle Laufhistorie mit Projekt-, Ticket- oder Themenfilter lesen.
+      description: Manuelle Laufhistorie mit Projekt- oder Aufgabenfilter lesen.
       x-required-capabilities:
       - runs.read
-  /tasks/{task_id}/runs:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: runs_request
-      tags:
-      - runs
-      summary: Manuellen T3-Auftrag starten
-      description: Nur der Eigentümer kann einen einzelnen T3-Auftrag starten. Agenten können Tickets lesen, bearbeiten
-        und Berichte melden, aber keine Läufe auslösen.
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RunRequest'
-      responses:
-        '202':
-          $ref: '#/components/responses/Accepted'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: runs_request
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      x-owner-only: true
-      x-domain-invariants:
-      - owner_only
-      - current_task_revision
-      - one_active_run_per_t3_project_binding
   /runs/{run_id}:
     parameters:
     - name: run_id
@@ -1997,7 +1195,7 @@ paths:
       tags:
       - runs
       summary: Agentenergebnis melden
-      description: Berichte werden gegen Attempt, Ticketversion und Referenzen geprüft. Ein Run wird erst nach beendetem
+      description: Berichte werden gegen Versuch und Auftragsrevision geprüft. Ein Run wird erst nach beendetem
         T3-Auftrag und angenommenem reported_success erfolgreich; andere Ergebnisse benötigen die Klärung durch den
         Eigentümer.
       parameters:
@@ -2053,63 +1251,6 @@ paths:
       x-application-operation: run_result_report_get
       x-required-capabilities:
       - runs.read
-  /evidence:
-    get:
-      operationId: evidence_list
-      tags:
-      - evidence
-      summary: Gemeldete Nachweise und menschliche Bestätigungen lesen
-      parameters:
-      - $ref: '#/components/parameters/Cursor'
-      - $ref: '#/components/parameters/Limit'
-      - $ref: '#/components/parameters/ProjectFilter'
-      - name: task_id
-        in: query
-        required: false
-        schema:
-          $ref: '#/components/schemas/Id'
-      - name: run_id
-        in: query
-        required: false
-        schema:
-          $ref: '#/components/schemas/Id'
-      - name: review_status
-        in: query
-        required: false
-        schema:
-          type: string
-          enum:
-          - reported
-          - human_confirmed
-          - rejected
-      responses:
-        '200':
-          $ref: '#/components/responses/EvidencePage'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: evidence_list
-      x-required-capabilities:
-      - evidence.read
-  /evidence/{evidence_id}:
-    parameters:
-    - name: evidence_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    get:
-      operationId: evidence_get
-      tags:
-      - evidence
-      summary: Einzelnen Nachweis lesen
-      responses:
-        '200':
-          $ref: '#/components/responses/Evidence'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: evidence_get
-      x-required-capabilities:
-      - evidence.read
   /history:
     get:
       operationId: history_get
@@ -2697,7 +1838,7 @@ paths:
       x-application-operation: dashboard_get
       x-required-capabilities:
       - metrics.read
-      description: Zeigt offene Tickets, aktive Agentenläufe und tatsächliche Laufprobleme. Optional auf ein Projekt
+      description: Zeigt offene Blattaufgaben, aktive Agentenläufe und tatsächliche Laufprobleme. Optional auf ein Projekt
         beschränkt.
   /plugins:
     get:
@@ -3687,178 +2828,6 @@ paths:
       x-application-operation: backup_content_get
       x-required-capabilities:
       - operations.read
-  /tasks/{task_id}/evidence:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: evidence_register
-      tags:
-      - evidence
-      summary: Nachweis als reported registrieren
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EvidenceRegister'
-      responses:
-        '201':
-          $ref: '#/components/responses/Evidence'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: evidence_register
-      x-required-capabilities:
-      - evidence.report
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-      description: If-Match prüft Task. task_id im Body muss dem Pfad entsprechen. Notizen und registrierte Links erzeugen ausschließlich
-        reported; keine Datei- oder Codeprüfung.
-  /tasks/{task_id}/criteria/{criterion_id}/evidence:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    - name: criterion_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: tasks_link_evidence
-      tags:
-      - tasks
-      summary: Nachweise einem Kriterium als reported zuordnen
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CriterionEvidenceAttach'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: tasks_link_evidence
-      x-required-capabilities:
-      - evidence.report
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      - technical_token: []
-  /tasks/{task_id}/criteria/{criterion_id}/review:
-    parameters:
-    - name: task_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    - name: criterion_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: criteria_review
-      tags:
-      - tasks
-      summary: Fachliche Kriterienerfüllung als Eigentümer bestätigen
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CriterionReview'
-      responses:
-        '200':
-          $ref: '#/components/responses/Task'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-        default:
-          $ref: '#/components/responses/Problem'
-      x-application-operation: criteria_review
-      x-required-capabilities:
-      - criteria.review
-      x-version-resource: task
-      security:
-      - browser_session: []
-        csrf_token: []
-      x-owner-only: true
-  /evidence/{evidence_id}/review:
-    parameters:
-    - name: evidence_id
-      in: path
-      required: true
-      schema:
-        $ref: '#/components/schemas/Id'
-    post:
-      operationId: evidence_review
-      tags:
-      - links
-      summary: Gemeldeten Nachweis menschlich bestätigen oder ablehnen
-      x-application-operation: evidence_review
-      x-required-capabilities:
-      - evidence.review
-      responses:
-        '200':
-          $ref: '#/components/responses/Evidence'
-        default:
-          $ref: '#/components/responses/Problem'
-        '412':
-          $ref: '#/components/responses/PreconditionFailed'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '428':
-          $ref: '#/components/responses/PreconditionRequired'
-      parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
-      - $ref: '#/components/parameters/IfMatch'
-      security:
-      - browser_session: []
-        csrf_token: []
-      x-version-resource: evidence
-      x-owner-only: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EvidenceReview'
   /tasks/{task_id}/link-notes:
     parameters:
     - name: task_id
@@ -3870,10 +2839,10 @@ paths:
       operationId: task_link_notes_list
       tags:
       - extensions
-      summary: Lokale Notizen zu registrierten Ticketlinks lesen
+      summary: Lokale Notizen zu registrierten Aufgabelinks lesen
       x-application-operation: task_link_notes_list
       x-required-capabilities:
-      - tasks.read
+      - topics.read
       responses:
         '200':
           $ref: '#/components/responses/LinkNotePage'
@@ -3887,7 +2856,7 @@ paths:
       operationId: task_link_note_create
       tags:
       - extensions
-      summary: Eine lokale Notiz zu einem vorhandenen Ticketlink ergänzen
+      summary: Eine lokale Notiz zu einem vorhandenen Aufgabelink ergänzen
       x-application-operation: task_link_note_create
       x-required-capabilities:
       - links.notes.write
@@ -4001,10 +2970,10 @@ paths:
       operationId: tasks_links_list
       tags:
       - links
-      summary: Alle Link-Collections eines Tickets lesen
+      summary: Alle Link-Collections einer Aufgabe lesen
       x-application-operation: tasks_links_list
       x-required-capabilities:
-      - tasks.read
+      - topics.read
       responses:
         '200':
           $ref: '#/components/responses/TaskLinkCollections'
@@ -4098,7 +3067,7 @@ paths:
       - tasks.links.write
       responses:
         '200':
-          $ref: '#/components/responses/Task'
+          $ref: '#/components/responses/TaskLinkCollections'
         default:
           $ref: '#/components/responses/Problem'
         '412':
@@ -4454,43 +3423,6 @@ components:
           $ref: '#/components/headers/ETag'
         X-Action-Id:
           $ref: '#/components/headers/ActionId'
-    StatusCollection:
-      description: StatusCollection-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/StatusCollection'
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
-    Board:
-      description: Board-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Board'
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
-        Location:
-          $ref: '#/components/headers/Location'
-    Task:
-      description: Task-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Task'
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
-        Location:
-          $ref: '#/components/headers/Location'
     TopicEnvelope:
       description: Thema mit Arbeitsauftrag, Plan und Status.
       content:
@@ -4504,15 +3436,6 @@ components:
           $ref: '#/components/headers/ActionId'
         Location:
           $ref: '#/components/headers/Location'
-    TopicArtifact:
-      description: Metadaten eines unveränderlichen Themenbildes.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/TopicArtifact'
-      headers:
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
     TopicArtifactEnvelope:
       description: Metadaten eines hochgeladenen oder geprüften Themenbildes.
       content:
@@ -4543,31 +3466,6 @@ components:
           $ref: '#/components/headers/ActionId'
         Location:
           $ref: '#/components/headers/Location'
-    TaskHandoff:
-      description: TaskHandoff-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/TaskHandoff'
-    BoardView:
-      description: BoardView-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/BoardView'
-    CustomFieldDefinition:
-      description: CustomFieldDefinition-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/CustomFieldDefinition'
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
-        Location:
-          $ref: '#/components/headers/Location'
     Run:
       description: Run-Darstellung.
       content:
@@ -4583,17 +3481,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/RunResultReport'
-    Evidence:
-      description: Evidence-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Evidence'
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
     Revision:
       description: Revision-Darstellung.
       content:
@@ -4775,18 +3662,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ProjectPage'
-    BoardPage:
-      description: BoardPage-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/BoardPage'
-    TaskPage:
-      description: TaskPage-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/TaskPage'
     TopicPage:
       description: Themenübersicht mit Planpunkten und offenen Zählern.
       content:
@@ -4805,12 +3680,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/RunPage'
-    EvidencePage:
-      description: EvidencePage-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/EvidencePage'
     RevisionPage:
       description: RevisionPage-Darstellung.
       content:
@@ -4877,12 +3746,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/T3ThreadPage'
-    CustomFieldDefinitionPage:
-      description: CustomFieldDefinitionPage-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/CustomFieldDefinitionPage'
     UiEventPage:
       description: UiEventPage-Darstellung.
       content:
@@ -4895,17 +3758,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/PluginConfiguration'
-    TicketReceipt:
-      description: TicketReceipt-Darstellung.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/TicketReceipt'
-      headers:
-        ETag:
-          $ref: '#/components/headers/ETag'
-        X-Action-Id:
-          $ref: '#/components/headers/ActionId'
     TaskLinkCollection:
       description: TaskLinkCollection-Darstellung.
       content:
@@ -5401,22 +4253,6 @@ components:
             - key
             - label
           maxItems: 500
-        task_types:
-          type: array
-          items:
-            type: string
-            maxLength: 80
-          maxItems: 40
-        priorities:
-          type: array
-          items:
-            type: string
-            enum:
-            - low
-            - normal
-            - high
-            - urgent
-          maxItems: 4
         capabilities:
           type: array
           items:
@@ -5436,8 +4272,6 @@ components:
           maxItems: 100
       required:
       - icons
-      - task_types
-      - priorities
       - capabilities
       - idempotency_retention_seconds
       - timezone
@@ -5622,951 +4456,6 @@ components:
       - external_project_id
       description: Verbindet ein Falkenwarte-Projekt mit einem vorhandenen T3-Projekt. Arbeitsverzeichnis und Providerkonfiguration
         bleiben in T3.
-    StatusCategory:
-      type: string
-      enum:
-      - backlog
-      - ready
-      - active
-      - review
-      - done
-      - cancelled
-    TaskStatus:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        name:
-          type: string
-          maxLength: 100
-        category:
-          $ref: '#/components/schemas/StatusCategory'
-        color:
-          type: string
-          pattern: ^#[0-9A-Fa-f]{6}$
-        position:
-          type: integer
-          minimum: 0
-          maximum: 100
-        is_default:
-          type: boolean
-      required:
-      - id
-      - name
-      - category
-      - color
-      - position
-      - is_default
-    TaskStatusInput:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        category:
-          $ref: '#/components/schemas/StatusCategory'
-        color:
-          type: string
-          pattern: ^#[0-9A-Fa-f]{6}$
-        is_default:
-          type: boolean
-      required:
-      - name
-      - category
-      - color
-      - is_default
-    StatusCollection:
-      type: object
-      additionalProperties: false
-      properties:
-        project_id:
-          $ref: '#/components/schemas/Id'
-        project_version:
-          type: integer
-          minimum: 1
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/TaskStatus'
-          maxItems: 40
-      required:
-      - project_id
-      - project_version
-      - items
-    StatusesWrite:
-      type: object
-      additionalProperties: false
-      properties:
-        statuses:
-          type: array
-          items:
-            $ref: '#/components/schemas/TaskStatusInput'
-          maxItems: 40
-        reassignments:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            properties:
-              from_status_id:
-                $ref: '#/components/schemas/Id'
-              to_status_id:
-                $ref: '#/components/schemas/Id'
-            required:
-            - from_status_id
-            - to_status_id
-          maxItems: 40
-      required:
-      - statuses
-    BoardFilter:
-      type: object
-      additionalProperties: false
-      properties:
-        status_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 40
-        agent_profile_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 30
-        priorities:
-          type: array
-          items:
-            type: string
-            enum:
-            - low
-            - normal
-            - high
-            - urgent
-          maxItems: 4
-        blocked:
-          type:
-          - boolean
-          - 'null'
-        query:
-          type: string
-          maxLength: 300
-      required: []
-    BoardColumn:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        name:
-          type: string
-          maxLength: 100
-        status_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 40
-        default_drop_status_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        wip_limit:
-          type:
-          - integer
-          - 'null'
-          minimum: 1
-          maximum: 1000
-        wip_policy:
-          type: string
-          enum:
-          - warn
-          - block
-        position:
-          type: integer
-          minimum: 0
-          maximum: 40
-      required:
-      - id
-      - name
-      - status_ids
-      - default_drop_status_id
-      - wip_limit
-      - wip_policy
-      - position
-    BoardColumnInput:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        status_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 40
-        default_drop_status_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        wip_limit:
-          type:
-          - integer
-          - 'null'
-          minimum: 1
-          maximum: 1000
-        wip_policy:
-          type: string
-          enum:
-          - warn
-          - block
-      required:
-      - name
-      - status_ids
-      - default_drop_status_id
-      - wip_limit
-      - wip_policy
-    BoardConfig:
-      type: object
-      additionalProperties: false
-      properties:
-        filter:
-          $ref: '#/components/schemas/BoardFilter'
-        sort:
-          type: string
-          enum:
-          - manual
-          - priority
-          - updated_at
-          - created_at
-          - due_at
-        group_by:
-          type: string
-          enum:
-          - status
-          - agent_profile
-          - priority
-        swimlane_by:
-          type: string
-          enum:
-          - none
-          - agent_profile
-          - priority
-          - task_type
-        visible_fields:
-          type: array
-          items:
-            type: string
-            enum:
-            - key
-            - title
-            - priority
-            - agent_profile
-            - criteria
-            - due_at
-          maxItems: 12
-      required:
-      - filter
-      - sort
-      - group_by
-      - swimlane_by
-      - visible_fields
-    Board:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        version:
-          type: integer
-          minimum: 1
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        allowed_actions:
-          type: array
-          items:
-            $ref: '#/components/schemas/AllowedAction'
-          maxItems: 80
-        project_id:
-          $ref: '#/components/schemas/Id'
-        name:
-          type: string
-          maxLength: 120
-        config:
-          $ref: '#/components/schemas/BoardConfig'
-        columns:
-          type: array
-          items:
-            $ref: '#/components/schemas/BoardColumn'
-          maxItems: 40
-        archived:
-          type: boolean
-      required:
-      - id
-      - version
-      - created_at
-      - updated_at
-      - allowed_actions
-      - project_id
-      - name
-      - config
-      - columns
-      - archived
-    BoardCreate:
-      type: object
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-        config:
-          $ref: '#/components/schemas/BoardConfig'
-        columns:
-          type: array
-          items:
-            $ref: '#/components/schemas/BoardColumnInput'
-          maxItems: 40
-      required:
-      - name
-      - config
-      - columns
-    BoardUpdate:
-      type: object
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 120
-        config:
-          $ref: '#/components/schemas/BoardConfig'
-        archived:
-          type: boolean
-      required: []
-      minProperties: 1
-      description: Konfigurationsänderungen werden gegen resultierende Kartenanzahlen geprüft. Überschrittene blockierende WIP-Grenze
-        ergibt409. Vorherige explizite Änderung zu warn ist eine eigene protokollierte Policyänderung; kein stiller Downgrade.
-    BoardColumnsWrite:
-      type: object
-      additionalProperties: false
-      properties:
-        columns:
-          type: array
-          items:
-            $ref: '#/components/schemas/BoardColumnInput'
-          maxItems: 40
-      required:
-      - columns
-      description: Neue Limits und Statuszuordnungen dürfen harte WIP-Grenzen nicht verletzen; sonst409. Explizites warn bleibt eine
-        bewusste Konfiguration.
-    Criterion:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        text:
-          type: string
-          maxLength: 2000
-        is_required:
-          type: boolean
-        state:
-          type: string
-          enum:
-          - pending
-          - reported
-          - human_confirmed
-          - rejected
-        evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 100
-        reviewed_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        reviewed_by:
-          anyOf:
-          - $ref: '#/components/schemas/ActorRef'
-          - type: 'null'
-        review_reason:
-          type:
-          - string
-          - 'null'
-          maxLength: 2000
-      required:
-      - id
-      - text
-      - is_required
-      - state
-      - evidence_ids
-      - reviewed_at
-      - reviewed_by
-      - review_reason
-    CriterionInput:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        text:
-          type: string
-          minLength: 1
-          maxLength: 2000
-        is_required:
-          type: boolean
-      required:
-      - text
-      - is_required
-    CustomFieldValue:
-      oneOf:
-      - type: object
-        additionalProperties: false
-        properties:
-          type:
-            const: text
-          value:
-            type: string
-            maxLength: 10000
-        required:
-        - type
-        - value
-      - type: object
-        additionalProperties: false
-        properties:
-          type:
-            const: number
-          value:
-            type: number
-        required:
-        - type
-        - value
-      - type: object
-        additionalProperties: false
-        properties:
-          type:
-            const: boolean
-          value:
-            type: boolean
-        required:
-        - type
-        - value
-      - type: object
-        additionalProperties: false
-        properties:
-          type:
-            const: date
-          value:
-            type: string
-            format: date
-        required:
-        - type
-        - value
-      - type: object
-        additionalProperties: false
-        properties:
-          type:
-            const: choice
-          value:
-            type: string
-            maxLength: 100
-        required:
-        - type
-        - value
-      - type: object
-        additionalProperties: false
-        properties:
-          type:
-            const: multi_choice
-          value:
-            type: array
-            items:
-              type: string
-              maxLength: 100
-            maxItems: 40
-        required:
-        - type
-        - value
-    CustomFields:
-      type: object
-      description: Einziger typisierter Erweiterungspunkt an Aufgaben. Jeder namespaced Key benötigt eine aktive oder historisch lesbare
-        Definition.
-      propertyNames:
-        pattern: ^[a-z][a-z0-9_.-]*\.[a-z][a-z0-9_-]*$
-      additionalProperties:
-        $ref: '#/components/schemas/CustomFieldValue'
-      maxProperties: 50
-    Task:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        version:
-          type: integer
-          minimum: 1
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        allowed_actions:
-          type: array
-          items:
-            $ref: '#/components/schemas/AllowedAction'
-          maxItems: 80
-        key:
-          type: string
-          maxLength: 40
-        project_id:
-          $ref: '#/components/schemas/Id'
-        title:
-          type: string
-          maxLength: 300
-        description:
-          type: string
-          maxLength: 50000
-        task_type:
-          type: string
-          maxLength: 80
-        priority:
-          type: string
-          enum:
-          - low
-          - normal
-          - high
-          - urgent
-        due_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        status_id:
-          $ref: '#/components/schemas/Id'
-        status_category:
-          $ref: '#/components/schemas/StatusCategory'
-        criteria:
-          type: array
-          items:
-            $ref: '#/components/schemas/Criterion'
-          maxItems: 100
-        depends_on_task_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 100
-        blocked:
-          type: boolean
-        blocker_reason:
-          type:
-          - string
-          - 'null'
-        requested_role:
-          type:
-          - string
-          - 'null'
-        agent_profile_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        custom_fields:
-          $ref: '#/components/schemas/CustomFields'
-        origin:
-          type: string
-          enum:
-          - manual
-          - mcp
-          - technical_api
-        link_collection_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 30
-      required:
-      - id
-      - version
-      - created_at
-      - updated_at
-      - allowed_actions
-      - key
-      - project_id
-      - title
-      - description
-      - task_type
-      - priority
-      - due_at
-      - status_id
-      - status_category
-      - criteria
-      - depends_on_task_ids
-      - blocked
-      - blocker_reason
-      - requested_role
-      - agent_profile_id
-      - custom_fields
-      - origin
-      - link_collection_ids
-    TaskCreate:
-      type: object
-      additionalProperties: false
-      properties:
-        title:
-          type: string
-          minLength: 1
-          maxLength: 300
-        description:
-          type: string
-          maxLength: 50000
-        task_type:
-          type: string
-          maxLength: 80
-        priority:
-          type: string
-          enum:
-          - low
-          - normal
-          - high
-          - urgent
-        due_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        status_id:
-          $ref: '#/components/schemas/Id'
-        criteria:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriterionInput'
-          maxItems: 100
-        requested_role:
-          type:
-          - string
-          - 'null'
-        agent_profile_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        custom_fields:
-          $ref: '#/components/schemas/CustomFields'
-        link_collections:
-          type: array
-          items:
-            $ref: '#/components/schemas/InitialLinkCollection'
-          minItems: 0
-          maxItems: 30
-      required:
-      - title
-      description: Legt ein Ticket direkt im Standardstatus des Projekts an. Herkunft wird serverseitig bestimmt. Das
-        Anlegen startet keinen Agentenlauf.
-    TaskUpdate:
-      type: object
-      additionalProperties: false
-      properties:
-        title:
-          type: string
-          minLength: 1
-          maxLength: 300
-        description:
-          type: string
-          maxLength: 50000
-        task_type:
-          type: string
-          maxLength: 80
-        priority:
-          type: string
-          enum:
-          - low
-          - normal
-          - high
-          - urgent
-        due_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        custom_fields:
-          $ref: '#/components/schemas/CustomFields'
-      required: []
-      minProperties: 1
-      description: Ändert Titel, Beschreibung, Typ, Priorität, Fälligkeit oder typisierte benutzerdefinierte Felder.
-    TaskMove:
-      type: object
-      additionalProperties: false
-      properties:
-        status_id:
-          $ref: '#/components/schemas/Id'
-        board_id:
-          $ref: '#/components/schemas/Id'
-        before_task_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        after_task_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-      required:
-      - status_id
-      description: Nachbarn müssen zum Zielboard und zur Zielspalte gehören; Rang berechnet der Server. Kein numerischer
-        Rang vom Client. Jede Ticketmutation prüft in derselben Transaktion alle betroffenen aktiven Boards anhand alter
-        und neuer Spaltenmitgliedschaft. Harte WIP-Limits gelten unabhängig von HTTP- oder MCP-Einstieg.
-    TaskAssign:
-      type: object
-      additionalProperties: false
-      properties:
-        agent_profile_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        requested_role:
-          type:
-          - string
-          - 'null'
-      required:
-      - agent_profile_id
-      - requested_role
-    CriteriaWrite:
-      type: object
-      additionalProperties: false
-      properties:
-        criteria:
-          type: array
-          items:
-            $ref: '#/components/schemas/CriterionInput'
-          maxItems: 100
-      required:
-      - criteria
-    DependenciesWrite:
-      type: object
-      additionalProperties: false
-      properties:
-        depends_on_task_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 100
-      required:
-      - depends_on_task_ids
-    BlockerWrite:
-      oneOf:
-      - type: object
-        additionalProperties: false
-        properties:
-          blocked:
-            const: true
-          reason:
-            type: string
-            minLength: 1
-            maxLength: 2000
-        required:
-        - blocked
-        - reason
-      - type: object
-        additionalProperties: false
-        properties:
-          blocked:
-            const: false
-          reason:
-            type: string
-            maxLength: 2000
-        required:
-        - blocked
-    TaskHandoff:
-      type: object
-      additionalProperties: false
-      properties:
-        task:
-          $ref: '#/components/schemas/Task'
-        source_run_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        previous_report:
-          anyOf:
-          - $ref: '#/components/schemas/TaskHandoffPreviousReport'
-          - type: 'null'
-        reported_evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 100
-        link_collections:
-          type: array
-          items:
-            $ref: '#/components/schemas/TaskLinkCollection'
-          minItems: 0
-          maxItems: 30
-      required:
-      - task
-      - source_run_id
-      - previous_report
-      - reported_evidence_ids
-      - link_collections
-    BoardColumnPage:
-      type: object
-      additionalProperties: false
-      properties:
-        column_id:
-          $ref: '#/components/schemas/Id'
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Task'
-          maxItems: 100
-        next_cursor:
-          anyOf:
-          - $ref: '#/components/schemas/Cursor'
-          - type: 'null'
-        total:
-          type: integer
-          minimum: 0
-        wip_exceeded:
-          type: boolean
-      required:
-      - column_id
-      - items
-      - next_cursor
-      - total
-      - wip_exceeded
-    BoardView:
-      type: object
-      additionalProperties: false
-      properties:
-        board:
-          $ref: '#/components/schemas/Board'
-        columns:
-          type: array
-          items:
-            $ref: '#/components/schemas/BoardColumnPage'
-          maxItems: 40
-        computed_at:
-          type: string
-          format: date-time
-      required:
-      - board
-      - columns
-      - computed_at
-    CustomFieldDefinition:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        version:
-          type: integer
-          minimum: 1
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        allowed_actions:
-          type: array
-          items:
-            $ref: '#/components/schemas/AllowedAction'
-          maxItems: 80
-        project_id:
-          $ref: '#/components/schemas/Id'
-        key:
-          type: string
-          maxLength: 160
-        label:
-          type: string
-          maxLength: 120
-        value_type:
-          type: string
-          enum:
-          - text
-          - number
-          - boolean
-          - date
-          - choice
-          - multi_choice
-        required:
-          type: boolean
-        choices:
-          type: array
-          items:
-            type: string
-            maxLength: 100
-          maxItems: 100
-        plugin_id:
-          type:
-          - string
-          - 'null'
-        active:
-          type: boolean
-      required:
-      - id
-      - version
-      - created_at
-      - updated_at
-      - allowed_actions
-      - project_id
-      - key
-      - label
-      - value_type
-      - required
-      - choices
-      - plugin_id
-      - active
-    CustomFieldWrite:
-      type: object
-      additionalProperties: false
-      properties:
-        key:
-          type: string
-          pattern: ^[a-z][a-z0-9_.-]*\.[a-z][a-z0-9_-]*$
-        plugin_id:
-          type: [string, 'null']
-          maxLength: 100
-          description: Optional installed plugin owning the namespaced field. Only the owner can bind it at creation.
-        label:
-          type: string
-          minLength: 1
-          maxLength: 120
-        value_type:
-          type: string
-          enum:
-          - text
-          - number
-          - boolean
-          - date
-          - choice
-          - multi_choice
-        required:
-          type: boolean
-        choices:
-          type: array
-          items:
-            type: string
-            maxLength: 100
-          maxItems: 100
-        active:
-          type: boolean
-      required:
-      - key
-      - label
-      - value_type
-      - required
-      - active
     RunState:
       type: string
       enum:
@@ -6584,56 +4473,7 @@ components:
       - cancelled
       - abandoned
     RunSnapshot:
-      oneOf:
-      - $ref: '#/components/schemas/TaskRunSnapshot'
-      - $ref: '#/components/schemas/TopicRunSnapshot'
-      description: Der beim Start festgehaltene Ticket- oder Themenkontext.
-    TaskRunSnapshot:
-      type: object
-      additionalProperties: false
-      properties:
-        task_revision:
-          type: integer
-          minimum: 1
-        title:
-          type: string
-          maxLength: 300
-        description:
-          type: string
-          maxLength: 50000
-        criteria:
-          type: array
-          items:
-            $ref: '#/components/schemas/Criterion'
-          maxItems: 100
-        agent_profile_id:
-          $ref: '#/components/schemas/Id'
-        agent_profile_version:
-          type: integer
-          minimum: 1
-        project_binding_id:
-          $ref: '#/components/schemas/Id'
-        prompt_template_version:
-          type: integer
-          minimum: 1
-        execution_target:
-          $ref: '#/components/schemas/T3ExecutionTarget'
-        bridge_plugin_id:
-          anyOf:
-          - type: string
-            maxLength: 100
-          - type: 'null'
-      required:
-      - task_revision
-      - title
-      - description
-      - criteria
-      - agent_profile_id
-      - agent_profile_version
-      - project_binding_id
-      - prompt_template_version
-      - execution_target
-      description: Die beim manuellen Start festgehaltene Ticket-, Rollen- und T3-Zielkonfiguration.
+      $ref: '#/components/schemas/TopicRunSnapshot'
     TopicRunSnapshot:
       type: object
       additionalProperties: false
@@ -6678,7 +4518,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TopicPlanNode'
-          maxItems: 500
         instruction:
           type: string
           maxLength: 10000
@@ -6863,39 +4702,6 @@ components:
       - addressed_to
       description: T3-Berechtigungsfragen werden über die referenzierte T3-Oberfläche entschieden. Rückfragen werden
         dem vorgesehenen Adressaten angezeigt.
-    TaskHandoffPreviousReport:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        outcome:
-          type: string
-          enum:
-          - reported_success
-          - needs_changes
-          - blocked
-          - failed
-        summary:
-          type: string
-          maxLength: 30000
-        evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 100
-        open_questions:
-          type: array
-          items:
-            type: string
-            maxLength: 2000
-          maxItems: 50
-      required:
-      - id
-      - outcome
-      - summary
-      - evidence_ids
-      - open_questions
     RunInputDelivery:
       type: object
       additionalProperties: false
@@ -6939,10 +4745,6 @@ components:
           maxItems: 80
         project_id:
           $ref: '#/components/schemas/Id'
-        task_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
         topic_id:
           anyOf:
           - $ref: '#/components/schemas/Id'
@@ -6976,11 +4778,6 @@ components:
           anyOf:
           - $ref: '#/components/schemas/Sha256'
           - type: 'null'
-        evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 200
         report_ids:
           type: array
           items:
@@ -7006,31 +4803,15 @@ components:
       - updated_at
       - allowed_actions
       - project_id
-      - task_id
       - state
       - snapshot
       - attempt_no
       - attempts
       - pending_input
       - result_digest
-      - evidence_ids
       - report_ids
       - last_observed_at
       - status_reason
-    RunRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        agent_profile_id:
-          $ref: '#/components/schemas/Id'
-        task_revision:
-          type: integer
-          minimum: 1
-      required:
-      - agent_profile_id
-      - task_revision
-      description: Startet genau einen manuellen T3-Auftrag für die aktuelle Ticketversion. Der Eigentümer löst den
-        Start aus; die Phase ist fest task.
     RunCancel:
       type: object
       additionalProperties: false
@@ -7112,78 +4893,6 @@ components:
       required:
       - reason
       description: Menschliche lokale Entscheidung über ungeklärten Run. Behauptet keinen externen Stop.
-    ArtifactCandidate:
-      type: object
-      additionalProperties: false
-      properties:
-        kind:
-          $ref: '#/components/schemas/ArtifactKind'
-        label:
-          type: string
-          maxLength: 200
-          minLength: 1
-        link_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-        text:
-          type: string
-          maxLength: 10000
-          minLength: 1
-      required:
-      - kind
-      - label
-      description: Agentenmeldung mit Text und/oder bereits registrierten Ticketlinks. Die Anwendung lädt keinen Linkinhalt.
-      anyOf:
-      - required:
-        - text
-      - required:
-        - link_ids
-        properties:
-          link_ids:
-            minItems: 1
-    RunResultArtifactCandidate:
-      type: object
-      additionalProperties: false
-      properties:
-        kind:
-          $ref: '#/components/schemas/ArtifactKind'
-        label:
-          type: string
-          maxLength: 200
-          minLength: 1
-        link_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-        text:
-          type: string
-          maxLength: 10000
-          minLength: 1
-        criterion_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-          uniqueItems: true
-          description: IDs von Kriterien aus dem eingefrorenen Snapshot dieses Runs, die dieser Nachweis belegt.
-      required:
-      - kind
-      - label
-      description: Agentenmeldung mit Text und/oder bereits registrierten Ticketlinks. criterion_ids ordnet den Nachweis optional Kriterien des eingefrorenen Run-Snapshots zu.
-      anyOf:
-      - required:
-        - text
-      - required:
-        - link_ids
-        properties:
-          link_ids:
-            minItems: 1
     RunResultReportRequest:
       type: object
       additionalProperties: false
@@ -7191,9 +4900,6 @@ components:
         report_id:
           $ref: '#/components/schemas/Id'
         attempt_no:
-          type: integer
-          minimum: 1
-        task_revision:
           type: integer
           minimum: 1
         subject_revision:
@@ -7212,9 +4918,8 @@ components:
           maxLength: 30000
         artifacts:
           type: array
-          items:
-            $ref: '#/components/schemas/RunResultArtifactCandidate'
-          maxItems: 100
+          maxItems: 0
+          description: Bilder werden separat mit topic_artifact_upload hochgeladen.
         open_questions:
           type: array
           items:
@@ -7227,15 +4932,8 @@ components:
       - outcome
       - summary
       - artifacts
-      oneOf:
-      - required: [task_revision]
-        not:
-          required: [subject_revision]
-      - required: [subject_revision]
-        not:
-          required: [task_revision]
-      description: Agentenergebnis für einen gespeicherten Attempt. Zusammen mit einem beendeten T3-Auftrag führt ein
-        angenommenes reported_success zu succeeded; andere Outcomes benötigen die Klärung durch den Eigentümer. Ticketläufe melden task_revision, Themenläufe subject_revision.
+      - subject_revision
+      description: Bericht des Agenten über den aktuellen Ausführungsversuch.
     RunResultReport:
       type: object
       additionalProperties: false
@@ -7245,9 +4943,6 @@ components:
         run_id:
           $ref: '#/components/schemas/Id'
         attempt_no:
-          type: integer
-          minimum: 1
-        task_revision:
           type: integer
           minimum: 1
         subject_revision:
@@ -7263,11 +4958,6 @@ components:
         summary:
           type: string
           maxLength: 30000
-        evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          maxItems: 100
         received_at:
           type: string
           format: date-time
@@ -7283,184 +4973,10 @@ components:
       - attempt_no
       - outcome
       - summary
-      - evidence_ids
       - received_at
       - accepted_for_reconciliation
       - rejection_reason
-      oneOf:
-      - required: [task_revision]
-        not:
-          required: [subject_revision]
-      - required: [subject_revision]
-        not:
-          required: [task_revision]
-    Evidence:
-      type: object
-      additionalProperties: false
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        version:
-          type: integer
-          minimum: 1
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        allowed_actions:
-          type: array
-          items:
-            $ref: '#/components/schemas/AllowedAction'
-          maxItems: 80
-        project_id:
-          $ref: '#/components/schemas/Id'
-        task_id:
-          $ref: '#/components/schemas/Id'
-        run_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        attempt_no:
-          anyOf:
-          - type: integer
-            minimum: 1
-          - type: 'null'
-        task_revision:
-          type: integer
-          minimum: 1
-        kind:
-          $ref: '#/components/schemas/ArtifactKind'
-        label:
-          type: string
-          maxLength: 200
-        text:
-          anyOf:
-          - type: string
-            maxLength: 10000
-          - type: 'null'
-        link_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-        review_status:
-          type: string
-          enum:
-          - reported
-          - human_confirmed
-          - rejected
-        reported_by:
-          $ref: '#/components/schemas/ActorRef'
-        reviewed_at:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-        reviewed_by:
-          anyOf:
-          - $ref: '#/components/schemas/ActorRef'
-          - type: 'null'
-        review_reason:
-          anyOf:
-          - type: string
-            maxLength: 2000
-          - type: 'null'
-        criterion_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-        link_snapshot:
-          type: array
-          items:
-            $ref: '#/components/schemas/TaskLink'
-          minItems: 0
-          maxItems: 100
-          description: Bei Registrierung serverseitig kopierte Linkdaten. Menschliche Bestätigung bezieht sich genau auf diese URLs,
-            Titel und Beziehungswerte; keine aktuelle Liveauflösung.
-        current_for_task:
-          type: boolean
-          description: Gültigkeit für die aktuelle Ticketrevision und den aktuellen Link-Snapshot; bei Listen- und Einzelabruf gesetzt.
-      required:
-      - id
-      - version
-      - created_at
-      - updated_at
-      - allowed_actions
-      - project_id
-      - task_id
-      - run_id
-      - attempt_no
-      - task_revision
-      - kind
-      - label
-      - text
-      - link_ids
-      - review_status
-      - reported_by
-      - reviewed_at
-      - reviewed_by
-      - review_reason
-      - criterion_ids
-      - link_snapshot
-      description: Gemeldeter Nachweis. human_confirmed ist eine dokumentierte Eigentümerentscheidung, keine automatische Verifikation
-        einer externen Ressource. Die Referenzdaten bleiben als link_snapshot erhalten. Eine relevante spätere Änderung oder Entfernung
-        der verknüpften Ticketreferenz überträgt keine alte Bestätigung; sie invalidiert ihre Verwendbarkeit für aktuelle Abschlussregeln
-        und erfordert einen neuen Bericht beziehungsweise Review.
-    EvidenceRegister:
-      type: object
-      additionalProperties: false
-      properties:
-        task_id:
-          $ref: '#/components/schemas/Id'
-        task_revision:
-          type: integer
-          minimum: 1
-        run_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        attempt_no:
-          type:
-          - integer
-          - 'null'
-          minimum: 1
-        artifact:
-          $ref: '#/components/schemas/ArtifactCandidate'
-        criterion_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-      required:
-      - task_id
-      - task_revision
-      - artifact
-      description: Taskbezogene Meldung mit Text oder Linkreferenzen; optional Run/Attempt. Technische Principals erzeugen ausschließlich
-        reported. task_revision ist Pflicht; Pfad-/Body-/Projektzuordnung serverseitig prüfen.
-      allOf:
-      - if:
-          properties:
-            run_id:
-              type: string
-          required:
-          - run_id
-        then:
-          required:
-          - attempt_no
-          properties:
-            attempt_no:
-              type: integer
-              minimum: 1
-        else:
-          properties:
-            attempt_no:
-              type: 'null'
+      - subject_revision
     HistoryValue:
       oneOf:
       - type: object
@@ -7595,7 +5111,7 @@ components:
         custom_field_values:
           type: array
           maxItems: 50
-          description: Readable public ticket fields captured by this revision, including archived definitions.
+          description: Redigierter Stand der Ressource zum Zeitpunkt der Revision.
           items:
             type: object
             additionalProperties: false
@@ -8265,17 +5781,9 @@ components:
           $ref: '#/components/schemas/Id'
         project_id:
           $ref: '#/components/schemas/Id'
-        task_id:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
         topic_id:
           anyOf:
           - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        task_key:
-          anyOf:
-          - type: string
           - type: 'null'
         title:
           type: string
@@ -8294,8 +5802,6 @@ components:
       required:
       - id
       - project_id
-      - task_id
-      - task_key
       - title
       - agent_profile_name
       - state
@@ -8305,6 +5811,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        open_tasks:
+          type: integer
+          minimum: 0
+          description: Offene Blattaufgaben im sichtbaren Umfang. Die ungefilterte Eigentümeransicht schließt den persönlichen Eingang ein.
         projects:
           type: array
           items:
@@ -8320,11 +5830,12 @@ components:
         computed_at:
           $ref: '#/components/schemas/DateTime'
       required:
+      - open_tasks
       - projects
       - active_runs
       - problem_runs
       - computed_at
-      description: Kompakte Übersicht über offene Tickets, aktive manuelle Agentenläufe und echte Laufprobleme.
+      description: Kompakte Übersicht über offene Blattaufgaben, aktive manuelle Agentenläufe und echte Laufprobleme.
     PluginState:
       type: string
       enum:
@@ -9590,46 +7101,6 @@ components:
       - next_cursor
       - has_more
       description: Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export.
-    BoardPage:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Board'
-          maxItems: 100
-        next_cursor:
-          anyOf:
-          - $ref: '#/components/schemas/Cursor'
-          - type: 'null'
-        has_more:
-          type: boolean
-      required:
-      - items
-      - next_cursor
-      - has_more
-      description: Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export.
-    TaskPage:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Task'
-          maxItems: 100
-        next_cursor:
-          anyOf:
-          - $ref: '#/components/schemas/Cursor'
-          - type: 'null'
-        has_more:
-          type: boolean
-      required:
-      - items
-      - next_cursor
-      - has_more
-      description: Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export.
     RunPage:
       type: object
       additionalProperties: false
@@ -9638,26 +7109,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Run'
-          maxItems: 100
-        next_cursor:
-          anyOf:
-          - $ref: '#/components/schemas/Cursor'
-          - type: 'null'
-        has_more:
-          type: boolean
-      required:
-      - items
-      - next_cursor
-      - has_more
-      description: Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export.
-    EvidencePage:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Evidence'
           maxItems: 100
         next_cursor:
           anyOf:
@@ -9916,26 +7367,6 @@ components:
       - next_cursor
       - has_more
       description: T3-Offsetseite des gebundenen Projekts; archived Threads sind in T3 v0.1.11 nicht Teil von t3_thread_list.
-    CustomFieldDefinitionPage:
-      type: object
-      additionalProperties: false
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/CustomFieldDefinition'
-          maxItems: 100
-        next_cursor:
-          anyOf:
-          - $ref: '#/components/schemas/Cursor'
-          - type: 'null'
-        has_more:
-          type: boolean
-      required:
-      - items
-      - next_cursor
-      - has_more
-      description: Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export.
     UiEventPage:
       type: object
       additionalProperties: false
@@ -9991,69 +7422,8 @@ components:
       - schema
       - values
       - redacted_fields
-    ArtifactKind:
-      oneOf:
-      - type: string
-        enum:
-        - test_report
-        - document
-        - review
-        - note
-      - type: string
-        pattern: ^[a-z][a-z0-9_-]*(?:[.][a-z][a-z0-9_-]*)+$
-        maxLength: 160
-      description: Art einer gemeldeten Information oder eines Links; keine von Falkenwarte ausgeführte Codeprüfung.
     UiChange:
       $ref: schemas/ui-change.schema.json
-    CriterionEvidenceAttach:
-      type: object
-      additionalProperties: false
-      properties:
-        evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 1
-          maxItems: 100
-      required:
-      - evidence_ids
-      description: Meldungen müssen zur Aufgabe und Kriterienfassung passen. Verknüpfen ergibt höchstens reported, niemals human_confirmed.
-    CriterionReview:
-      type: object
-      additionalProperties: false
-      properties:
-        decision:
-          type: string
-          enum:
-          - human_confirmed
-          - rejected
-        evidence_ids:
-          type: array
-          items:
-            $ref: '#/components/schemas/Id'
-          minItems: 0
-          maxItems: 100
-        reason:
-          type: string
-          minLength: 1
-          maxLength: 2000
-      required:
-      - decision
-      - evidence_ids
-      - reason
-      description: Mensch bestätigt die fachliche Erfüllung anhand gemeldeter Informationen. Keine behauptete unabhängige Codeprüfung.
-        Nur Owner, kein technischer Agent kann diesen Zustand setzen.
-      allOf:
-      - if:
-          properties:
-            decision:
-              const: human_confirmed
-          required:
-          - decision
-        then:
-          properties:
-            evidence_ids:
-              minItems: 1
     T3ExecutionTarget:
       oneOf:
       - type: object
@@ -10101,39 +7471,6 @@ components:
         beim Replay den gespeicherten T3-Wert. Bei einer expliziten Providerinstanz friert Falkenwarte Instanz-ID und Modell ein und
         sendet sie als modelSelection an T3. Eine Reasoning-Auswahl ist optional und gilt nur für explizite Providerinstanzen; sie wird
         auf eine einzelne String-Option in modelSelection.options abgebildet. Alte Profile ohne Reasoning-Auswahl bleiben gültig.
-    EvidenceReview:
-      type: object
-      additionalProperties: false
-      properties:
-        decision:
-          type: string
-          enum:
-          - human_confirmed
-          - rejected
-        reason:
-          type: string
-          maxLength: 2000
-          minLength: 1
-      required:
-      - decision
-      - reason
-      description: Nur Eigentümer. Bestätigt die bewertete Meldung und ihre unveränderte Revision.
-    TicketReceipt:
-      type: object
-      additionalProperties: false
-      properties:
-        task_id:
-          $ref: '#/components/schemas/Id'
-        task_version:
-          type: integer
-          minimum: 1
-        action_id:
-          $ref: '#/components/schemas/Id'
-      required:
-      - task_id
-      - task_version
-      - action_id
-      description: Bestätigung eines direkt angelegten Tickets. Es wird dadurch kein Agent gestartet.
     TaskLinkKind:
       type: string
       enum:
@@ -10352,7 +7689,7 @@ components:
       - deleted_at
       - history
       - allowed_actions
-      description: Plugin-eigene Notiz zu einem existierenden Ticketlink. Änderungen und Entfernen bleiben als lokale Revisionen erhalten.
+      description: Plugin-eigene Notiz zu einem existierenden Aufgabenlink. Änderungen und Entfernen bleiben als lokale Revisionen erhalten.
     LinkNotePage:
       type: object
       additionalProperties: false
@@ -10524,7 +7861,7 @@ components:
           $ref: '#/components/schemas/Id'
         kind:
           type: string
-          enum: [milestone, task]
+          const: task
         parent_id:
           anyOf:
           - $ref: '#/components/schemas/Id'
@@ -10535,7 +7872,7 @@ components:
           maxLength: 300
         description:
           type: string
-          maxLength: 30000
+          maxLength: 50000
         position:
           type: integer
           minimum: 0
@@ -10567,7 +7904,51 @@ components:
           anyOf:
           - $ref: '#/components/schemas/DateTime'
           - type: 'null'
-      required: [id, kind, parent_id, title, description, position, progress, content_version, approved_version, is_approved, approved_at, approved_by, created_at, updated_at, completed_at]
+        depends_on:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+        blocked_by:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+        blocks:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+        has_children:
+          type: boolean
+        leaf_count:
+          type: integer
+          minimum: 0
+        done_count:
+          type: integer
+          minimum: 0
+      required:
+      - id
+      - kind
+      - parent_id
+      - title
+      - description
+      - position
+      - progress
+      - content_version
+      - approved_version
+      - is_approved
+      - approved_at
+      - approved_by
+      - created_at
+      - updated_at
+      - completed_at
+      - depends_on
+      - blocked_by
+      - blocks
+      - has_children
+      - leaf_count
+      - done_count
     TopicPlan:
       type: object
       additionalProperties: false
@@ -10579,8 +7960,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TopicPlanNode'
-          maxItems: 500
-      required: [version, nodes]
+        self:
+          $ref: '#/components/schemas/TopicPlanNode'
+      required:
+      - version
+      - nodes
+      - self
     TopicFeedback:
       type: object
       additionalProperties: false
@@ -10732,7 +8117,7 @@ components:
         analysis:
           type: object
           propertyNames:
-            pattern: '^[a-z][a-z0-9_]{0,47}$'
+            pattern: ^[a-z][a-z0-9_]{0,47}$
           additionalProperties:
             type: string
             maxLength: 30000
@@ -10754,7 +8139,45 @@ components:
           items:
             $ref: '#/components/schemas/TopicRunSummary'
           maxItems: 100
-      required: [id, version, created_at, updated_at, project_id, topic_type_id, topic_type_snapshot, title, description, work_order, state, agent_profile_id, analysis_instructions, analysis, plan, feedback, artifacts, runs]
+        relations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                $ref: '#/components/schemas/Id'
+              title:
+                type: string
+              parent_id:
+                type:
+                - string
+                - 'null'
+                format: uuid
+            required:
+            - id
+            - title
+            - parent_id
+      required:
+      - id
+      - version
+      - created_at
+      - updated_at
+      - project_id
+      - topic_type_id
+      - topic_type_snapshot
+      - title
+      - description
+      - work_order
+      - state
+      - agent_profile_id
+      - analysis_instructions
+      - analysis
+      - plan
+      - feedback
+      - artifacts
+      - runs
+      - relations
     TopicSummary:
       type: object
       additionalProperties: false
@@ -10793,10 +8216,14 @@ components:
           - type: 'null'
         plan:
           $ref: '#/components/schemas/TopicPlan'
+        matched_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
         open_count:
           type: integer
           minimum: 0
-      required: [id, version, created_at, updated_at, project_id, topic_type_id, title, description, work_order, state, agent_profile_id, plan, open_count]
+      required: [id, version, created_at, updated_at, project_id, topic_type_id, title, description, work_order, state, agent_profile_id, plan, open_count, matched_ids]
     TopicEnvelope:
       type: object
       additionalProperties: false
@@ -10902,9 +8329,6 @@ components:
       type: object
       additionalProperties: false
       properties:
-        kind:
-          type: string
-          enum: [milestone, task]
         title:
           type: string
           minLength: 1
@@ -10919,7 +8343,13 @@ components:
         position:
           type: integer
           minimum: 0
-      required: [kind, title]
+        depends_on:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+      required:
+      - title
     TopicPlanUpdateRequest:
       type: object
       additionalProperties: false
@@ -10943,13 +8373,26 @@ components:
         expected_content_version:
           type: integer
           minimum: 1
-      required: [expected_content_version]
+        depends_on:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+      required:
+      - expected_content_version
       anyOf:
-      - required: [title]
-      - required: [description]
-      - required: [parent_id]
-      - required: [position]
-      - required: [progress]
+      - required:
+        - title
+      - required:
+        - description
+      - required:
+        - parent_id
+      - required:
+        - position
+      - required:
+        - progress
+      - required:
+        - depends_on
     TopicPlanApproveRequest:
       type: object
       additionalProperties: false
@@ -11086,16 +8529,8 @@ components:
             - string
             - 'null'
             format: uuid
-        required: [kind]
-      - type: object
-        additionalProperties: false
-        properties:
-          kind:
-            type: string
-            const: milestone
-          node_id:
-            $ref: '#/components/schemas/Id'
-        required: [kind, node_id]
+        required:
+        - kind
       - type: object
         additionalProperties: false
         properties:
@@ -11104,7 +8539,9 @@ components:
             const: task
           node_id:
             $ref: '#/components/schemas/Id'
-        required: [kind, node_id]
+        required:
+        - kind
+        - node_id
     TopicRunRequest:
       type: object
       additionalProperties: false
@@ -11184,27 +8621,3 @@ components:
       - kind
       description: Name und kind sind Pflichtfelder. Collections erscheinen in stabiler Erfassungsreihenfolge; keine frei konfigurierbare
         Position.
-    InitialLinkCollection:
-      type: object
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-          maxLength: 100
-          minLength: 1
-        kind:
-          type: string
-          enum:
-          - source
-          - delivery
-          - reference
-        links:
-          type: array
-          items:
-            $ref: '#/components/schemas/TaskLinkWrite'
-          minItems: 0
-          maxItems: 100
-      required:
-      - name
-      - kind
-      - links

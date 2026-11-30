@@ -13,7 +13,7 @@
 | Installation, Konfiguration oder Wiederherstellung | Die ausführbaren Schritte im [Betriebshandbuch](OPERATIONS.md) anpassen. |
 | Eine Architekturentscheidung mit bleibenden Konsequenzen | Entscheidung und Gründe im [ADR-Verzeichnis](DECISIONS.md) festhalten. Wird eine Entscheidung ersetzt, auf ihren Nachfolger verweisen. |
 
-Ändert sich zum Beispiel die Bedingung für den Abschluss eines Tickets, gehört die Antwort auf „Wann darf ich abschließen?“ zur Ticketanleitung und zum Lebenszyklus von WorkManagement. Wie dieser Übergang in der Oberfläche getestet wird, gehört zum entsprechenden Browserfall. Ein Testergebnis mit Datum und Commit gehört zum Prüflauf.
+Ändert sich zum Beispiel die Bedingung für den Abschluss einer Aufgabe, gehört die Antwort auf „Wann darf ich abschließen?“ zur Aufgabenanleitung und zum Lebenszyklus von WorkManagement. Wie dieser Übergang in der Oberfläche getestet wird, gehört zum entsprechenden Browserfall. Ein Testergebnis mit Datum und Commit gehört zum Prüflauf.
 
 ## Lokal lesen und prüfen
 

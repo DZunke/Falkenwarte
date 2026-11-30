@@ -181,7 +181,7 @@ export default function ProjectBindingDialog({ connectionId, remoteProject, proj
 
         {!createdProject && mode === 'new' && <div className="grid gap-4">
           <div className="space-y-1.5"><Label htmlFor="binding-project-name">Projektname</Label><Input id="binding-project-name" aria-label="Projektname" value={projectName} maxLength={140} disabled={bind.isPending} onChange={(event) => { const value = event.target.value; setProjectName(value); if (!slugEdited) setProjectSlugValue(projectSlug(value)); setErrorMessage(undefined) }} /></div>
-          <div className="space-y-1.5"><Label htmlFor="binding-project-slug">Kurzname</Label><Input id="binding-project-slug" aria-label="Kurzname" value={projectSlugValue} maxLength={63} disabled={bind.isPending} onChange={(event) => { setSlugEdited(true); setProjectSlugValue(event.target.value); setErrorMessage(undefined) }} /><p className="text-xs text-muted-foreground">Wird für Ticketkennungen verwendet. Erlaubt sind Kleinbuchstaben, Zahlen und Bindestriche.</p></div>
+          <div className="space-y-1.5"><Label htmlFor="binding-project-slug">Kurzname</Label><Input id="binding-project-slug" aria-label="Kurzname" value={projectSlugValue} maxLength={63} disabled={bind.isPending} onChange={(event) => { setSlugEdited(true); setProjectSlugValue(event.target.value); setErrorMessage(undefined) }} /><p className="text-xs text-muted-foreground">Erlaubt sind Kleinbuchstaben, Zahlen und Bindestriche.</p></div>
         </div>}
 
         {errorMessage && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{errorMessage}</div>}

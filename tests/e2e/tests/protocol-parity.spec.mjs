@@ -16,14 +16,14 @@ test('A13 identical agent mutations and conflict semantics over JSON and MCP', a
       const projects = await owner.get('/projects');
       expect(projects.response.status()).toBe(200);
       expect(projects.data.items).toHaveLength(0);
-      expect((await owner.get('/tasks/' + previousTaskId)).response.status()).toBe(404);
+      expect((await owner.get('/topics/' + previousTaskId)).response.status()).toBe(404);
     }
     const project = await owner.createProject({ name: 'Gemeinsame Fachregeln' });
     const issued = await owner.createTechnicalToken({
-      label: 'Prüfender Agent', projectIds: [project.id], capabilities: ['tasks.read', 'tasks.write'],
+      label: 'Prüfender Agent', projectIds: [project.id], capabilities: ['topics.read', 'topics.write'],
     });
     const task = await owner.createTask(project.id, { title: 'Ausgangszustand' });
-    const before = (await owner.get('/tasks/' + task.id)).data;
+    const before = await owner.getTask(task.id);
     const http = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: 'Bearer ' + issued.token } });
     const mcp = await createAgentSimulator(baseURL, issued.token);
     try {
@@ -31,13 +31,13 @@ test('A13 identical agent mutations and conflict semantics over JSON and MCP', a
       expect(names.some((name) => name.startsWith('approvals_decide'))).toBe(false);
       async function mutate(key, title) {
         if (transport === 'http') {
-          const response = await http.patch('/api/v1/tasks/' + task.id, {
+          const response = await http.patch('/api/v1/topics/' + task.id, {
             headers: { 'If-Match': '"' + before.version + '"', 'Idempotency-Key': key }, data: { title },
           });
           return { status: response.status(), data: await response.json() };
         }
-        const result = await mcp.agent.call('tasks_update', {
-          task_id: task.id, client_request_id: key, expected_version: before.version, title,
+        const result = await mcp.agent.call('topics_update', {
+          topic_id: task.id, client_request_id: key, expected_version: before.version, title,
         });
         return { status: result.isError ? result.structuredContent.status : 200, data: result.structuredContent };
       }
@@ -49,12 +49,12 @@ test('A13 identical agent mutations and conflict semantics over JSON and MCP', a
       const stale = await mutate(randomUUID(), 'Überholter Inhalt');
       expect(stale.status).toBe(412);
       expect(stale.data.code).toBe('version_conflict');
-      const history = await owner.get('/history?resource_type=task&resource_id=' + task.id);
+      const history = await owner.get('/history?resource_type=topic&resource_id=' + task.id);
       const revisions = history.data.items.filter((revision) => revision.actor.kind === 'agent');
       expect(revisions).toHaveLength(1);
       const titleChange = revisions[0].changes.find((item) => item.path === '/title');
-      const outcome = { title: updated.data.title, version: updated.data.version - before.version,
-        status: updated.data.status_category, titleChange, conflict: stale.data.code, actor: revisions[0].actor.kind };
+      const outcome = { title: updated.data.topic.title, version: updated.data.topic.version - before.version,
+        status: updated.data.topic.state, titleChange, conflict: stale.data.code, actor: revisions[0].actor.kind };
       return { taskId: task.id, outcome };
     } finally {
       await mcp.close();

@@ -42,7 +42,6 @@ test('A28 scoped MCP agents register source and result links without fetching or
   test.info().annotations.push({ type: 'scenario', description: 'E22' });
 
   const project = await ownerApi.createProject({ name: 'A28 Ticketlink-Abnahme' });
-  await ownerApi.ensureDefaultBoard(project.id);
   const taskTitle = 'A28 Quelle und Ergebnis verknüpfen';
   const task = await ownerApi.createTask(project.id, {
     title: taskTitle,
@@ -52,7 +51,7 @@ test('A28 scoped MCP agents register source and result links without fetching or
   const token = await ownerApi.createTechnicalToken({
     label: agentLabel,
     projectIds: [project.id],
-    capabilities: ['tasks.read', 'tasks.links.write'],
+    capabilities: ['topics.read', 'tasks.links.write'],
   });
   const simulator = await createAgentSimulator(baseURL, token.token);
 
@@ -114,7 +113,7 @@ test('A28 scoped MCP agents register source and result links without fetching or
     }
 
     const beforeInvalidLinks = await ownerApi.get(`/tasks/${task.id}/link-collections`);
-    const beforeInvalidTask = await ownerApi.get(`/tasks/${task.id}`);
+    const beforeInvalidTask = await ownerApi.get(`/topics/${task.id}`);
     expect(beforeInvalidLinks.response.status()).toBe(200);
     expect(beforeInvalidTask.response.status()).toBe(200);
     const invalidSchema = await simulator.agent.callRaw('tasks_link_register', {
@@ -141,25 +140,23 @@ test('A28 scoped MCP agents register source and result links without fetching or
     expectToolFailure(embeddedCredentials);
 
     const afterInvalidLinks = await ownerApi.get(`/tasks/${task.id}/link-collections`);
-    const afterInvalidTask = await ownerApi.get(`/tasks/${task.id}`);
+    const afterInvalidTask = await ownerApi.get(`/topics/${task.id}`);
     expect(afterInvalidLinks.response.status()).toBe(200);
     expect(afterInvalidTask.response.status()).toBe(200);
     expect(afterInvalidLinks.data).toEqual(beforeInvalidLinks.data);
-    expect(afterInvalidTask.data.version).toBe(beforeInvalidTask.data.version);
+    expect(afterInvalidTask.data.topic.version).toBe(beforeInvalidTask.data.topic.version);
 
     const browserRequestsToCanary = [];
     ownerPage.on('request', (request) => {
       if (request.url() === fetchCanaryUrl) browserRequestsToCanary.push(request.url());
     });
-    await ownerPage.goto(`/#/project/${project.id}/board?task=${task.id}`);
+    await ownerPage.goto(`/#/topics/${task.id}`);
     await expect(ownerPage.getByRole('heading', { name: taskTitle, exact: true })).toBeVisible();
-    const linksSection = ownerPage.getByRole('heading', { name: 'Link-Sammlungen' }).locator('xpath=ancestor::section[1]');
-    await expect(linksSection.getByText('Ausgangsquellen', { exact: true })).toBeVisible();
-    await expect(linksSection.getByText('Ergebnisse', { exact: true })).toBeVisible();
-    await expect(linksSection.locator(`a[href="${sourceUrl}"]`)).toContainText('Ausgangsissue');
-    await expect(linksSection.locator(`a[href="${fetchCanaryUrl}"]`)).toContainText('Änderungsentwurf');
-    await expect(linksSection.getByText(sourceUrl, { exact: true })).toBeVisible();
-    await expect(linksSection.getByText(fetchCanaryUrl, { exact: true })).toBeVisible();
+    await ownerPage.getByRole('button', { name: 'Ausarbeitung', exact: true }).click();
+    const linksSection = ownerPage.locator('details').filter({ has: ownerPage.locator('summary', { hasText: 'Quellen' }) });
+    await linksSection.locator('summary').click();
+    await expect(linksSection.getByRole('link', { name: 'Ausgangsissue' })).toHaveAttribute('href', sourceUrl);
+    await expect(linksSection.getByRole('link', { name: 'Änderungsentwurf' })).toHaveAttribute('href', fetchCanaryUrl);
     expect(browserRequestsToCanary).toEqual([]);
 
     const t3 = await qaMocks.t3Journal();

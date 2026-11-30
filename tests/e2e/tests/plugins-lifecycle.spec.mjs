@@ -15,66 +15,13 @@ async function readUntil(ownerApi, route, matches, description, timeout = 45_000
   return current;
 }
 
-function expectInside(child, parent, description) {
-  expect(child.x, `${description}: links`).toBeGreaterThanOrEqual(parent.x - 1);
-  expect(child.y, `${description}: oben`).toBeGreaterThanOrEqual(parent.y - 1);
-  expect(child.x + child.width, `${description}: rechts`).toBeLessThanOrEqual(parent.x + parent.width + 1);
-  expect(child.y + child.height, `${description}: unten`).toBeLessThanOrEqual(parent.y + parent.height + 1);
-}
-
-async function reachPluginTabAtViewport(ownerPage, width, height) {
-  await ownerPage.setViewportSize({ width, height });
-  const sheet = ownerPage.locator('[data-slot="sheet-content"]');
-  const tablist = ownerPage.getByRole('tablist');
-  const pluginTab = tablist.getByRole('tab', { name: 'Linknotizen', exact: true });
-  await expect(sheet).toBeVisible();
-  await expect(tablist).toBeVisible();
-  await expect(pluginTab).toBeVisible();
-  await tablist.getByRole('tab', { name: 'Details', exact: true }).click();
-  await expect(pluginTab).toHaveAttribute('aria-selected', 'false');
-
-  const listBounds = await tablist.boundingBox();
-  const pointerX = listBounds.x + listBounds.width / 2;
-  const pointerY = listBounds.y + listBounds.height / 2;
-  const metrics = () => tablist.evaluate((element) => ({
-    scrollLeft: element.scrollLeft,
-    maxScroll: element.scrollWidth - element.clientWidth,
-  }));
-
-  const pageScrollBefore = await ownerPage.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
-  let position = await metrics();
-  await ownerPage.mouse.move(pointerX, pointerY);
-  if (position.scrollLeft > 0) {
-    await ownerPage.mouse.wheel(-position.scrollLeft - 64, 0);
-    await expect.poll(async () => (await metrics()).scrollLeft).toBe(0);
-    position = await metrics();
-  }
-  if (width === 390) expect(position.maxScroll, 'Auf dem mobilen Viewport muss die Tablist horizontal scrollen.').toBeGreaterThan(1);
-  if (position.maxScroll > 1) {
-    await ownerPage.mouse.wheel(position.maxScroll - position.scrollLeft + 64, 0);
-    await expect.poll(async () => (await metrics()).scrollLeft).toBeGreaterThanOrEqual(position.maxScroll - 1);
-  }
-
-  const viewport = ownerPage.viewportSize();
-  const sheetBounds = await sheet.boundingBox();
-  const currentListBounds = await tablist.boundingBox();
-  const tabBounds = await pluginTab.boundingBox();
-  expectInside(sheetBounds, { x: 0, y: 0, ...viewport }, 'Ticket-Sheet im Browser-Viewport');
-  expectInside(tabBounds, sheetBounds, 'Linknotizen im Ticket-Sheet');
-  expectInside(tabBounds, currentListBounds, 'Linknotizen im eigenen Tablist-Viewport');
-  expectInside(currentListBounds, sheetBounds, 'Tablist im Ticket-Sheet');
-  expectInside(tabBounds, { x: 0, y: 0, ...viewport }, 'Linknotizen im Browser-Viewport');
-  const x = tabBounds.x + tabBounds.width / 2;
-  const y = tabBounds.y + tabBounds.height / 2;
-  const hitId = await ownerPage.evaluate(({ x: pointX, y: pointY }) => document.elementFromPoint(pointX, pointY)?.closest('[role="tab"]')?.id ?? null, { x, y });
-  expect(hitId).toBe(await pluginTab.getAttribute('id'));
-  await ownerPage.mouse.click(x, y);
-  await expect(pluginTab).toHaveAttribute('aria-selected', 'true');
-  const notesPanel = ownerPage.getByRole('tabpanel', { name: 'Linknotizen' });
-  await expect(notesPanel).toBeVisible();
-  await expect(notesPanel.getByRole('heading', { name: 'Linknotizen' })).toBeVisible();
-  const pageScrollAfter = await ownerPage.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
-  expect(pageScrollAfter).toEqual(pageScrollBefore);
+async function reachNotes(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await page.getByRole('button', { name: 'Ausarbeitung', exact: true }).click();
+  const sources = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Quellen' }) });
+  if (!(await sources.getAttribute('open') === '')) await sources.locator('summary').click();
+  await expect(sources.getByRole('heading', { name: 'Linknotizen' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 }
 
 async function openPlugin(ownerPage, pluginId) {
@@ -103,27 +50,23 @@ async function drainAndDeactivateInBrowser(ownerPage, ownerApi, pluginId) {
 test('A17 Linknotizen bleiben über Browser, API und MCP verfügbar und behalten Revisionen nach Deaktivierung', async ({ ownerApi, ownerPage, baseURL }) => {
   test.setTimeout(150_000);
   const project = await ownerApi.createProject({ name: 'A17 Linknotizen-Lifecycle' });
-  await ownerApi.ensureDefaultBoard(project.id);
-  const taskResult = await ownerApi.createTask(project.id, {
-    title: 'Lokale Notiz zu einer registrierten Quelle',
-    link_collections: [{
-      name: 'Quellen',
-      kind: 'reference',
-      links: [{ title: 'Abnahmekonzept', url: 'https://example.test/falkenwarte/acceptance', kind: 'documentation', relation: 'references' }],
-    }],
-  });
-  const task = await readUntil(ownerApi, `/tasks/${taskResult.id}`, (item) => Array.isArray(item.link_collection_ids), 'Das Ticket mit registriertem Link muss lesbar sein.');
-
+  const task = await ownerApi.createTask(project.id, { title: 'Lokale Notiz zu einer Quelle' });
+  const collection = await ownerApi.post(`/tasks/${task.id}/link-collections`, { name: 'Quellen', kind: 'source' }, { version: task.version });
+  expect(collection.response.status()).toBe(201);
+  const registered = await ownerApi.post(`/tasks/${task.id}/link-collections/${collection.data.id}/links`, {
+    title: 'Abnahmekonzept', url: 'https://example.test/falkenwarte/acceptance', kind: 'documentation', relation: 'source',
+  }, { version: collection.data.task_version });
+  expect(registered.response.status()).toBe(201);
   const activated = await activateInBrowser(ownerPage, ownerApi, LINK_NOTES);
   expect(activated.ui_contributions).toContainEqual(expect.objectContaining({ slot: 'task.tabs', component_id: 'link-notes.tab', label: 'Linknotizen' }));
 
-  await ownerPage.goto(`/#/project/${project.id}/board?task=${task.id}`);
+  await ownerPage.goto(`/#/topics/${task.id}`);
   await expect(ownerPage.getByRole('heading', { name: task.title })).toBeVisible();
-  await reachPluginTabAtViewport(ownerPage, 1440, 960);
-  await reachPluginTabAtViewport(ownerPage, 390, 844);
+  await reachNotes(ownerPage, 1440, 960);
+  await reachNotes(ownerPage, 390, 844);
   await ownerPage.setViewportSize({ width: 1440, height: 960 });
-  const notesPanel = ownerPage.getByRole('tabpanel', { name: 'Linknotizen' });
-  await notesPanel.getByLabel('Ticketlink').click();
+  const notesPanel = ownerPage.getByRole('region', { name: 'Linknotizen' });
+  await notesPanel.getByLabel('Link').click();
   await ownerPage.getByRole('option', { name: 'Abnahmekonzept', exact: true }).click();
   const originalNote = 'Diese Referenz enthält die fachlichen Prüfpunkte für die nächste Abnahme.';
   await notesPanel.getByRole('textbox', { name: 'Notiz', exact: true }).fill(originalNote);
@@ -133,7 +76,7 @@ test('A17 Linknotizen bleiben über Browser, API und MCP verfügbar und behalten
   const token = await ownerApi.createTechnicalToken({
     label: `A17 Linknotizen ${randomUUID().slice(0, 8)}`,
     projectIds: [project.id],
-    capabilities: ['tasks.read', 'links.notes.write'],
+    capabilities: ['topics.read', 'links.notes.write'],
   });
   const simulator = await createAgentSimulator(baseURL, token.token);
   try {
@@ -144,7 +87,7 @@ test('A17 Linknotizen bleiben über Browser, API und MCP verfügbar und behalten
     expect(listed.structuredContent.items).toHaveLength(1);
     expect(listed.structuredContent.items[0].note).toBe(originalNote);
 
-    const currentTask = (await ownerApi.get(`/tasks/${task.id}`)).data;
+    const currentTask = await ownerApi.getTask(task.id);
     const updatedNote = 'Die Referenz bleibt lokal; externe Inhalte werden nicht geladen.';
     const updated = await simulator.agent.call('link_note_update', {
       task_id: task.id,
@@ -175,8 +118,8 @@ test('A17 Linknotizen bleiben über Browser, API und MCP verfügbar und behalten
     expect(retained.response.status(), JSON.stringify(retained.data)).toBe(200);
     expect(retained.data.items[0].note).toBe(updatedNote);
     expect(retained.data.items[0].history.map((entry) => entry.change)).toEqual(['created', 'updated']);
-    await ownerPage.goto(`/#/project/${project.id}/board?task=${task.id}`);
-    await ownerPage.getByRole('tab', { name: 'Linknotizen' }).click();
+    await ownerPage.goto(`/#/topics/${task.id}`);
+    await reachNotes(ownerPage, 1440, 960);
     await expect(ownerPage.getByText('Erweiterung deaktiviert · Notizen bleiben lesbar')).toBeVisible();
     await expect(ownerPage.getByText(updatedNote, { exact: true })).toBeVisible();
     await expect(ownerPage.getByRole('button', { name: 'Notiz bearbeiten' })).toHaveCount(0);
@@ -249,21 +192,14 @@ test('A18 T3-Bridge-Drain sperrt neue Starts, hält aktive Runs beobachtbar und 
   const connection = await createT3Connection(ownerApi, ownerPage, baseURL, qaMocks, 'A18 Bridge-Lifecycle');
   const projectA = await ownerApi.createProject({ name: 'A18 Aktiver Lauf' });
   const projectB = await ownerApi.createProject({ name: 'A18 Gesperrter Start' });
-  for (const project of [projectA, projectB]) await ownerApi.ensureDefaultBoard(project.id);
   const bindingA = await bindProject(ownerApi, projectA, connection.id);
   await bindProject(ownerApi, projectB, connection.id);
   const profileA = await createProfile(ownerApi, 'A18 Aktive Rolle', projectA, connection.id);
   const profileB = await createProfile(ownerApi, 'A18 Neue Rolle', projectB, connection.id);
-  const readyA = (await ownerApi.get(`/projects/${projectA.id}/statuses`)).data.items.find((status) => status.category === 'ready');
-  const readyB = (await ownerApi.get(`/projects/${projectB.id}/statuses`)).data.items.find((status) => status.category === 'ready');
-  const taskA = await ownerApi.createTask(projectA.id, { title: 'A18 laufender T3-Auftrag', status_id: readyA.id });
-  const taskB = await ownerApi.createTask(projectB.id, { title: 'A18 neuer T3-Auftrag', status_id: readyB.id });
-  const runTask = (await ownerApi.get(`/tasks/${taskA.id}`)).data;
+  const taskA = await ownerApi.approveTask(await ownerApi.createTask(projectA.id, { title: 'Aktiver T3-Auftrag' }));
+  const taskB = await ownerApi.approveTask(await ownerApi.createTask(projectB.id, { title: 'Neuer T3-Auftrag' }));
   await qaMocks.setT3Scenario('run_pending');
-  const acceptedRun = await ownerApi.post(`/tasks/${taskA.id}/runs`, {
-    agent_profile_id: profileA.id,
-    task_revision: runTask.version,
-  }, { version: runTask.version });
+  const acceptedRun = await ownerApi.startTask(taskA, profileA.id);
   expect(acceptedRun.response.status(), JSON.stringify(acceptedRun.data)).toBe(202);
   const runId = acceptedRun.data.run_id ?? acceptedRun.data.resource?.id;
   expect(runId).toBeTruthy();
@@ -310,11 +246,7 @@ test('A18 T3-Bridge-Drain sperrt neue Starts, hält aktive Runs beobachtbar und 
   await ownerApi.waitForSucceededAction(recheckDrain.action_id, 'Die erneute Drain-Prüfung muss abgeschlossen sein, bevor eine andere Drain-Policy angefordert wird.');
   bridge = await readUntil(ownerApi, `/plugins/${T3_BRIDGE}`, (plugin) => plugin.state === 'draining' && plugin.active_run_count === 1, 'Der Browser-Drain darf einen extern aktiven Run nicht als beendet werten.');
 
-  const blockedTask = (await ownerApi.get(`/tasks/${taskB.id}`)).data;
-  const blockedStart = await ownerApi.post(`/tasks/${taskB.id}/runs`, {
-    agent_profile_id: profileB.id,
-    task_revision: blockedTask.version,
-  }, { version: blockedTask.version });
+  const blockedStart = await ownerApi.startTask(taskB, profileB.id);
   expect(blockedStart.response.status(), JSON.stringify(blockedStart.data)).toBe(409);
   expect(blockedStart.data.code).toBe('capability_unavailable');
   const launchJournal = await qaMocks.t3Journal();

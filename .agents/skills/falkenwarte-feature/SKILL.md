@@ -1,6 +1,6 @@
 ---
 name: falkenwarte-feature
-description: Ändere eine Fachregel oder öffentliche Operation im Falkenwarte-Quellbaum. Nutze diesen Skill für Themen, Tickets, Modulgrenzen, Symfony-DI, DBAL und den Weg vom OpenAPI-Vertrag zum React-Client.
+description: Ändere eine Fachregel oder öffentliche Operation im Falkenwarte-Quellbaum. Nutze diesen Skill für Aufgaben, Modulgrenzen, Symfony-DI, DBAL und den Weg vom OpenAPI-Vertrag zum React-Client.
 ---
 
 # Eine Funktion in Falkenwarte ändern
@@ -9,9 +9,9 @@ description: Ändere eine Fachregel oder öffentliche Operation im Falkenwarte-Q
 
 Ordne die Regel einem Fachkontext zu. Ein Application-Port im aufrufenden Kontext beschreibt, was dieser von einem anderen Modul braucht. So definiert AgentCatalog den Port für betroffene Runs, Orchestration implementiert ihn. Für eine separat aktivierbare Fähigkeit zeigen die Linknotizen den Weg über Manifest, Migration, UI-Beitrag und MCP-Werkzeug. [Context Map](../../../docs/domain/CONTEXT_MAP.md) · [RunImpactPort](../../../src/AgentCatalog/Application/RunImpactPort.php) · [Linknotizen](../../../packages/link-notes/manifest.json)
 
-Themen, Themenarten, Analyseabschnitte, Plan-Knoten, Feedback und Bildfassungen gehören zu `WorkManagement`. Themenläufe und ihre T3-Übergabe gehören zu `Orchestration`. Halte die Themenausarbeitung getrennt von Planfreigaben: Abschnittstext ist bearbeitbarer Arbeitsstand; die Freigabe bindet nur den aktuellen Inhalt eines Meilenstein- oder Task-Knotens. Eine Änderung an einem Kind-Task invalidiert dessen und die ausdrückliche Meilensteinfreigabe des Elternknotens, aber nicht die Freigaben von Geschwister-Tasks.
+Aufgaben, Aufgabentypen, Feedback, Bildfassungen und Abhängigkeiten gehören zu WorkManagement. TaskTree berechnet Freigabe und Fortschritt von unten nach oben. Die Graphprüfung verknüpft Start und Abschluss jeder Aufgabe mit Elternpunkt und Voraussetzungen. Orchestration erhält für jeden manuellen Lauf einen eingefrorenen Teilbaum. Prüfe bei einer Regeländerung auch Verschiebungen zwischen Zweigen, gegenseitige Abhängigkeiten sowie zwei Schreibversuche mit derselben Revision.
 
-Ein Topic kann ohne Projekt angelegt werden. Für technische Principals sind `topics.capture`, `topics.read` und `topics.write` getrennte Fähigkeiten; reine Erfassung darf keine Inbox-Lese- oder Listenberechtigung eröffnen. Lesen und Schreiben bleiben an die Projektfreigabe gebunden. Plan- und Bildfreigabe sowie T3-Start sind Owner-Aktionen und werden nicht als Agenten-MCP-Operation veröffentlicht.
+Eine Aufgabe kann ohne Projekt angelegt werden. Für technische Principals sind `topics.capture`, `topics.read` und `topics.write` getrennte Fähigkeiten; reine Erfassung darf keine Inbox-Lese- oder Listenberechtigung eröffnen. Lesen und Schreiben bleiben an die Projektfreigabe gebunden. Plan- und Bildfreigabe sowie T3-Start sind Owner-Aktionen und werden nicht als Agenten-MCP-Operation veröffentlicht.
 
 Injiziere Abhängigkeiten im Konstruktor. Der Symfony-Container erkennt `OperationHandler` und Pluginverträge anhand ihrer Interfaces. Für einen DBAL-Adapter kann `#[AsAlias]` den Application-Port an die Implementierung binden. Benannte Clients und skalare Werte erhalten ihren konkreten Dienst oder Parameter über `#[Autowire]`. [Servicekonfiguration](../../../config/services.php)
 
@@ -23,7 +23,7 @@ Fasse zusammengehörige Schreibvorgänge mit `Store::atomic()` zusammen, damit O
 
 Beschreibe neue HTTP-Operationen in OpenAPI mit Ein- und Ausgabe, Zugriff und Schreibbedingungen. Der RouteLoader erzeugt die Routen. Für ein benötigtes MCP-Werkzeug verweist der Toolkatalog auf dieselbe Operation. So durchlaufen beide Einstiege denselben Gateway und Application-Handler. Owner-only-Aktionen wie das Starten eines Runs werden nicht als MCP-Werkzeug angeboten. [OpenAPI](../../../contracts/openapi.yaml) · [MCP-Katalog](../../../contracts/mcp-tools.json) · [Gateway](../../../src/Presentation/Gateway.php)
 
-Bildanhänge sind versionierte PNG-, JPEG-, WebP- oder GIF-Binärdaten bis 4 MiB; SVG ist ausgeschlossen. Lesen und Abruf folgen dem aktuellen Projektzugriff des Themas, während Themen ohne Projekt Owner-only bleiben. Jede Bildfassung erhält eine eigene Owner-Prüfung. Ein Projektexport enthält bei aktivierter Option Bildmetadaten; Binärdaten gehören zur Vollsicherung.
+Bildanhänge unterstützen PNG, JPEG, WebP und GIF bis 4 MiB. Der Lesezugriff folgt der Projektzuordnung der Aufgabe. Bilder im persönlichen Eingang kann nur der Eigentümer abrufen. Jede Bildfassung erhält eine eigene Prüfung. Der Projektexport kann Bildmetadaten einschließen. Die Vollsicherung enthält auch die Bilddaten.
 
 Erzeuge nach Vertragsänderungen die React-Typen mit `npm --prefix frontend run generate:api` und nimm die generierte Änderung in denselben Commit auf. `make frontend-check` regeneriert die Typen und meldet Abweichungen zum Git-Index. [Generierter Clientvertrag](../../../frontend/src/generated/api.ts)
 

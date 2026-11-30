@@ -11,15 +11,9 @@ test('A20 restore restarts the single service and blocks T3 starts until invento
 
   try {
     const project = await ownerApi.createProject({ name: 'A20 Wiederherstellung' });
-    await ownerApi.ensureDefaultBoard(project.id);
-    const statuses = await ownerApi.get('/projects/' + project.id + '/statuses');
-    expect(statuses.response.status(), JSON.stringify(statuses.data)).toBe(200);
-    const readyStatus = statuses.data.items.find((status) => status.category === 'ready');
-    expect(readyStatus, 'A20 benötigt eine startbereite Ticketkategorie.').toBeTruthy();
     const originalTitle = 'Externer T3-Auftrag vor dem Sicherungsstand';
     const task = await ownerApi.createTask(project.id, {
       title: originalTitle,
-      status_id: readyStatus.id,
       description: 'Dieser fachliche Zustand muss nach dem SQLite-Restore erhalten bleiben.',
     });
 
@@ -74,11 +68,8 @@ test('A20 restore restarts the single service and blocks T3 starts until invento
     const profile = profileResponse.data;
 
     await qaMocks.setT3Scenario('run_pending');
-    const currentTask = (await ownerApi.get('/tasks/' + task.id)).data;
-    const runRequest = await ownerApi.post('/tasks/' + task.id + '/runs', {
-      agent_profile_id: profile.id,
-      task_revision: currentTask.version,
-    }, { version: currentTask.version });
+    const currentTask = await ownerApi.approveTask(task);
+    const runRequest = await ownerApi.startTask(currentTask, profile.id);
     expect(runRequest.response.status(), JSON.stringify(runRequest.data)).toBe(202);
     const runId = runRequest.data.run_id ?? runRequest.data.resource?.id;
     expect(runId).toBeTruthy();
@@ -128,8 +119,8 @@ test('A20 restore restarts the single service and blocks T3 starts until invento
     await ownerPage.getByRole('button', { name: 'Einstellungen speichern', exact: true }).click();
     await expect.poll(async () => (await ownerApi.get('/settings')).data.maintenance_mode).toBe(true);
 
-    const taskBeforeEdit = (await ownerApi.get('/tasks/' + task.id)).data;
-    const edited = await ownerApi.patch('/tasks/' + task.id, { title: 'Nach dem Backup geänderter Stand' }, { version: taskBeforeEdit.version });
+    const taskBeforeEdit = (await ownerApi.get('/topics/' + task.id)).data;
+    const edited = await ownerApi.patch('/topics/' + task.id, { title: 'Nach dem Backup geänderter Stand' }, { version: taskBeforeEdit.topic.version });
     expect(edited.response.status(), JSON.stringify(edited.data)).toBe(200);
     const lateExternal = await qaMocks.createExternalT3Activity({
       threadId: 'qa-external-thread-restore',
@@ -195,13 +186,10 @@ test('A20 restore restarts the single service and blocks T3 starts until invento
       return [bridgePlugin.state, bridgePlugin.active_run_count, bridgePlugin.unresolved_external_activity_count];
     }, { timeout: 30_000, message: 'Bekannter Run und unbekannte T3-Aktivität müssen den Bridge-Drain offen halten.' }).toEqual(['draining', 1, 1]);
 
-    const restoredTask = await ownerApi.get('/tasks/' + task.id);
+    const restoredTask = await ownerApi.get('/topics/' + task.id);
     expect(restoredTask.response.status()).toBe(200);
-    expect(restoredTask.data.title).toBe(originalTitle);
-    const blockedStart = await ownerApi.post('/tasks/' + task.id + '/runs', {
-      agent_profile_id: profile.id,
-      task_revision: restoredTask.data.version,
-    }, { version: restoredTask.data.version });
+    expect(restoredTask.data.topic.title).toBe(originalTitle);
+    const blockedStart = await ownerApi.startTask(restoredTask.data.topic, profile.id);
     expect(blockedStart.response.status(), JSON.stringify(blockedStart.data)).toBe(409);
     expect(blockedStart.data.code).toBe('recovery_inventory_required');
 

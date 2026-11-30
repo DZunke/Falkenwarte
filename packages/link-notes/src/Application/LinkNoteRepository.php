@@ -7,7 +7,7 @@ namespace Falkenwarte\LinkNotes\Application;
 interface LinkNoteRepository
 {
     /** @return list<array<string, mixed>> */
-    public function forTask(string $projectId, string $taskId): array;
+    public function forTask(string $taskId): array;
 
     /** @return array<string, mixed>|null */
     public function find(string $noteId): ?array;
