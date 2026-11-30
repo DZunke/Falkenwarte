@@ -1,6 +1,6 @@
 # Agent-Skill installieren
 
-Der Falkenwarte-Skill ist eine einzelne Markdown-Datei für Codex, Claude Code und andere Agenten, die Skills und MCP unterstützen. Er erklärt, wie ein Agent im beauftragten Zielprojekt den Ticketkontext liest und sein Ergebnis an Falkenwarte meldet. Du startest Agentenläufe selbst am Ticket.
+Der Falkenwarte-Skill ist eine einzelne Markdown-Datei für Codex, Claude Code und andere Agenten, die Skills und MCP unterstützen. Er erklärt, wie ein Agent ein beauftragtes Thema oder einen freigegebenen Planpunkt liest, bearbeitet und sein Ergebnis an Falkenwarte meldet. Du entscheidest über Planfreigaben und startest jeden Agentenlauf selbst.
 
 Du richtest zwei Dinge ein. Die Datei `SKILL.md` erklärt dem Agenten den Arbeitsablauf. Der MCP-Servereintrag und ein Token erlauben ihm, Falkenwarte zu erreichen und dort im Rahmen seiner Rechte zu arbeiten.
 
@@ -43,14 +43,18 @@ T3 muss die Datei im aktiven Projekt und in der Umgebung seines ausgewählten Pr
 
 ## MCP-Zugang einrichten
 
-Die T3-Verbindung erlaubt Falkenwarte, einen Agenten zu starten. Für den Rückweg braucht der Agent einen eigenen Zugang, damit er das Ticket lesen und sein Ergebnis an Falkenwarte melden kann.
+Die T3-Verbindung erlaubt Falkenwarte, einen Agenten zu starten. Für den Rückweg braucht der Agent einen eigenen Zugang, damit er Themen und Pläne im erlaubten Projekt lesen oder bearbeiten und sein Ergebnis an Falkenwarte melden kann.
 
 1. Öffne **Einstellungen → Technische Principals**. Gib unter **Tokenname** einen für dich erkennbaren Namen ein, etwa „Entwickler für Projekt A“.
-2. Wähle unter **Projektzugriff** die gewünschten Projekte. **Alle Projekte** schließt jedes künftig angelegte Falkenwarte-Projekt ein. Die Projektfreigabe der Agentrolle und der Zugriff dieses Tokens lassen sich unabhängig einstellen.
-3. Wähle unter **Berechtigungen** die Aufgaben, die der Agent ausführen darf. Für einen ersten Auftrag reichen **Tickets lesen**, **Aufträge lesen** und **Ergebnismeldungen senden**.
+2. Wähle unter **Projektzugriff** die Projekte, deren Themen der Agent lesen oder bearbeiten darf. **Alle Projekte** schließt jedes künftig angelegte Falkenwarte-Projekt ein. Die Projektfreigabe der Agentrolle und der Zugriff dieses Tokens lassen sich unabhängig einstellen.
+3. Wähle unter **Berechtigungen** die Aufgaben, die der Agent ausführen darf. Für eine reine Schnellerfassung genügt **Themen erfassen** (`topics.capture`); lass dafür die Projektwahl leer, wenn das Thema noch keinem Projekt zugeordnet ist. Dieser Token darf das erfasste Inbox-Thema danach nicht auflisten oder lesen.
 4. Klicke auf **Token ausstellen**. Erst jetzt erzeugt Falkenwarte den geheimen Wert und zeigt ihn einmal an. Kopiere ihn in deinen Passwortmanager und verwende ihn für die unten beschriebene Providerkonfiguration.
 
-Die drei Rechte für den ersten Auftrag heißen in der API `tasks.read`, `runs.read` und `runs.report`. Wenn der Agent selbst Tickets anlegen soll, gib ihm zusätzlich **Tickets bearbeiten** (`tasks.write`).
+Für eine Themenausarbeitung braucht der Agent **Themen lesen** (`topics.read`), **Themen und Pläne bearbeiten** (`topics.write`), **Aufträge lesen** (`runs.read`) und **Ergebnismeldungen senden** (`runs.report`). Wähle dafür die passenden Projektfreigaben. Soll der Agent ein Thema unabhängig von einem Run erfassen, braucht er zusätzlich **Themen erfassen** (`topics.capture`).
+
+**Alle Projekte** umfasst nur Themen, die einem vorhandenen oder künftigen Projekt zugeordnet sind. Ein Thema ohne Projekt bleibt owner-only und wird von keinem technischen Token gelistet oder gelesen.
+
+Planfreigaben und das Starten von Agentenläufen bleiben Eigentümerhandlungen in Falkenwarte. Ein Agenten-Token kann keine Freigaben erteilen oder T3-Aufträge starten. Für vorhandene Ticketabläufe kannst du weiterhin **Tickets lesen** und **Nachweise melden** vergeben.
 
 ### Codex
 
@@ -122,10 +126,10 @@ Bei einer privaten Zertifizierungsstelle benötigt der Provider ihr öffentliche
 
 ## Verbindung im Zielprojekt prüfen
 
-Öffne das Board in Falkenwarte. Kopiere aus der Adresse die Projekt-ID zwischen `/project/` und `/board`. Ersetze in diesem Text `<Projekt-ID>` durch die kopierte ID und sende ihn im neuen T3-Thread mit der Providerinstanz deiner Agentrolle.
+Öffne in Falkenwarte **Themen** und wähle im Projektfilter das Projekt, in dem der Agent arbeiten soll. Kopiere die Projekt-ID aus der Themenadresse hinter `project=`. Ersetze in diesem Text `<Projekt-ID>` durch die kopierte ID und sende ihn im neuen T3-Thread mit der Providerinstanz deiner Agentrolle.
 
-> Rufe beim MCP-Server falkenwarte das Werkzeug `tasks_list` mit `project_id <Projekt-ID>` und `limit 1` auf. Zeige mir das Ergebnis des Werkzeugaufrufs. Ändere nichts.
+> Rufe beim MCP-Server falkenwarte das Werkzeug `topics_list` mit `project_id <Projekt-ID>` und `limit 1` auf. Zeige mir das Ergebnis des Werkzeugaufrufs. Ändere nichts.
 
-Bei einem leeren Board zeigt die Werkzeugantwort `isError: false` und `items: []`. Hat das Projekt schon Tickets, kann `items` ein Ticket enthalten. Beide Antworten bestätigen, dass dieser Agent das Projekt lesen kann.
+Bei einem Projekt ohne offene Themen zeigt die Werkzeugantwort `isError: false` und `items: []`. Gibt es offene Themen, kann `items` ein Thema enthalten. Beide Antworten bestätigen, dass dieser Agent die Themen dieses Projekts lesen kann.
 
-Wenn der Server fehlt, prüfe die MCP-Konfiguration des gewählten Providers. Bei einem Zertifikatsfehler prüfe die CA im Providerprozess. Bei abgewiesenem Zugriff prüfe dort die Tokenvariable und in Falkenwarte die Gültigkeit, die Projektfreigabe und das Recht **Tickets lesen**. Sobald ein Ticket existiert, kannst du auch die Übergabe mit `task_handoff_get` und der Ticket-UUID prüfen. [MCP-Werkzeuge](../API.md#mcp-werkzeuge)
+Wenn der Server fehlt, prüfe die MCP-Konfiguration des gewählten Providers. Bei einem Zertifikatsfehler prüfe die CA im Providerprozess. Bei abgewiesenem Zugriff prüfe dort die Tokenvariable und in Falkenwarte die Gültigkeit, die Projektfreigabe und die Rechte **Themen lesen** sowie bei einer Ausarbeitung **Themen und Pläne bearbeiten**. Ein Token mit nur **Themen erfassen** kann keine Liste lesen. [MCP-Werkzeuge](../API.md#mcp-werkzeuge)

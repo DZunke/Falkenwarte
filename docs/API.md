@@ -1,6 +1,6 @@
 # HTTP- und MCP-Schnittstellen
 
-Die JSON-HTTP-API und der Falkenwarte-MCP-Server verwenden dieselben Ticket- und Berichtsvorgänge. Die vollständigen Ein- und Ausgaben stehen im [OpenAPI-Vertrag](../contracts/openapi.yaml) und im [MCP-Werkzeugkatalog](../contracts/mcp-tools.json).
+Die JSON-HTTP-API und der Falkenwarte-MCP-Server verwenden dieselben Themen-, Ticket- und Berichtsvorgänge. Die vollständigen Ein- und Ausgaben stehen im [OpenAPI-Vertrag](../contracts/openapi.yaml) und im [MCP-Werkzeugkatalog](../contracts/mcp-tools.json).
 
 ## Adressen und Anmeldung
 
@@ -23,6 +23,30 @@ Ein Ticket lässt sich in der Oberfläche, über `POST /api/v1/projects/{project
 Für HTTP sendet ein technischer Client `Idempotency-Key`; MCP verwendet dafür `client_request_id`. Das Ticket-Receipt enthält `task_id`, `task_version` und `action_id`, aber keine Intake- oder Runentscheidung. [Beispiel](../contracts/examples/ticket-created.json) · [Receipt-Schema](../contracts/schemas/ticket-receipt.schema.json)
 
 Der technische Principal benötigt `tasks.write`, um Tickets zu erstellen oder zu bearbeiten. Agenten können Tickets lesen, bearbeiten, Berichte senden und, falls freigegeben, selbst Tickets anlegen. Die Projektberechtigung gilt für jeden dieser Vorgänge.
+
+## Themen erfassen und ausarbeiten
+
+`POST /api/v1/topics` mit `topics_capture` speichert einen Arbeitsauftrag sofort. Das Projekt und die Themenart sind optional. Ein Aufruf ohne `project_id` erstellt ein ungebundenes Inbox-Thema. Ein Principal mit `topics.capture` darf es erfassen, aber nicht auflisten oder lesen; auch `all_projects` gibt keinen Zugriff auf ungebundene Themen.
+
+`GET /api/v1/topics` mit `topics_list` sucht standardmäßig offene Themen und ihre Planpunkte. `state=all` schließt erledigte Themen ein. `project_id`, `topic_type_id`, `q`, `cursor` und `limit` schränken die Ergebnisse ein. `GET /api/v1/topics/{topic_id}` (`topics_get`) liest den Arbeitsauftrag, die konfigurierten Analyseabschnitte, Analyseinhalte, Meilensteine, Tasks, Feedback, Bildmetadaten und Themenläufe.
+
+`PATCH /api/v1/topics/{topic_id}` (`topics_update`) ändert Arbeitsauftrag, Themenart, Projektzuordnung, Analyseanweisung oder Analyseabschnitte. `POST /api/v1/topics/{topic_id}/plan/nodes` (`topic_plan_add`) fügt einen Meilenstein oder Task hinzu; `PATCH /api/v1/topics/{topic_id}/plan/nodes/{node_id}` (`topic_plan_update`) ändert einen Planpunkt oder seinen Fortschritt. `POST /api/v1/topics/{topic_id}/feedback` (`topic_feedback_add`) ordnet Rückmeldung dem Thema oder einem Planpunkt zu und kann eine Agentrolle für die nächste Runde vorschlagen.
+
+Für Themenlesen und Planänderungen benötigt ein technischer Principal `topics.read` beziehungsweise `topics.write`; der Zugriff bleibt auf freigegebene Projekte begrenzt. Themenarten werden durch Eigentümerinnen und Eigentümer verwaltet. Themenarten sind Ausarbeitungsvorlagen mit Abschnitten, Anweisungen, erforderlichen Inhalten und optionalen Bildanforderungen.
+
+## Themenläufe und Freigaben
+
+`POST /api/v1/topics/{topic_id}/runs` (`topic_runs_request`) startet einen T3-Auftrag ausschließlich nach ausdrücklicher Anforderung des Eigentümers. Das Thema muss einem Projekt zugeordnet sein. Der Request enthält die Agentrolle, die Themenrevision, den Umfang (`topic`, `milestone` oder `task`) und die Arbeitsanweisung. Ein Meilenstein- oder Tasklauf benötigt eine Freigabe, die noch für den aktuellen Planinhalt gilt.
+
+`topic_plan_approve` und `topic_artifact_review` sind Eigentümerhandlungen aus dem Frontend und keine Agenten-MCP-Berechtigungen. Das Freigeben eines Meilensteins umfasst seine aktuellen direkten Tasks. Die Freigabe eines Tasks umfasst nur diesen Task. `topic_types_create` und `topic_types_update` sind ebenfalls Eigentümerhandlungen.
+
+Ein Themenlauf bindet den Themenstand und seinen Aufgabenumfang. Der Agent liest die Übergabe mit `topics_get`, kann Analyseabschnitte, Feedback und Planvorschläge ergänzen und meldet sein Ergebnis mit `runs_report_result` unter Bezug auf die Themenrevision. Die Themenausarbeitung startet keine Umsetzung automatisch.
+
+## Themenbilder
+
+`topic_artifact_upload` hängt eine neue unveränderliche Bildfassung an ein Thema oder einen Planpunkt. Es sind PNG, JPEG, WebP und GIF mit höchstens 4 MiB Rohdaten zugelassen; die Dateisignatur wird zusätzlich zum MIME-Typ geprüft. SVG wird nicht akzeptiert. Jede Fassung beginnt mit einer offenen Eigentümerprüfung.
+
+`topic_artifact_get` liefert Bildbytes und strukturierte Metadaten über den authentifizierten, themengebundenen Endpunkt. Projektgebundene Themen folgen beim Lesen und Abruf dem aktuellen Projektzugriff; ungebundene Themen sind owner-only. Projektexporte enthalten Themen und Pläne und können Bildmetadaten einschließen, aber keine Bildbytes. Vollständige Anwendungsbackups enthalten die verschlüsselten Bilddaten in der SQLite-Datenbank.
 
 ## Einen Agentenauftrag manuell starten
 
@@ -47,6 +71,8 @@ Der MCP-Server verwendet Streamable HTTP unter `/mcp`. Er stellt Werkzeuge abhä
 | Bereich | Werkzeuge | Zweck |
 |---|---|---|
 | Projekte und Boards | `projects_list`, `projects_get`, `boards_list`, `boards_get` | Projekte und ihre Boardkonfiguration lesen. |
+| Themen und Plan | `topics_list`, `topics_get`, `topics_capture`, `topics_update`, `topic_plan_add`, `topic_plan_update`, `topic_feedback_add`, `topic_types_list` | Themen und Themenarten lesen, ausdrücklich erfasste Arbeitsaufträge speichern, Analyse und Plan im Projektumfang bearbeiten sowie Feedback zuordnen. |
+| Themenbilder | `topic_artifact_upload`, `topic_artifact_get` | Bildfassungen zu Themen oder Planpunkten speichern und über den authentifizierten Themenzugriff lesen. Bildfreigabe bleibt eine Eigentümerhandlung. |
 | Tickets | `tasks_list`, `tasks_get`, `tasks_create`, `tasks_update`, `tasks_move`, `tasks_assign`, `criteria_update`, `task_dependencies_update`, `tasks_report_blocker`, `task_handoff_get` | Tickets lesen und im Rahmen von `tasks.write` ändern; die Agentzuordnung startet keinen Auftrag. |
 | Agentenberichte | `runs_get`, `runs_report_result`, `evidence_register`, `evidence_get`, `tasks_link_evidence` | Laufkontext lesen und Ergebnisse oder Nachweise für den eigenen Projektzugriff melden. |
 | Verlauf und Übersicht | `history_get`, `dashboard_get`, `actions_get` | Redigierte Objektgeschichte, kompakte Projektübersicht und eigene Command-Ausgänge lesen. |

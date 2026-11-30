@@ -2,6 +2,16 @@
 
 Falkenwarte ist ein modularer Symfony-Monolith. Die Fachmodule laufen in einer Symfony-Anwendung und verwenden SQLite über Doctrine DBAL. Zur Installation gehören das React-Frontend, FrankenPHP und Hintergrunddienste. T3 führt externe Agentenaufträge aus. [Fachmodule](../src/) · [Context Map](domain/CONTEXT_MAP.md)
 
+## Vom Thema zum Agentenauftrag
+
+1. Eine Person oder ein technischer Principal erfasst mit `topics_capture` einen Arbeitsauftrag. Ein Thema kann zunächst ohne Projekt gespeichert werden; ungebundene Themen bleiben im persönlichen Eingang und sind für technische Principals nicht lesbar.
+2. Der Eigentümer kann eine Themenart mit Abschnitten und Analyseanweisungen konfigurieren. Ein manuell gestarteter Themenlauf erhält Arbeitsauftrag, Projektkontext, konfigurierte Analyse, gewählte Rückmeldungen und seinen Umfang. [Themen-Handler](../src/WorkManagement/Application/TopicHandler.php) · [Themenarten-Handler](../src/WorkManagement/Application/TopicTypesHandler.php)
+3. Der Agent liest und aktualisiert das Thema über die Topic-Operationen desselben Gateway. Er kann Analyseabschnitte, Rückmeldungen und Planvorschläge ergänzen. Themenausarbeitung startet keine Umsetzung automatisch.
+4. Der Eigentümer prüft den Plan und gibt einen Task oder Meilenstein frei. Die Freigabe bindet die aktuelle Inhaltsversion; eine Meilensteinfreigabe umfasst dessen direkte Tasks. Nur der Eigentümer kann freigeben.
+5. Der Eigentümer startet einen freigegebenen Planpunkt mit einer Agentrolle und einer Durchgangsanweisung. Orchestration bindet Themenrevision, Umfang und ausgewählte Rolle an den Run und stellt den T3-Start als dauerhaften Hintergrundauftrag zu.
+6. Der Agent arbeitet im T3-Projekt und meldet Ergebnis, Fortschritt, Rückmeldungen und bei Bedarf Bilder über Falkenwarte MCP. Falkenwarte speichert die Agentenmeldung getrennt von T3-Statusbeobachtungen und Bildprüfungen.
+7. Der Eigentümer prüft Ergebnis und Bildfassungen, ergänzt bei Bedarf Feedback oder Planpunkte und entscheidet, wann das gesamte Thema erledigt ist. [Themenablauf](user/THEMEN.md) · [Themenlebenszyklus](domain/LIFECYCLES.md)
+
 ## Vom Ticket zum Agentenauftrag
 
 1. Das Frontend erstellt ein Ticket über `tasks_create`. Der gleiche Vorgang steht einem technischen Agenten über MCP zur Verfügung. Beide Wege führen durch dasselbe Gateway und denselben WorkManagement-Handler. [OpenAPI-Vertrag](../contracts/openapi.yaml) · [Ticket-Handler](../src/WorkManagement/Application/WorkHandler.php)

@@ -1,11 +1,12 @@
 # Falkenwarte-Handbuch
 
-Falkenwarte hält Projekte, Tickets und Agentenergebnisse an einem Ort. Du entscheidest, wann ein Auftrag an T3 startet.
+Falkenwarte hält Themen, Projekte, Aufgaben und Agentenergebnisse an einem Ort. Du entscheidest, welche Pläne freigegeben werden und wann ein Auftrag an T3 startet.
 
 ## Falkenwarte benutzen
 
-- [Ein Projekt und das erste Ticket anlegen](user/PROJECTS_AND_TICKETS.md)
-- [T3 verbinden und den ersten Agentenauftrag starten](user/FIRST_AGENT_TASK.md)
+- [Themen festhalten und ausarbeiten](user/THEMEN.md)
+- [Projekte, Boards und Tickets](user/PROJECTS_AND_TICKETS.md)
+- [Von der T3-Einrichtung zur ersten Themenausarbeitung](user/FIRST_AGENT_TASK.md)
 - [Den Falkenwarte-Skill und MCP für Agents einrichten](user/AGENT_SKILL.md)
 - [Alle Bedienungsanleitungen](USER_GUIDE.md)
 
@@ -20,10 +21,10 @@ Falkenwarte hält Projekte, Tickets und Agentenergebnisse an einem Ort. Du entsc
 
 | Frage | Wo du die Antwort findest |
 | --- | --- |
-| Was unterscheiden Ticket und Run? | [Glossar](domain/GLOSSARY.md) |
+| Was unterscheiden Thema, Planfreigabe, Ticket und Run? | [Glossar](domain/GLOSSARY.md) |
 | Welches Modul entscheidet über eine Änderung? | [Verantwortung der Fachkontexte](domain/BOUNDED_CONTEXTS.md) |
 | Welche Informationen tauschen die Kontexte aus? | [Context Map](domain/CONTEXT_MAP.md) |
-| Wann darf ein Ticket oder ein Run abgeschlossen werden? | [Lebenszyklen und Übergänge](domain/LIFECYCLES.md) |
+| Wann darf ein Thema, Planpunkt, Ticket oder Run abgeschlossen werden? | [Lebenszyklen und Übergänge](domain/LIFECYCLES.md) |
 | Was lässt sich aus einem Ereignis ablesen? | [Ereignisse und Objektgeschichte](domain/EVENTS.md) |
 
 ## Entwickeln und integrieren
