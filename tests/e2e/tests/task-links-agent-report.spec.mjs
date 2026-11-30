@@ -152,7 +152,7 @@ test('A28 scoped MCP agents register source and result links without fetching or
     });
     await ownerPage.goto(`/#/topics/${task.id}`);
     await expect(ownerPage.getByRole('heading', { name: taskTitle, exact: true })).toBeVisible();
-    await ownerPage.getByRole('button', { name: 'Ausarbeitung', exact: true }).click();
+    await ownerPage.getByRole('button', { name: 'Anhänge', exact: true }).click();
     const linksSection = ownerPage.locator('details').filter({ has: ownerPage.locator('summary', { hasText: 'Quellen' }) });
     await linksSection.locator('summary').click();
     await expect(linksSection.getByRole('link', { name: 'Ausgangsissue' })).toHaveAttribute('href', sourceUrl);

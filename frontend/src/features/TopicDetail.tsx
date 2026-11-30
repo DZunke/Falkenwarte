@@ -1,3 +1,6 @@
+import { MarkdownText } from '@/components/MarkdownText'
+import { TaskFiles, TaskHistory, TaskReview } from './TaskWorkspacePanels'
+import MarkdownEditor from '@/components/MarkdownEditor'
 import RunActions from './RunActions'
 import TaskSources from './TaskSources'
 import { TaskTree } from '@/components/TaskTree'
@@ -134,6 +137,7 @@ export default function TopicDetail({
   const [parentDraft, setParentDraft] = useState('')
   const [dependencyDraft, setDependencyDraft] = useState<string[]>([])
   const [relationSearch, setRelationSearch] = useState('')
+  const [referencesDraft, setReferencesDraft] = useState<string[]>([])
   const [editingBrief, setEditingBrief] = useState(false)
   const [briefTitle, setBriefTitle] = useState('')
   const [briefDescription, setBriefDescription] = useState('')
@@ -154,6 +158,7 @@ export default function TopicDetail({
   const [analysisTopicVersion, setAnalysisTopicVersion] = useState<number | null>(null)
   const [feedbackTarget, setFeedbackTarget] = useState<string>('topic')
   const [feedbackProfileId, setFeedbackProfileId] = useState('')
+  const [commentKind, setCommentKind] = useState<TopicFeedback['kind']>('comment')
   const [feedbackBody, setFeedbackBody] = useState('')
   const [runScope, setRunScope] = useState<{ kind: 'topic' | 'task'; nodeId: string | null }>({
     kind: 'topic',
@@ -321,6 +326,7 @@ export default function TopicDetail({
             expected_content_version: editingNode.content_version,
             parent_id: parentDraft || null,
             depends_on: dependencyDraft,
+            references: referencesDraft,
           },
         }),
       )
@@ -388,6 +394,7 @@ export default function TopicDetail({
             node_id: feedbackTarget === 'topic' ? null : feedbackTarget,
             agent_profile_id: feedbackProfileId || null,
             body: feedbackBody.trim(),
+            kind: commentKind,
           },
         }),
       )
@@ -502,6 +509,7 @@ export default function TopicDetail({
     updateNode.reset()
     setParentDraft(node.parent_id ?? '')
     setDependencyDraft(node.depends_on)
+    setReferencesDraft(node.references ?? [])
     setRelationSearch('')
     setEditingNode(node)
     setEditNodeTopicVersion(topic?.version ?? null)
@@ -584,12 +592,10 @@ export default function TopicDetail({
           </Badge>
           {self.is_approved && <Badge>Freigegeben</Badge>}
         </div>
-        {topic.description && (
-          <p className="max-w-3xl whitespace-pre-wrap break-words text-sm">{topic.description}</p>
-        )}
+        {topic.description && <MarkdownText text={topic.description} />}
       </header>
       <nav aria-label="Aufgabenansicht" className="flex flex-wrap gap-1 border-b pb-2">
-        {['Plan', 'Ausarbeitung', 'Feedback', 'Bilder', 'Aufträge'].map((tab) => (
+        {['Plan', 'Ausarbeitung', 'Kommentare', 'Anhänge', 'Aufträge', 'Verlauf'].map((tab) => (
           <Button
             key={tab}
             size="sm"
@@ -657,6 +663,8 @@ export default function TopicDetail({
               ['Wartet auf', self.blocked_by],
               ['Voraussetzungen erfüllt', self.depends_on.filter((id) => !self.blocked_by.includes(id))],
               ['Blockiert', self.blocks],
+              ['Siehe auch', self.references ?? []],
+              ['Hier erwähnt', self.referenced_by ?? []],
             ] as const
           ).map(
             ([label, ids]) =>
@@ -732,9 +740,7 @@ export default function TopicDetail({
                   </p>
                   <div className="mt-3 border-t pt-3">
                     <p className="text-xs font-medium">Ergebnis</p>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm">
-                      {topic.analysis[section.key] || 'Noch nicht ausgearbeitet'}
-                    </p>
+                    <MarkdownText text={topic.analysis[section.key] || 'Noch nicht ausgearbeitet'} />
                   </div>
                 </article>
               ))}
@@ -746,7 +752,7 @@ export default function TopicDetail({
             </CardContent>
           </Card>
 
-          <TaskSources projectId={topic.project_id} taskId={topic.id} />
+          <TaskReview topic={topic} onChange={invalidate} />
         </>
       )}
       {view === 'Aufträge' && (
@@ -798,7 +804,7 @@ export default function TopicDetail({
       )}
 
       <section className="min-w-0">
-        {view === 'Feedback' && (
+        {view === 'Kommentare' && (
           <Card className="min-w-0">
             <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 sm:px-6">
               <div>
@@ -822,7 +828,17 @@ export default function TopicDetail({
                           {feedback.actor.display_name ?? (feedback.actor.kind === 'owner' ? 'Du' : 'Agent')}
                         </span>
                       </div>
-                      <p className="mt-2 whitespace-pre-wrap break-words text-sm">{feedback.body}</p>
+                      <p className="mb-1 text-xs text-muted-foreground">
+                        {
+                          {
+                            comment: 'Kommentar',
+                            review: 'Review',
+                            addition: 'Ergänzung',
+                            question: 'Rückfrage',
+                          }[feedback.kind ?? 'comment']
+                        }
+                      </p>
+                      <MarkdownText text={feedback.body} />
                       <p className="mt-2 text-xs text-muted-foreground">
                         {displayDate(feedback.created_at)}
                         {feedback.agent_profile_id
@@ -870,12 +886,24 @@ export default function TopicDetail({
                     </SelectContent>
                   </Select>
                 </div>
-                <Textarea
-                  aria-label="Dein Feedback"
-                  placeholder="Was soll der Agent überarbeiten oder noch klären?"
+                <label className="flex items-center gap-2 text-sm">
+                  Art des Kommentars
+                  <select
+                    className="rounded border bg-background px-2 py-1"
+                    value={commentKind}
+                    onChange={(event) => setCommentKind(event.target.value as TopicFeedback['kind'])}
+                  >
+                    <option value="comment">Kommentar</option>
+                    <option value="review">Review</option>
+                    <option value="addition">Ergänzung</option>
+                    <option value="question">Rückfrage</option>
+                  </select>
+                </label>
+                <MarkdownEditor
+                  id="task-comment"
+                  label="Dein Feedback"
                   value={feedbackBody}
-                  onChange={(event) => setFeedbackBody(event.target.value)}
-                  rows={3}
+                  onChange={setFeedbackBody}
                 />
                 <Button
                   onClick={() => addFeedback.mutate()}
@@ -888,7 +916,10 @@ export default function TopicDetail({
           </Card>
         )}
 
-        {view === 'Bilder' && (
+        {view === 'Verlauf' && <TaskHistory topicId={topic.id} version={topic.version} />}
+        {view === 'Anhänge' && <TaskSources projectId={topic.project_id} taskId={topic.id} />}
+        {view === 'Anhänge' && <TaskFiles topic={topic} onChange={invalidate} />}
+        {view === 'Anhänge' && (
           <Card className="min-w-0">
             <CardHeader className="px-4 sm:px-6">
               <h2 className="font-semibold">Bilder und Mockups</h2>
@@ -1009,11 +1040,11 @@ export default function TopicDetail({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="topic-brief-description">Was möchtest du erreichen?</Label>
-              <Textarea
+              <MarkdownEditor
                 id="topic-brief-description"
-                rows={6}
+                label="Was möchtest du erreichen?"
                 value={briefDescription}
-                onChange={(event) => setBriefDescription(event.target.value)}
+                onChange={setBriefDescription}
               />
             </div>
             <div className="space-y-1.5">
@@ -1156,11 +1187,11 @@ export default function TopicDetail({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="topic-node-description">Beschreibung und Ergebnis</Label>
-              <Textarea
+              <MarkdownEditor
                 id="topic-node-description"
-                rows={4}
+                label="Beschreibung und Ergebnis"
                 value={newNodeDescription}
-                onChange={(event) => setNewNodeDescription(event.target.value)}
+                onChange={setNewNodeDescription}
               />
             </div>
           </div>
@@ -1188,11 +1219,11 @@ export default function TopicDetail({
                 'Ausarbeitung bearbeiten'}
             </DialogTitle>
           </DialogHeader>
-          <Textarea
-            aria-label="Ergebnis dieses Abschnitts"
-            rows={12}
+          <MarkdownEditor
+            id="task-analysis"
+            label="Ergebnis dieses Abschnitts"
             value={analysisDraft}
-            onChange={(event) => setAnalysisDraft(event.target.value)}
+            onChange={setAnalysisDraft}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingAnalysisKey(null)}>
@@ -1263,6 +1294,37 @@ export default function TopicDetail({
                   ))}
               </div>
             </fieldset>
+            <div className="space-y-2">
+              <Label htmlFor="task-reference">Siehe auch</Label>
+              <select
+                id="task-reference"
+                className="block w-full rounded-md border bg-background p-2"
+                value=""
+                onChange={(event) => {
+                  if (event.target.value) setReferencesDraft([...referencesDraft, event.target.value])
+                }}
+              >
+                <option value="">Aufgabe verknüpfen</option>
+                {topic.relations
+                  .filter((item) => item.id !== editingNode?.id && !referencesDraft.includes(item.id))
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+              </select>
+              {referencesDraft.map((id) => (
+                <Button
+                  key={id}
+                  size="sm"
+                  variant="secondary"
+                  aria-label={'Verweis entfernen: ' + names.get(id)}
+                  onClick={() => setReferencesDraft(referencesDraft.filter((existing) => existing !== id))}
+                >
+                  {names.get(id)} ×
+                </Button>
+              ))}
+            </div>
             <FormError error={updateNode.error} />
           </div>
           <DialogFooter>

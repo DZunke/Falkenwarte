@@ -67,10 +67,10 @@ Rufe beim MCP-Server falkenwarte das Werkzeug topics_list mit project_id <Projek
 
 ## 9. Die Ausarbeitung starten
 
-Öffne **Aufträge → Ausarbeitung starten**, wähle deine eingerichtete Rolle und gib als Auftrag beispielsweise „Lies die vorhandene Dokumentation und schlage prüfbare Änderungen vor. Ändere noch keine Dateien.“ ein. Klicke auf **Auftrag starten**. Nach dem Lauf findest du den Vorschlag unter **Ausarbeitung** und seine Aufgaben unter **Plan**.
+Öffne **Aufträge → Ausarbeitung starten**, wähle deine eingerichtete Rolle und gib als Auftrag beispielsweise „Lies die vorhandene Dokumentation und schlage prüfbare Änderungen vor. Ändere noch keine Dateien.“ ein. Klicke auf **Auftrag starten**. Nach dem Lauf findest du den Vorschlag unter **Ausarbeitung** und seine Aufgaben unter **Plan**. Mit eingerichteter OpenAI-Prüfung liest du die Rückfragen und Antworten unter **Ausarbeitung → Auftragsprüfung**. [Eine Ausarbeitung prüfen](AUFGABEN.md#eine-ausarbeitung-prüfen)
 
 ## 10. Den Vorschlag prüfen und umsetzen
 
-Öffne einen vorgeschlagenen Punkt. Unter **Verbindungen** siehst du seine Voraussetzungen, unter **Feedback** kannst du eine weitere Runde vorbereiten. Mit **Unteraufgabe** ergänzt du selbst Arbeit. Gib einen passenden Punkt frei, öffne **Aufträge → Umsetzung starten**, wähle die Rolle und klicke auf **Auftrag starten**. Bei einem Zweig umfasst das den ganzen freigegebenen Teilbaum.
+Öffne einen vorgeschlagenen Punkt. Unter **Verbindungen** siehst du seine Voraussetzungen, unter **Kommentare** kannst du eine weitere Runde vorbereiten. Mit **Unteraufgabe** ergänzt du selbst Arbeit. Gib einen passenden Punkt frei, öffne **Aufträge → Umsetzung starten**, wähle die Rolle und klicke auf **Auftrag starten**. Bei einem Zweig umfasst das den ganzen freigegebenen Teilbaum.
 
 Prüfe anschließend den Bericht unter **Aufträge** und den Fortschritt unter **Plan**. Weitere Zweige kannst du später getrennt freigeben. [Aufgaben festhalten und ordnen](AUFGABEN.md)

@@ -248,6 +248,45 @@ export interface paths {
         patch: operations["topics_update"];
         trace?: never;
     };
+    "/topics/{topic_id}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Den gesamten Aufgabenbaum mit Pfad zur gewählten Aufgabe und verknüpften Aufgaben lesen. */
+        get: operations["topic_context_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Prüfstand, Rückfragen und Antworten zur Ausarbeitung lesen. */
+        get: operations["topic_review_get"];
+        put?: never;
+        /** Die aktuelle Ausarbeitung zur Prüfung einreichen oder mit einer Antwort erneut prüfen. */
+        post: operations["topic_review_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/topics/{topic_id}/plan/nodes": {
         parameters: {
             query?: never;
@@ -1803,6 +1842,7 @@ export interface components {
         RunSnapshot: components["schemas"]["TopicRunSnapshot"];
         /** @description Beim Themenlauf eingefrorener Arbeitsauftrag, Planbereich, Analyse und T3-Zielkonfiguration. */
         TopicRunSnapshot: {
+            review_required?: boolean;
             subject_revision: number;
             topic_id: components["schemas"]["Id"];
             topic_title: string;
@@ -2348,6 +2388,8 @@ export interface components {
             has_more: boolean;
         };
         Settings: {
+            /** Format: uuid */
+            decisions_secret_id?: string | null;
             version: number;
             timezone: string;
             locale: string;
@@ -2364,6 +2406,8 @@ export interface components {
             allowed_actions: components["schemas"]["AllowedAction"][];
         };
         SettingsUpdate: {
+            /** Format: uuid */
+            decisions_secret_id?: string | null;
             /** @description Sperrt neue manuell angeforderte T3-Aufträge. Beobachtung und Recovery bleiben aktiv. */
             maintenance_mode?: boolean;
             timezone?: string;
@@ -2836,6 +2880,35 @@ export interface components {
         };
         /** @enum {string} */
         TopicState: "open" | "done";
+        TaskContext: {
+            focus_id: components["schemas"]["Id"];
+            root_id: components["schemas"]["Id"];
+            ancestors: components["schemas"]["Id"][];
+            nodes: components["schemas"]["TopicPlanNode"][];
+            related: components["schemas"]["TopicPlanNode"][];
+        };
+        TopicReviewRound: {
+            round: number;
+            actor: components["schemas"]["actor"];
+            created_at: components["schemas"]["DateTime"];
+            answer: string;
+            /** @enum {string} */
+            state: "pending" | "needs_input" | "satisfied" | "needs_owner" | "unavailable" | "stale";
+            questions: string[];
+        };
+        TopicReview: {
+            configured: boolean;
+            /** @enum {string} */
+            state: "not_started" | "pending" | "needs_input" | "satisfied" | "needs_owner" | "unavailable" | "stale";
+            /** Format: uuid */
+            run_id: string | null;
+            rounds: components["schemas"]["TopicReviewRound"][];
+        };
+        TopicReviewSubmit: {
+            answer?: string;
+            /** Format: uuid */
+            run_id?: string;
+        };
         /** @enum {string} */
         TopicPlanProgress: "open" | "in_progress" | "done";
         TopicTypeSection: {
@@ -2875,6 +2948,8 @@ export interface components {
             default_instructions: string;
         };
         TopicPlanNode: {
+            references?: components["schemas"]["Id"][];
+            referenced_by?: components["schemas"]["Id"][];
             id: components["schemas"]["Id"];
             /** @constant */
             kind: "task";
@@ -2904,6 +2979,8 @@ export interface components {
             self: components["schemas"]["TopicPlanNode"];
         };
         TopicFeedback: {
+            /** @enum {string} */
+            kind?: "comment" | "review" | "addition" | "question";
             id: components["schemas"]["Id"];
             node_id: components["schemas"]["Id"] | null;
             round: number;
@@ -2943,6 +3020,7 @@ export interface components {
             artifact: components["schemas"]["TopicArtifact"];
         };
         Topic: {
+            file_references: string[];
             id: components["schemas"]["Id"];
             version: number;
             created_at: components["schemas"]["DateTime"];
@@ -2999,6 +3077,7 @@ export interface components {
             items: components["schemas"]["TopicType"][];
         };
         TopicCaptureRequest: {
+            file_references?: string[];
             title: string;
             description?: string;
             project_id?: components["schemas"]["Id"] | null;
@@ -3006,6 +3085,7 @@ export interface components {
             analysis_instructions?: string;
         };
         TopicUpdateRequest: {
+            file_references?: string[];
             title?: string;
             description?: string;
             project_id?: components["schemas"]["Id"] | null;
@@ -3016,8 +3096,10 @@ export interface components {
             analysis?: {
                 [key: string]: string;
             };
-        } | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown;
+        } | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown;
         TopicPlanAddRequest: {
+            references?: components["schemas"]["Id"][];
+            file_references?: string[];
             title: string;
             description?: string;
             parent_id?: components["schemas"]["Id"] | null;
@@ -3025,6 +3107,7 @@ export interface components {
             depends_on?: components["schemas"]["Id"][];
         };
         TopicPlanUpdateRequest: {
+            references?: components["schemas"]["Id"][];
             title?: string;
             description?: string;
             parent_id?: components["schemas"]["Id"] | null;
@@ -3032,11 +3115,13 @@ export interface components {
             progress?: components["schemas"]["TopicPlanProgress"];
             expected_content_version: number;
             depends_on?: components["schemas"]["Id"][];
-        } | unknown | unknown | unknown | unknown | unknown | unknown;
+        } | unknown | unknown | unknown | unknown | unknown | unknown | unknown;
         TopicPlanApproveRequest: {
             node_id: components["schemas"]["Id"];
         };
         TopicFeedbackRequest: {
+            /** @enum {string} */
+            kind?: "comment" | "review" | "addition" | "question";
             node_id?: components["schemas"]["Id"] | null;
             agent_profile_id?: components["schemas"]["Id"] | null;
             body: string;
@@ -4174,6 +4259,89 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_context_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Den gesamten Aufgabenbaum mit Pfad zur gewählten Aufgabe und verknüpften Aufgaben lesen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskContext"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_review_get: {
+        parameters: {
+            query?: {
+                run_id?: string;
+            };
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prüfstand, Rückfragen und Antworten zur Ausarbeitung lesen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicReview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_review_submit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicReviewSubmit"];
+            };
+        };
+        responses: {
+            /** @description Die aktuelle Ausarbeitung zur Prüfung einreichen oder mit einer Antwort erneut prüfen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicReview"];
+                };
+            };
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
             428: components["responses"]["PreconditionRequired"];

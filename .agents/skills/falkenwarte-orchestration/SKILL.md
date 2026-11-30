@@ -25,6 +25,10 @@ Lies im Snapshot des Runs die gewählte Agentrolle, Providerinstanz und Modell-I
 
 Vergleiche Versuch und eingefrorene `subject_revision` mit dem MCP-Bericht. Ein T3-Abschluss, die Meldung des Agenten und der Fortschritt im Aufgabenbaum sind getrennte Zustände. Für eine umgesetzte Aufgabe hakt der Agent die bearbeiteten Blätter ausdrücklich mit `topic_plan_update` ab. Nur der Eigentümer kann freigeben oder einen neuen Auftrag starten. [MCP-Vertrag](../../../contracts/mcp-tools.json)
 
+## Eine Ausarbeitung wartet auf Rückfragen
+
+Lies `review_required` im Auftragssnapshot. Vergleiche `topic_review_get` für genau diese Aufgaben- und Run-ID mit dem aktuellen Stand. Bei `needs_input` kann der Agent nacharbeiten. Bei `needs_owner` übernimmt der Eigentümer. Der Hintergrundauftrag `review.evaluate` spricht Symfony AI Platform außerhalb der Schreibtransaktion an. Prüfe Wiederholungen, Fehlerzustände und zwischenzeitliche Planänderungen mit dem isolierten Decisions-HTTP-Mock. [Fachregel](../../../docs/domain/LIFECYCLES.md#auftragsprüfung) · [Symfony AI](../../../docs/SYMFONY_AI.md)
+
 ## Ein Lauf bleibt nach einer Wiederherstellung ungeklärt
 
 Vergleiche die wiederhergestellten Run-IDs und Versuche mit dem externen T3-Inventar. SQLite kann den Zustand eines externen Threads nicht ändern. Sperre bei einem unklaren Startausgang einen möglichen parallelen Start, bis die Eigentümerprüfung den Zustand klärt.

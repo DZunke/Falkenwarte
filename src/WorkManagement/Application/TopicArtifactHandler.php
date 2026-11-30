@@ -77,7 +77,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
         $id = $this->store->id();
         $record = [
             'id' => $id,
-            'project_id' => null,
+            'project_id' => $topic['project_id'],
             'topic_id' => $topicId,
             'node_id' => $nodeId,
             'kind' => 'image',
@@ -98,6 +98,9 @@ final readonly class TopicArtifactHandler implements OperationHandler
         $this->store->putSecret($this->secretRef($id), $bytes);
         $artifact = $this->store->save('topic_artifacts', $record, 'topic_artifact.uploaded');
         $topic = $this->store->save('topics', $topic, 'topic.artifact_uploaded');
+        if (null !== $nodeId && $nodeId !== $topicId) {
+            $this->store->save('topics', $this->store->get('topics', $nodeId), 'topic.artifact_uploaded');
+        }
 
         return ['artifact' => $this->present($artifact), 'version' => $topic['version']];
     }
@@ -107,7 +110,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
     {
         $topic = $this->topic($topicId, $actor);
         $artifact = $this->store->find('topic_artifacts', $artifactId);
-        if (null === $artifact || $artifact['topic_id'] !== $topicId) {
+        if (null === $artifact || $artifact['project_id'] !== $topic['project_id'] || ($artifact['topic_id'] !== $topicId && ($artifact['node_id'] ?? null) !== $topicId)) {
             throw new Problem(404, 'resource_not_found', 'Der Bildanhang wurde nicht gefunden.');
         }
 
@@ -133,7 +136,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
         $topic = $this->topic($topicId, $actor);
         $this->assertWritable($topic, $actor);
         $artifact = $this->store->find('topic_artifacts', $artifactId);
-        if (null === $artifact || $artifact['topic_id'] !== $topicId) {
+        if (null === $artifact || $artifact['project_id'] !== $topic['project_id'] || ($artifact['topic_id'] !== $topicId && ($artifact['node_id'] ?? null) !== $topicId)) {
             throw new Problem(404, 'resource_not_found', 'Der Bildanhang wurde nicht gefunden.');
         }
         $decision = $body['decision'] ?? null;
@@ -158,6 +161,10 @@ final readonly class TopicArtifactHandler implements OperationHandler
         ];
         $artifact = $this->store->save('topic_artifacts', $artifact, 'topic_artifact.reviewed');
         $topic = $this->store->save('topics', $topic, 'topic.artifact_reviewed');
+        $targetId = $artifact['node_id'] ?? $artifact['topic_id'];
+        if ($targetId !== $topicId) {
+            $this->store->save('topics', $this->store->get('topics', $targetId), 'topic.artifact_reviewed');
+        }
 
         return ['artifact' => $this->present($artifact), 'version' => $topic['version']];
     }

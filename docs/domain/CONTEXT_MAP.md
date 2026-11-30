@@ -9,6 +9,8 @@ Die Context Map zeigt die aktuell genutzten Schnittstellen zwischen den Fachmodu
 | HTTP- oder MCP-Einstieg | `Presentation\Gateway` | Beide Einstiege leiten Aufrufe an denselben Gateway. Er prüft Vertrag, Akteur, Berechtigungen, Idempotenz und Versionsbedingungen und wählt den zuständigen `OperationHandler`. |
 | WorkManagement | Portfolio und AgentCatalog | Prüft Projektzuordnung und erlaubte Rollen bei der Planung. |
 | Orchestration | WorkManagement | Eine Ausarbeitung bindet die Aufgabenrevision. Eine Umsetzung hält den freigegebenen Zweig und die Voraussetzungen seiner Aufgaben im Auftrag fest. |
+| Orchestration | Auftragsprüfung | Vergleicht vor einem Erfolgsbericht den aktuellen Prüfstand mit der Ausarbeitung des beauftragten Runs. |
+| Auftragsprüfung | WorkManagement und Symfony AI Platform | Liest den Arbeitsumfang über den Aufgabenport und wertet die nativen Decisions-Antworten aus. |
 | Orchestration | AgentCatalog | Ein manueller Start prüft Agentrolle, Projektfreigabe, T3-Verbindung und Ausführungsziel. |
 | AgentCatalog | T3 MCP | Die Verbindung fragt Providerinstanzen und Modelle ab. Falkenwarte speichert die gewählten Referenzen; Providerkonfiguration und Konten bleiben in T3. |
 | Orchestration | T3 MCP und OAuth | Die Adapter starten einen neuen T3-Thread, lesen seinen Zustand und gleichen gemeldete Ergebnisse mit der Ausführung ab. |

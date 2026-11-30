@@ -1009,6 +1009,16 @@
             "type": "string",
             "minLength": 8,
             "maxLength": 256
+          },
+          "file_references": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "uniqueItems": true,
+            "maxItems": 100
           }
         },
         "required": [
@@ -1152,6 +1162,16 @@
           "expected_version": {
             "type": "integer",
             "minimum": 1
+          },
+          "file_references": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "uniqueItems": true,
+            "maxItems": 100
           }
         },
         "required": [
@@ -1283,6 +1303,26 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "file_references": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "uniqueItems": true,
+            "maxItems": 100
+          },
+          "references": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Verweise auf weitere Aufgaben im selben Projekt. Diese Verbindungen sperren keinen Fortschritt."
           }
         },
         "required": [
@@ -1379,6 +1419,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "references": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Verweise auf weitere Aufgaben im selben Projekt. Diese Verbindungen sperren keinen Fortschritt."
           }
         },
         "required": [
@@ -1497,6 +1547,15 @@
           "expected_version": {
             "type": "integer",
             "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "comment",
+              "review",
+              "addition",
+              "question"
+            ]
           }
         },
         "required": [
@@ -1660,6 +1719,131 @@
         ]
       },
       "output_schema_ref": "openapi.yaml#/components/schemas/TopicArtifact"
+    },
+    {
+      "name": "topic_context_get",
+      "description": "Den gesamten Aufgabenbaum mit Pfad zur gewählten Aufgabe und verknüpften Aufgaben lesen.",
+      "operation_id": "topic_context_get",
+      "http_mapping": {
+        "method": "GET",
+        "path": "/api/v1/topics/{topic_id}/context"
+      },
+      "required_capabilities": [
+        "topics.read"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "topic_id"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TaskContext"
+    },
+    {
+      "name": "topic_review_get",
+      "description": "Prüfstand, Rückfragen und Antworten zur Ausarbeitung lesen.",
+      "operation_id": "topic_review_get",
+      "http_mapping": {
+        "method": "GET",
+        "path": "/api/v1/topics/{topic_id}/review"
+      },
+      "required_capabilities": [
+        "topics.read"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "topic_id"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicReview"
+    },
+    {
+      "name": "topic_review_submit",
+      "description": "Die aktuelle Ausarbeitung zur Prüfung einreichen oder mit einer Antwort erneut prüfen.",
+      "operation_id": "topic_review_submit",
+      "http_mapping": {
+        "method": "POST",
+        "path": "/api/v1/topics/{topic_id}/review",
+        "client_request_id_header": "Idempotency-Key",
+        "expected_version_header": "If-Match",
+        "version_resource": "topic"
+      },
+      "required_capabilities": [
+        "topics.write"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "topic_id",
+          "client_request_id",
+          "expected_version"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicReview"
     }
   ]
 }

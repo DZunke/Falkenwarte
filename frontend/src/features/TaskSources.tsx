@@ -1,3 +1,4 @@
+import type { components } from '@/generated/api'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, formatError, mutationParams, request } from '@/lib/api'
@@ -14,6 +15,7 @@ export default function TaskSources({ taskId, projectId }: { taskId: string; pro
     queryFn: () =>
       request(api.GET('/plugins/{plugin_id}', { params: { path: { plugin_id: 'falkenwarte.link-notes' } } })),
   })
+  const [kind, setKind] = useState<components['schemas']['TaskLinkKind']>('documentation')
   const [url, setUrl] = useState('')
   const [title, setTitle] = useState('')
   const save = useMutation({
@@ -34,7 +36,7 @@ export default function TaskSources({ taskId, projectId }: { taskId: string; pro
             path: { ...path, collection_id: collection.id },
             ...mutationParams(collection.task_version),
           },
-          body: { url, title, kind: 'documentation', relation: 'source' },
+          body: { url, title, kind, relation: 'source' },
         }),
       )
     },
@@ -86,6 +88,18 @@ export default function TaskSources({ taskId, projectId }: { taskId: string; pro
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
+          <select
+            className="rounded border bg-background px-2 text-sm"
+            aria-label="Quellenart"
+            value={kind}
+            onChange={(event) => setKind(event.target.value as typeof kind)}
+          >
+            <option value="documentation">Dokumentation / Wiki</option>
+            <option value="source_issue">Issue / Jira</option>
+            <option value="pull_request">Pull Request</option>
+            <option value="merge_request">Merge Request</option>
+            <option value="other">Sonstiger Link</option>
+          </select>
           <Button variant="outline" disabled={save.isPending}>
             Link hinzufügen
           </Button>

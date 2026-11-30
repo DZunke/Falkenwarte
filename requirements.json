@@ -586,7 +586,8 @@
         "A37",
         "A38",
         "A39",
-        "A40"
+        "A40",
+        "A41"
       ],
       "implementation": [
         "src/WorkManagement",
@@ -599,6 +600,25 @@
         "docs/USER_GUIDE.md",
         "docs/API.md",
         "docs/domain/GLOSSARY.md"
+      ]
+    },
+    {
+      "id": "R40",
+      "requirement": "Die Ausarbeitung mit dem ursprünglichen Auftrag vergleichen und offene Fragen zwischen Agent und Eigentümer klären",
+      "specification": "Auftragsprüfung bei der Planung",
+      "acceptance": [
+        "A42"
+      ],
+      "implementation": [
+        "src/Classification",
+        "src/Orchestration",
+        "src/WorkManagement",
+        "contracts/mcp-tools.json"
+      ],
+      "documentation": [
+        "docs/user/AUFGABEN.md",
+        "docs/SYMFONY_AI.md",
+        "docs/API.md"
       ]
     }
   ]

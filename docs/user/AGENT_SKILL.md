@@ -50,7 +50,7 @@ Die T3-Verbindung erlaubt Falkenwarte, einen Agenten zu starten. Für den Rückw
 3. Wähle unter **Berechtigungen** die Aufgaben, die der Agent ausführen darf. Für eine reine Schnellerfassung genügt **Aufgaben erfassen** (`topics.capture`). Lass die Projektwahl leer, wenn die neue Aufgabe in deinen persönlichen Eingang gehört.
 4. Klicke auf **Token ausstellen**. Erst jetzt erzeugt Falkenwarte den geheimen Wert und zeigt ihn einmal an. Kopiere ihn in deinen Passwortmanager und verwende ihn für die unten beschriebene Providerkonfiguration.
 
-Für eine Ausarbeitung braucht der Agent **Aufgaben lesen** (`topics.read`), **Aufgaben bearbeiten** (`topics.write`), **Aufträge lesen** (`runs.read`) und **Ergebnismeldungen senden** (`runs.report`). Wähle dafür die passenden Projektfreigaben. Soll der Agent selbst eine neue Aufgabe erfassen, braucht er zusätzlich **Aufgaben erfassen** (`topics.capture`).
+Für eine Ausarbeitung braucht der Agent **Aufgaben lesen** (`topics.read`), **Aufgaben bearbeiten** (`topics.write`), **Aufträge lesen** (`runs.read`) und **Ergebnismeldungen senden** (`runs.report`). Wähle dafür die passenden Projektfreigaben. Soll der Agent selbst eine neue Aufgabe erfassen, braucht er zusätzlich **Aufgaben erfassen** (`topics.capture`). Mit diesen Rechten kann der Agent vom Blatt zum Gesamtbaum wechseln, Kommentare schreiben und Rückfragen der Auftragsprüfung beantworten. Für die Änderungshistorie braucht er zusätzlich **Verlauf lesen** (`history.read`), zum Hinterlegen von Quellen **Quellenlinks bearbeiten** (`tasks.links.write`). [Werkzeuge und Rechte](../API.md#mcp-werkzeuge)
 
 **Alle Projekte** umfasst Aufgaben in vorhandenen und künftigen Projekten. Aufgaben ohne Projekt kannst nur du als Eigentümer lesen.
 

@@ -16,7 +16,7 @@ import RecoveryInventoryPanel from '@/features/settings/RecoveryInventoryPanel'
 
 const capabilityOptions = [
   ['topics.capture', 'Aufgaben erfassen'], ['topics.read', 'Aufgaben lesen'], ['topics.write', 'Aufgaben bearbeiten'],
-  ['tasks.links.write', 'Quellenlinks bearbeiten'],
+  ['tasks.links.write', 'Quellenlinks bearbeiten'], ['history.read', 'Verlauf lesen'],
   ['runs.read', 'Aufträge lesen'], ['runs.report', 'Ergebnismeldungen senden'],
 ] as const
 
@@ -52,6 +52,7 @@ export default function SettingsView() {
   const [tokenCapabilities, setTokenCapabilities] = useState<string[]>(['topics.read'])
   const [tokenDays, setTokenDays] = useState('90')
   const [issuedToken, setIssuedToken] = useState<string | null>(null)
+  const [reviewKey, setReviewKey] = useState<string | undefined>()
   const [secretLabel, setSecretLabel] = useState('')
   const [secretValue, setSecretValue] = useState('')
   const [exportProjectIds, setExportProjectIds] = useState<string[]>([])
@@ -84,13 +85,14 @@ export default function SettingsView() {
     mutationFn: () => request(api.PATCH('/settings', {
       params: mutationParams(settings!.version), body: {
         timezone: timezone || settings!.timezone, locale: locale || settings!.locale, theme: theme || settings!.theme,
+        ...(reviewKey !== undefined ? { decisions_secret_id: reviewKey || null } : {}),
         default_parallel_runs: 1,
         maintenance_mode: maintenanceMode ?? settings!.maintenance_mode,
         api_idempotency_retention_days: Number(retentionDays || settings!.api_idempotency_retention_days),
         ui_event_retention_hours: Number(eventRetentionHours || settings!.ui_event_retention_hours),
       },
     })),
-    onSuccess: async () => { await refresh(); setMaintenanceMode(null); toast.success('Einstellungen gespeichert') },
+    onSuccess: async () => { await refresh(); setMaintenanceMode(null); setReviewKey(undefined); toast.success('Einstellungen gespeichert') },
     onError: async (error) => { toast.error(formatError(error)); await client.invalidateQueries({ queryKey: ['settings'] }) },
   })
 
@@ -203,6 +205,10 @@ export default function SettingsView() {
               <div className="flex shrink-0 items-center gap-3"><Badge variant={maintenanceEnabled ? 'outline' : 'secondary'}>{maintenanceEnabled ? 'Aktiv' : 'Inaktiv'}</Badge><input id="maintenance-mode" type="checkbox" role="switch" aria-label="Wartungsmodus" checked={maintenanceEnabled} disabled={settingsMutation.isPending} onChange={(event) => setMaintenanceMode(event.target.checked)} className="size-5 cursor-pointer accent-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" /></div>
             </div>
           </div>
+          <div className="space-y-1.5"><Label htmlFor="decisions-key">OpenAI-Schlüssel für Aufgabenprüfung</Label>
+            <select id="decisions-key" className="block w-full rounded-md border bg-background p-2 text-sm" value={reviewKey ?? settings!.decisions_secret_id ?? ''} onChange={event => setReviewKey(event.target.value)}>
+              <option value="">Deaktiviert</option>{secrets.map(secret => <option key={secret.id} value={secret.id}>{secret.label}</option>)}
+            </select><p className="text-xs text-muted-foreground">Schlüssel unter Secret-Referenzen anlegen. Eine Prüfung sendet Auftrag und Ausarbeitung an OpenAI.</p></div>
           <p className="text-xs text-muted-foreground">Gleichzeitige T3-Aufträge pro Projektbindung sind im aktuellen Umfang auf eins begrenzt.</p>
           <Button variant="outline" disabled={settingsMutation.isPending} onClick={() => settingsMutation.mutate()}><Save />Einstellungen speichern</Button>
         </CardContent></Card>
