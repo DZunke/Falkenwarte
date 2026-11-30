@@ -7,7 +7,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 
 type Run = components['schemas']['Run']
@@ -86,29 +92,36 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
 
   const runsQuery = useQuery({
     queryKey: ['task-runs', project.id, task.id],
-    queryFn: () => request(api.GET('/runs', {
-      params: { query: { project_id: project.id, task_id: task.id, limit: 100 } },
-    })),
-    refetchInterval: (query) => query.state.data?.items.some((run) => activeStates.has(run.state))
-      ? 4000
-      : false,
+    queryFn: () =>
+      request(
+        api.GET('/runs', {
+          params: { query: { project_id: project.id, task_id: task.id, limit: 100 } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((run) => activeStates.has(run.state)) ? 4000 : false,
   })
 
   const projectRunsQuery = useQuery({
     queryKey: ['project-runs', project.id],
-    queryFn: () => request(api.GET('/runs', {
-      params: { query: { project_id: project.id, limit: 100 } },
-    })),
-    refetchInterval: (query) => query.state.data?.items.some((run) => activeStates.has(run.state))
-      ? 4000
-      : false,
+    queryFn: () =>
+      request(
+        api.GET('/runs', {
+          params: { query: { project_id: project.id, limit: 100 } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((run) => activeStates.has(run.state)) ? 4000 : false,
   })
 
   const profilesQuery = useQuery({
     queryKey: ['execution-profiles', project.id],
-    queryFn: () => request(api.GET('/agent-profiles', {
-      params: { query: { project_id: project.id, limit: 100 } },
-    })),
+    queryFn: () =>
+      request(
+        api.GET('/agent-profiles', {
+          params: { query: { project_id: project.id, limit: 100 } },
+        }),
+      ),
   })
 
   const bindingQuery = useQuery({
@@ -127,9 +140,10 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   }, [task.agent_profile_id])
 
   const binding = bindingQuery.data?.active ? bindingQuery.data : null
-  const profiles = (profilesQuery.data?.items ?? []).filter((profile) =>
-    (profile.all_projects || profile.allowed_project_ids.includes(project.id))
-      && (!binding || profile.connection_id === binding.connection_id),
+  const profiles = (profilesQuery.data?.items ?? []).filter(
+    (profile) =>
+      (profile.all_projects || profile.allowed_project_ids.includes(project.id)) &&
+      (!binding || profile.connection_id === binding.connection_id),
   )
   const assignedProfile = profiles.find((profile) => profile.id === task.agent_profile_id)
   const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId)
@@ -137,30 +151,34 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   const targetInventoryQuery = useQuery({
     queryKey: ['execution-provider-inventory', selectedProfile?.connection_id],
     enabled: selectedProfile?.execution_target.mode === 't3_provider_instance',
-    queryFn: () => request(api.GET('/connections/{connection_id}/providers', {
-      params: { path: { connection_id: selectedProfile!.connection_id }, query: {} },
-    })),
+    queryFn: () =>
+      request(
+        api.GET('/connections/{connection_id}/providers', {
+          params: { path: { connection_id: selectedProfile!.connection_id }, query: {} },
+        }),
+      ),
   })
 
   const canAssign = Boolean(
-    selectedProfile
-      && selectedProfile.enabled
-      && selectedProfile.configuration_valid,
+    selectedProfile && selectedProfile.enabled && selectedProfile.configuration_valid,
   )
   const canStartProfile = Boolean(
-    assignedProfile
-      && assignedProfile.enabled
-      && assignedProfile.configuration_valid,
+    assignedProfile && assignedProfile.enabled && assignedProfile.configuration_valid,
   )
   const assignmentIsSaved = selectedProfileId === (task.agent_profile_id ?? '')
   const statusAllowsStart = ['ready', 'active', 'review'].includes(task.status_category)
-  const activeProjectRun = projectRunsQuery.data?.items.find((run) => activeStates.has(run.state))
-  const hasConnectionMismatch = Boolean(binding && profilesQuery.data?.items.some((profile) =>
-    (profile.all_projects || profile.allowed_project_ids.includes(project.id))
-      && profile.connection_id !== binding.connection_id,
-  ))
-
   const runs = runsQuery.data?.items ?? []
+  const activeTicketRun = runs.find((run) => activeStates.has(run.state))
+  const activeProjectRun =
+    projectRunsQuery.data?.items.find((run) => activeStates.has(run.state)) ?? activeTicketRun
+  const hasConnectionMismatch = Boolean(
+    binding &&
+      profilesQuery.data?.items.some(
+        (profile) =>
+          (profile.all_projects || profile.allowed_project_ids.includes(project.id)) &&
+          profile.connection_id !== binding.connection_id,
+      ),
+  )
 
   useEffect(() => {
     if (runs.length > 0 && (!selectedRunId || !runs.some((run) => run.id === selectedRunId))) {
@@ -172,26 +190,31 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   const runQuery = useQuery({
     queryKey: ['run', selectedSummary?.id],
     enabled: Boolean(selectedSummary),
-    queryFn: () => request(api.GET('/runs/{run_id}', {
-      params: { path: { run_id: selectedSummary!.id } },
-    })),
-    refetchInterval: (query) => query.state.data && activeStates.has(query.state.data.state)
-      ? 3000
-      : false,
+    queryFn: () =>
+      request(
+        api.GET('/runs/{run_id}', {
+          params: { path: { run_id: selectedSummary!.id } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data && activeStates.has(query.state.data.state) ? 3000 : false,
   })
 
   const selectedRun = runQuery.data ?? selectedSummary
   const reportQueries = useQueries({
     queries: selectedRun
       ? selectedRun.report_ids.map((reportId) => ({
-        queryKey: ['run-report', selectedRun.id, reportId],
-        queryFn: () => request(api.GET('/runs/{run_id}/result-reports/{report_id}', {
-          params: { path: { run_id: selectedRun.id, report_id: reportId } },
-        })),
-      }))
+          queryKey: ['run-report', selectedRun.id, reportId],
+          queryFn: () =>
+            request(
+              api.GET('/runs/{run_id}/result-reports/{report_id}', {
+                params: { path: { run_id: selectedRun.id, report_id: reportId } },
+              }),
+            ),
+        }))
       : [],
   })
-  const reports = reportQueries.flatMap((query) => query.data ? [query.data] : [])
+  const reports = reportQueries.flatMap((query) => (query.data ? [query.data] : []))
 
   const refresh = async () => {
     await Promise.all([
@@ -215,10 +238,12 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
       if (!selectedProfile || !canAssign) {
         throw new Error('Wähle eine startbereite Agentrolle für dieses Projekt aus.')
       }
-      return request(api.POST('/tasks/{task_id}/assignment', {
-        params: { path: { task_id: task.id }, ...mutationParams(task.version) },
-        body: { agent_profile_id: selectedProfile.id, requested_role: null },
-      }))
+      return request(
+        api.POST('/tasks/{task_id}/assignment', {
+          params: { path: { task_id: task.id }, ...mutationParams(task.version) },
+          body: { agent_profile_id: selectedProfile.id, requested_role: null },
+        }),
+      )
     },
     onSuccess: async () => {
       setActionError('')
@@ -230,24 +255,28 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   const startRun = useMutation({
     mutationFn: () => {
       if (
-        !canStartProfile
-        || !assignmentIsSaved
-        || !assignedProfile
-        || !binding
-        || project.archived
-        || task.blocked
-        || !statusAllowsStart
-        || activeProjectRun
-        || projectRunsQuery.isPending
-        || projectRunsQuery.isError
-        || runsQuery.isPending
+        !canStartProfile ||
+        !assignmentIsSaved ||
+        !assignedProfile ||
+        !binding ||
+        project.archived ||
+        task.blocked ||
+        !statusAllowsStart ||
+        activeProjectRun ||
+        projectRunsQuery.isPending ||
+        projectRunsQuery.isError ||
+        runsQuery.isPending
       ) {
-        throw new Error('Speichere die Zuordnung, prüfe Projektbindung und Ticketstatus und warte, bis kein anderer T3-Auftrag im Projekt läuft.')
+        throw new Error(
+          'Speichere die Zuordnung, prüfe Projektbindung und Ticketstatus und warte, bis kein anderer T3-Auftrag im Projekt läuft.',
+        )
       }
-      return request(api.POST('/tasks/{task_id}/runs', {
-        params: { path: { task_id: task.id }, ...mutationParams(task.version) },
-        body: { agent_profile_id: assignedProfile.id, task_revision: task.version },
-      }))
+      return request(
+        api.POST('/tasks/{task_id}/runs', {
+          params: { path: { task_id: task.id }, ...mutationParams(task.version) },
+          body: { agent_profile_id: assignedProfile.id, task_revision: task.version },
+        }),
+      )
     },
     onSuccess: async () => {
       setActionError('')
@@ -262,10 +291,12 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
       if (!selectedRun || !actionReason.trim()) {
         throw new Error('Gib einen Grund für den Abbruch an.')
       }
-      return request(api.POST('/runs/{run_id}/cancel', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: { reason: actionReason.trim(), scope: 'run' },
-      }))
+      return request(
+        api.POST('/runs/{run_id}/cancel', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body: { reason: actionReason.trim(), scope: 'run' },
+        }),
+      )
     },
     onSuccess: async () => {
       setActionError('')
@@ -277,10 +308,12 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   const reconcileRun = useMutation({
     mutationFn: () => {
       if (!selectedRun) throw new Error('Wähle zuerst einen Auftrag aus.')
-      return request(api.POST('/runs/{run_id}/reconcile', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: actionReason.trim() ? { reason: actionReason.trim() } : {},
-      }))
+      return request(
+        api.POST('/runs/{run_id}/reconcile', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body: actionReason.trim() ? { reason: actionReason.trim() } : {},
+        }),
+      )
     },
     onSuccess: async () => {
       setActionError('')
@@ -294,10 +327,12 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
       if (!selectedRun || !actionReason.trim()) {
         throw new Error('Gib einen Grund für das lokale Aufgeben an.')
       }
-      return request(api.POST('/runs/{run_id}/abandon', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: { reason: actionReason.trim() },
-      }))
+      return request(
+        api.POST('/runs/{run_id}/abandon', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body: { reason: actionReason.trim() },
+        }),
+      )
     },
     onSuccess: async () => {
       setActionError('')
@@ -321,16 +356,17 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
             question_id: question.id,
             values: [
               ...(answerValues[question.id] ?? []),
-              ...(customAnswers[question.id]?.trim()
-                ? [customAnswers[question.id].trim()]
-                : []),
+              ...(customAnswers[question.id]?.trim() ? [customAnswers[question.id].trim()] : []),
             ],
           })),
         }
 
-        if (pending.questions.some((question) =>
-          !(answerValues[question.id]?.length || customAnswers[question.id]?.trim()),
-        )) {
+        if (
+          pending.questions.some(
+            (question) =>
+              !(answerValues[question.id]?.length || customAnswers[question.id]?.trim()),
+          )
+        ) {
           throw new Error('Beantworte jede offene Frage, bevor du sie sendest.')
         }
       } else {
@@ -338,10 +374,12 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
         body = { type: 'message', message: message.trim() }
       }
 
-      return request(api.POST('/runs/{run_id}/input', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body,
-      }))
+      return request(
+        api.POST('/runs/{run_id}/input', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body,
+        }),
+      )
     },
     onSuccess: async () => {
       setActionError('')
@@ -360,11 +398,12 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   }
 
   const selectedTarget = selectedProfile?.execution_target
-  const provider = selectedTarget?.mode === 't3_provider_instance'
-    ? targetInventoryQuery.data?.providers.find((item) =>
-      item.provider_instance_id === selectedTarget.provider_instance_id,
-    )
-    : undefined
+  const provider =
+    selectedTarget?.mode === 't3_provider_instance'
+      ? targetInventoryQuery.data?.providers.find(
+          (item) => item.provider_instance_id === selectedTarget.provider_instance_id,
+        )
+      : undefined
 
   let targetSummary = ''
   if (selectedTarget?.mode === 't3_project_default') {
@@ -380,47 +419,59 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
   const pendingInput = selectedRun?.pending_input
   const isQuestionAnswer = pendingInput?.kind === 'question' && pendingInput.answerable_via_api
   const canSendInput = Boolean(
-    selectedRun
-      && ['waiting_input', 'running'].includes(selectedRun.state)
-      && pendingInput?.kind !== 'permission'
-      && !(pendingInput?.kind === 'question' && !pendingInput.answerable_via_api),
+    selectedRun &&
+      ['waiting_input', 'running'].includes(selectedRun.state) &&
+      pendingInput?.kind !== 'permission' &&
+      !(pendingInput?.kind === 'question' && !pendingInput.answerable_via_api),
   )
   const inputDelivery = selectedRun?.latest_input_delivery
   const inputDeliveryFailed = inputDelivery?.status === 'failed'
   const needsT3Reconcile = Boolean(
-    selectedRun
-      && ['auth_blocked', 'reconciling', 'cancel_requested', 'dispatching'].includes(selectedRun.state),
+    selectedRun &&
+      ['auth_blocked', 'reconciling', 'cancel_requested', 'dispatching'].includes(
+        selectedRun.state,
+      ),
   )
   const canCancelRun = Boolean(selectedRun && cancellableStates.has(selectedRun.state))
-  const hasCurrentReport = Boolean(selectedRun && reports.some((report) =>
-    report.attempt_no === selectedRun.attempt_no && report.task_revision === task.version,
-  ))
+  const hasCurrentReport = Boolean(
+    selectedRun &&
+      reports.some(
+        (report) =>
+          report.attempt_no === selectedRun.attempt_no && report.task_revision === task.version,
+      ),
+  )
   const lastAttempt = selectedRun?.attempts.at(-1)
   const canAbandonTerminalRun = Boolean(
-    selectedRun
-      && ['result_reported', 'verifying'].includes(selectedRun.state)
-      && lastAttempt?.ended_at
-      && !hasCurrentReport
-      && reportQueries.every((query) => query.isSuccess),
+    selectedRun &&
+      ['result_reported', 'verifying'].includes(selectedRun.state) &&
+      lastAttempt?.ended_at &&
+      !hasCurrentReport &&
+      reportQueries.every((query) => query.isSuccess),
   )
   const canAbandonRun = needsT3Reconcile || canAbandonTerminalRun
 
-  const profileNameForRun = (run: Run) => profilesQuery.data?.items.find((profile) =>
-    profile.id === run.snapshot.agent_profile_id,
-  )?.name ?? run.snapshot.agent_profile_id
+  const profileNameForRun = (run: Run) =>
+    profilesQuery.data?.items.find((profile) => profile.id === run.snapshot.agent_profile_id)
+      ?.name ?? run.snapshot.agent_profile_id
 
   const reportsLoading = runQuery.isPending || reportQueries.some((query) => query.isPending)
 
   return (
     <div className="space-y-5 pb-6">
       {actionError && (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
           {actionError}
         </p>
       )}
 
       {(profilesQuery.isError || bindingQuery.isError || runsQuery.isError) && (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
           {formatError(profilesQuery.error ?? bindingQuery.error ?? runsQuery.error)}
         </p>
       )}
@@ -428,7 +479,8 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
       <section className="space-y-4 rounded-lg border p-4">
         <header>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <UserRound className="size-4 text-primary" />Agent für dieses Ticket
+            <UserRound className="size-4 text-primary" />
+            Agent für dieses Ticket
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
             Wähle eine Agentrolle aus. Die Zuordnung startet keinen Auftrag.
@@ -438,7 +490,10 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
         {!binding && !bindingQuery.isPending && (
           <p className="text-sm text-muted-foreground">
             Verbinde dieses Projekt zuerst mit T3 unter{' '}
-            <a className="underline underline-offset-4" href="#/agents">Agents &amp; T3</a>.
+            <a className="underline underline-offset-4" href="#/agents">
+              Agents &amp; T3
+            </a>
+            .
           </p>
         )}
 
@@ -503,13 +558,15 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
 
         {task.agent_profile_id && !assignedProfile && !profilesQuery.isPending && (
           <p role="status" className="text-sm text-amber-900">
-            Die gespeicherte Agentrolle ist für dieses Projekt oder dessen T3-Verbindung nicht mehr verfügbar. Wähle eine andere Agentrolle aus.
+            Die gespeicherte Agentrolle ist für dieses Projekt oder dessen T3-Verbindung nicht mehr
+            verfügbar. Wähle eine andere Agentrolle aus.
           </p>
         )}
 
         {assignedProfile && !canStartProfile && (
           <p role="status" className="text-sm text-amber-900">
-            Die zugeordnete Agentrolle ist deaktiviert oder nicht startbereit. Wähle eine verfügbare Rolle und speichere die Zuordnung.
+            Die zugeordnete Agentrolle ist deaktiviert oder nicht startbereit. Wähle eine verfügbare
+            Rolle und speichere die Zuordnung.
           </p>
         )}
 
@@ -518,8 +575,9 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
             <p>
               {selectedProfile.id === task.agent_profile_id
                 ? 'Zugeordnet'
-                : 'Ausgewählt, noch nicht zugeordnet'}:{' '}
-              <span className="font-medium">{selectedProfile.name}</span> · {profileStatus(selectedProfile)}
+                : 'Ausgewählt, noch nicht zugeordnet'}
+              : <span className="font-medium">{selectedProfile.name}</span> ·{' '}
+              {profileStatus(selectedProfile)}
             </p>
             <p className="mt-1 break-words text-xs text-muted-foreground">
               T3-Ziel: {targetSummary}
@@ -527,7 +585,8 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
             </p>
             {targetInventoryQuery.isError && (
               <p className="mt-1 text-xs text-amber-900">
-                Providerdetails konnten nicht geladen werden. Das gespeicherte T3-Ziel wird angezeigt.
+                Providerdetails konnten nicht geladen werden. Das gespeicherte T3-Ziel wird
+                angezeigt.
               </p>
             )}
           </div>
@@ -538,14 +597,17 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
         <header className="flex items-start justify-between gap-3">
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <Play className="size-4 text-primary" />Auftrag starten
+              <Play className="size-4 text-primary" />
+              Auftrag starten
             </h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Falkenwarte übergibt Ticket, Beschreibung und Erfolgskriterien an die zugeordnete Rolle.
+              Falkenwarte übergibt Ticket, Beschreibung und Erfolgskriterien an die zugeordnete
+              Rolle.
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={() => void refresh()}>
-            <RefreshCw />Aktualisieren
+            <RefreshCw />
+            Aktualisieren
           </Button>
         </header>
 
@@ -561,12 +623,14 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
         )}
         {!statusAllowsStart && (
           <p role="status" className="text-sm text-amber-900">
-            Ticketstatus „{statusNames[task.status_category] ?? task.status_category}“ erlaubt keinen Start. Setze den Status auf Bereit, In Arbeit oder Review.
+            Ticketstatus „{statusNames[task.status_category] ?? task.status_category}“ erlaubt
+            keinen Start. Setze den Status auf Bereit, In Arbeit oder Review.
           </p>
         )}
         {!assignmentIsSaved && (
           <p role="status" className="text-sm text-amber-900">
-            Die neue Agentrolle ist noch nicht gespeichert. Speichere die Zuordnung oder verwirf die Auswahl, bevor du startest.
+            Die neue Agentrolle ist noch nicht gespeichert. Speichere die Zuordnung oder verwirf die
+            Auswahl, bevor du startest.
           </p>
         )}
 
@@ -574,15 +638,19 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
           <p role="status" className="text-sm text-muted-foreground">
             Projektbelegung wird geprüft…
           </p>
-        ) : projectRunsQuery.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            Die Projektbelegung konnte nicht geprüft werden. Klicke auf „Aktualisieren“, bevor du startest.
-          </p>
+        ) : (
+          projectRunsQuery.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Die Projektbelegung konnte nicht geprüft werden. Klicke auf „Aktualisieren“, bevor du
+              startest.
+            </p>
+          )
         )}
 
         {activeProjectRun && (
           <p role="status" className="text-sm text-amber-900">
-            Der Projektplatz ist belegt: „{activeProjectRun.snapshot.title}“ läuft bereits. Warte, bis dieser Auftrag beendet ist.
+            Der Projektplatz ist belegt: „{activeProjectRun.snapshot.title}“ läuft bereits. Warte,
+            bis dieser Auftrag beendet ist.
           </p>
         )}
         {!project.archived && !task.blocked && !canStartProfile && (
@@ -595,21 +663,22 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
           <Button
             onClick={() => startRun.mutate()}
             disabled={
-              !canStartProfile
-              || !assignmentIsSaved
-              || !binding
-              || project.archived
-              || task.blocked
-              || !statusAllowsStart
-              || Boolean(activeProjectRun)
-              || projectRunsQuery.isPending
-              || projectRunsQuery.isError
-              || runsQuery.isPending
-              || startRun.isPending
-              || bindingQuery.isPending
+              !canStartProfile ||
+              !assignmentIsSaved ||
+              !binding ||
+              project.archived ||
+              task.blocked ||
+              !statusAllowsStart ||
+              Boolean(activeProjectRun) ||
+              projectRunsQuery.isPending ||
+              projectRunsQuery.isError ||
+              runsQuery.isPending ||
+              startRun.isPending ||
+              bindingQuery.isPending
             }
           >
-            <Play />{startRun.isPending ? 'Wird gestartet…' : 'Auftrag starten'}
+            <Play />
+            {startRun.isPending ? 'Wird gestartet…' : 'Auftrag starten'}
           </Button>
         </div>
       </section>
@@ -662,7 +731,9 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
             </div>
 
             {inputDelivery && (
-              <p className={`text-xs ${inputDeliveryFailed ? 'text-destructive' : 'text-muted-foreground'}`}>
+              <p
+                className={`text-xs ${inputDeliveryFailed ? 'text-destructive' : 'text-muted-foreground'}`}
+              >
                 Letzte Nachricht:{' '}
                 {inputDelivery.status === 'queued'
                   ? 'Wird an T3 übertragen'
@@ -670,7 +741,13 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
                     ? 'An T3 übergeben'
                     : 'Nicht zugestellt'}
                 {(inputDelivery.sent_at || inputDelivery.created_at) && (
-                  <> · {new Date(inputDelivery.sent_at ?? inputDelivery.created_at!).toLocaleString('de-DE')}</>
+                  <>
+                    {' '}
+                    ·{' '}
+                    {new Date(inputDelivery.sent_at ?? inputDelivery.created_at!).toLocaleString(
+                      'de-DE',
+                    )}
+                  </>
                 )}
                 {inputDelivery.failure_reason && ` · ${inputDelivery.failure_reason}`}
               </p>
@@ -689,7 +766,8 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
 
             {pendingInput.kind === 'permission' && (
               <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-950">
-                Diese Berechtigung musst du in T3 bestätigen. Falkenwarte kann sie nicht stellvertretend erteilen.
+                Diese Berechtigung musst du in T3 bestätigen. Falkenwarte kann sie nicht
+                stellvertretend erteilen.
               </p>
             )}
             {pendingInput.kind === 'question' && !pendingInput.answerable_via_api && (
@@ -698,65 +776,80 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
               </p>
             )}
 
-            {canSendInput && isQuestionAnswer && pendingInput.questions.map((question) => (
-              <div key={question.id} className="grid gap-2 rounded-md bg-muted/30 p-3">
-                <p className="text-sm font-medium">{question.question}</p>
+            {canSendInput &&
+              isQuestionAnswer &&
+              pendingInput.questions.map((question) => (
+                <div key={question.id} className="grid gap-2 rounded-md bg-muted/30 p-3">
+                  <p className="text-sm font-medium">{question.question}</p>
 
-                {question.options.length > 0 && (
-                  question.multi_select ? (
-                    <div className="grid gap-2">
-                      {question.options.map((option) => (
-                        <label key={option.value} className="flex items-center gap-2 text-sm">
-                          <Checkbox
-                            checked={(answerValues[question.id] ?? []).includes(option.value)}
-                            onCheckedChange={(checked) => setAnswerValues((current) => ({
-                              ...current,
-                              [question.id]: checked === true
-                                ? [...new Set([...(current[question.id] ?? []), option.value])]
-                                : (current[question.id] ?? []).filter((value) => value !== option.value),
-                            }))}
-                          />
-                          <span>{option.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <Select
-                      value={(answerValues[question.id] ?? [])[0] ?? ''}
-                      onValueChange={(value) => setAnswerValues((current) => ({
-                        ...current,
-                        [question.id]: [value],
-                      }))}
-                    >
-                      <SelectTrigger aria-label={question.question}>
-                        <SelectValue placeholder="Antwort auswählen" />
-                      </SelectTrigger>
-                      <SelectContent>
+                  {question.options.length > 0 &&
+                    (question.multi_select ? (
+                      <div className="grid gap-2">
                         {question.options.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
+                          <label key={option.value} className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={(answerValues[question.id] ?? []).includes(option.value)}
+                              onCheckedChange={(checked) =>
+                                setAnswerValues((current) => ({
+                                  ...current,
+                                  [question.id]:
+                                    checked === true
+                                      ? [
+                                          ...new Set([
+                                            ...(current[question.id] ?? []),
+                                            option.value,
+                                          ]),
+                                        ]
+                                      : (current[question.id] ?? []).filter(
+                                          (value) => value !== option.value,
+                                        ),
+                                }))
+                              }
+                            />
+                            <span>{option.label}</span>
+                          </label>
                         ))}
-                      </SelectContent>
-                    </Select>
-                  )
-                )}
+                      </div>
+                    ) : (
+                      <Select
+                        value={(answerValues[question.id] ?? [])[0] ?? ''}
+                        onValueChange={(value) =>
+                          setAnswerValues((current) => ({
+                            ...current,
+                            [question.id]: [value],
+                          }))
+                        }
+                      >
+                        <SelectTrigger aria-label={question.question}>
+                          <SelectValue placeholder="Antwort auswählen" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {question.options.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ))}
 
-                {question.allow_custom && (
-                  <Textarea
-                    aria-label={`Eigene Antwort: ${question.question}`}
-                    value={customAnswers[question.id] ?? ''}
-                    onChange={(event) => setCustomAnswers((current) => ({
-                      ...current,
-                      [question.id]: event.target.value,
-                    }))}
-                    rows={2}
-                    maxLength={4000}
-                    placeholder="Eigene Antwort"
-                  />
-                )}
-              </div>
-            ))}
+                  {question.allow_custom && (
+                    <Textarea
+                      aria-label={`Eigene Antwort: ${question.question}`}
+                      value={customAnswers[question.id] ?? ''}
+                      onChange={(event) =>
+                        setCustomAnswers((current) => ({
+                          ...current,
+                          [question.id]: event.target.value,
+                        }))
+                      }
+                      rows={2}
+                      maxLength={4000}
+                      placeholder="Eigene Antwort"
+                    />
+                  )}
+                </div>
+              ))}
 
             {canSendInput && !isQuestionAnswer && (
               <div className="grid gap-2">
@@ -778,19 +871,27 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
                   size="sm"
                   onClick={() => submitInput.mutate()}
                   disabled={
-                    submitInput.isPending
-                    || (!isQuestionAnswer && !message.trim())
-                    || (isQuestionAnswer && pendingInput.questions.some((question) =>
-                      !(answerValues[question.id]?.length || customAnswers[question.id]?.trim()),
-                    ))
+                    submitInput.isPending ||
+                    (!isQuestionAnswer && !message.trim()) ||
+                    (isQuestionAnswer &&
+                      pendingInput.questions.some(
+                        (question) =>
+                          !(
+                            answerValues[question.id]?.length || customAnswers[question.id]?.trim()
+                          ),
+                      ))
                   }
                 >
                   <Send />
                   {submitInput.isPending
                     ? 'Wird gesendet…'
                     : isQuestionAnswer
-                      ? inputDeliveryFailed ? 'Antwort erneut senden' : 'Antwort senden'
-                      : inputDeliveryFailed ? 'Nachricht erneut senden' : 'Nachricht senden'}
+                      ? inputDeliveryFailed
+                        ? 'Antwort erneut senden'
+                        : 'Antwort senden'
+                      : inputDeliveryFailed
+                        ? 'Nachricht erneut senden'
+                        : 'Nachricht senden'}
                 </Button>
               </div>
             )}
@@ -805,7 +906,8 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
                 {inputDelivery?.failure_reason || 'T3 hat die letzte Nachricht nicht angenommen.'}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Behebe zuerst das T3-Problem und formuliere dann eine neue Nachricht. Falkenwarte speichert den vorherigen Nachrichtentext nicht.
+                Behebe zuerst das T3-Problem und formuliere dann eine neue Nachricht. Falkenwarte
+                speichert den vorherigen Nachrichtentext nicht.
               </p>
             </div>
 
@@ -839,23 +941,28 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
               <h4 className="text-sm font-semibold">Auftrag steuern</h4>
               {selectedRun.state === 'auth_blocked' && (
                 <p className="mt-1 text-sm text-amber-900">
-                  T3 benötigt eine Anmeldung oder Freigabe. Öffne den T3-Thread, erledige sie dort und gleiche danach den Status ab.
+                  T3 benötigt eine Anmeldung oder Freigabe. Öffne den T3-Thread, erledige sie dort
+                  und gleiche danach den Status ab.
                 </p>
               )}
               {selectedRun.state === 'cancel_requested' && (
                 <p className="mt-1 text-sm text-amber-900">
-                  Der Abbruch ist angefragt, aber von T3 noch nicht bestätigt. Du kannst ihn erneut anfragen oder den Auftrag lokal aufgeben.
+                  Der Abbruch ist angefragt, aber von T3 noch nicht bestätigt. Du kannst ihn erneut
+                  anfragen oder den Auftrag lokal aufgeben.
                 </p>
               )}
               {canAbandonTerminalRun && (
                 <p className="mt-1 text-sm text-amber-900">
-                  T3 hat den Auftrag beendet, aber für die aktuelle Ticketversion liegt noch kein Ergebnisbericht vor. Du kannst den lokalen Lauf mit Begründung aufgeben.
+                  T3 hat den Auftrag beendet, aber für die aktuelle Ticketversion liegt noch kein
+                  Ergebnisbericht vor. Du kannst den lokalen Lauf mit Begründung aufgeben.
                 </p>
               )}
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="execution-action-reason">Begründung für Abbruch oder lokales Aufgeben</Label>
+              <Label htmlFor="execution-action-reason">
+                Begründung für Abbruch oder lokales Aufgeben
+              </Label>
               <Textarea
                 id="execution-action-reason"
                 value={actionReason}
@@ -887,7 +994,8 @@ export default function TaskExecution({ task, project, onChanged }: TaskExecutio
                   onClick={() => reconcileRun.mutate()}
                   disabled={reconcileRun.isPending}
                 >
-                  <RefreshCw />T3-Status abgleichen
+                  <RefreshCw />
+                  T3-Status abgleichen
                 </Button>
               )}
               {canAbandonRun && (
@@ -937,7 +1045,15 @@ function RunCard({
           {new Date(run.created_at).toLocaleString('de-DE')} · Versuch {run.attempt_no}
         </span>
       </span>
-      <Badge variant={run.state === 'failed' ? 'destructive' : run.state === 'succeeded' ? 'secondary' : 'outline'}>
+      <Badge
+        variant={
+          run.state === 'failed'
+            ? 'destructive'
+            : run.state === 'succeeded'
+              ? 'secondary'
+              : 'outline'
+        }
+      >
         {stateNames[run.state] ?? run.state}
       </Badge>
     </button>
@@ -966,7 +1082,15 @@ function SelectedRun({
             {profileName} · Versuch {run.attempt_no}
           </p>
         </div>
-        <Badge variant={run.state === 'failed' ? 'destructive' : run.state === 'succeeded' ? 'secondary' : 'outline'}>
+        <Badge
+          variant={
+            run.state === 'failed'
+              ? 'destructive'
+              : run.state === 'succeeded'
+                ? 'secondary'
+                : 'outline'
+          }
+        >
           {stateNames[run.state] ?? run.state}
         </Badge>
       </header>
