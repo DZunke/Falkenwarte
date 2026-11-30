@@ -81,6 +81,24 @@ async function assignProfile(ownerApi, projectId, profileId, title) {
   return { task, assigned };
 }
 
+async function saveProjectAccess(ownerApi, ownerPage, profileId, editor, expectedScope) {
+  const updatePromise = ownerPage.waitForResponse((response) => response.request().method() === 'PUT'
+    && new URL(response.url()).pathname === `${ownerApi.apiPrefix}/agent-profiles/${profileId}`);
+  await editor.getByRole('button', { name: 'Projektfreigaben speichern', exact: true }).click();
+  const update = await updatePromise;
+  const updateBody = await update.json();
+  expect(update.status(), JSON.stringify(updateBody)).toBe(200);
+  expect(updateBody).toMatchObject({ id: profileId, ...expectedScope });
+
+  await expect(editor).toBeHidden();
+  await expect(ownerPage.getByText('Projektfreigaben aktualisiert', { exact: true }).last()).toBeVisible();
+  const refreshed = await ownerApi.get(`/agent-profiles/${profileId}`);
+  expect(refreshed.response.status(), JSON.stringify(refreshed.data)).toBe(200);
+  expect(refreshed.data).toMatchObject({ id: profileId, ...expectedScope });
+
+  return refreshed.data;
+}
+
 test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkrete Projektauswahl erhalten', async ({ ownerApi, ownerPage }) => {
   const suffix = randomUUID().slice(0, 6);
   const connection = await createConnection(ownerApi);
@@ -136,13 +154,11 @@ test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkr
   await expect(editor.getByLabel(projectA.name, { exact: true })).toBeChecked();
   await editor.getByTestId('all-projects-checkbox').check();
   await expect(editor.getByText(`Gilt für alle aktuellen und künftigen Falkenwarte-Projekte. Ein Auftrag startet nur, wenn das jeweilige Projekt aktiv mit der T3-Verbindung „${connection.name}“ verbunden ist.`, { exact: true })).toBeVisible();
-  await editor.getByRole('button', { name: 'Projektfreigaben speichern', exact: true }).click();
-  await expect(ownerPage.getByText('Projektfreigaben aktualisiert', { exact: true })).toBeVisible();
-
-  let refreshed = await ownerApi.get(`/agent-profiles/${scopedRole.id}`);
-  expect(refreshed.response.status(), JSON.stringify(refreshed.data)).toBe(200);
-  scopedRole = refreshed.data;
-  expect(scopedRole).toMatchObject({ all_projects: true, allowed_project_ids: [], execution_target: target });
+  scopedRole = await saveProjectAccess(ownerApi, ownerPage, scopedRole.id, editor, {
+    all_projects: true,
+    allowed_project_ids: [],
+  });
+  expect(scopedRole.execution_target).toMatchObject(target);
   const anotherFutureProject = await ownerApi.createProject({ name: `Nach globaler Änderung angelegtes Projekt ${suffix}` });
   const globallyAssigned = await assignProfile(ownerApi, anotherFutureProject.id, scopedRole.id, 'Neue globale Projektfreigabe');
   expect(globallyAssigned.assigned.response.status(), JSON.stringify(globallyAssigned.assigned.data)).toBe(200);
@@ -153,13 +169,11 @@ test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkr
   await expect(secondEditor.getByTestId('all-projects-checkbox')).toBeChecked();
   await secondEditor.getByTestId('all-projects-checkbox').uncheck();
   await secondEditor.getByLabel(projectB.name, { exact: true }).check();
-  await secondEditor.getByRole('button', { name: 'Projektfreigaben speichern', exact: true }).click();
-  await expect(ownerPage.getByText('Projektfreigaben aktualisiert', { exact: true })).toBeVisible();
-
-  refreshed = await ownerApi.get(`/agent-profiles/${scopedRole.id}`);
-  expect(refreshed.response.status(), JSON.stringify(refreshed.data)).toBe(200);
-  scopedRole = refreshed.data;
-  expect(scopedRole).toMatchObject({ all_projects: false, allowed_project_ids: [projectB.id], execution_target: target });
+  scopedRole = await saveProjectAccess(ownerApi, ownerPage, scopedRole.id, secondEditor, {
+    all_projects: false,
+    allowed_project_ids: [projectB.id],
+  });
+  expect(scopedRole.execution_target).toMatchObject(target);
   const switchedAllowed = await assignProfile(ownerApi, projectB.id, scopedRole.id, 'Neu ausgewähltes Projekt');
   expect(switchedAllowed.assigned.response.status(), JSON.stringify(switchedAllowed.assigned.data)).toBe(200);
   const switchedDenied = await assignProfile(ownerApi, projectA.id, scopedRole.id, 'Nicht mehr freigegebenes Projekt');
