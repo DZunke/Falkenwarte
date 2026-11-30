@@ -539,6 +539,251 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Themen und offene Planpunkte suchen */
+        get: operations["topics_list"];
+        put?: never;
+        /**
+         * Thema als Arbeitsauftrag erfassen
+         * @description Ein nicht zugeordnetes Thema landet im persönlichen Eingang. Ein Projekt-Token kann nur Themen für seine freigegebenen Projekte erfassen und lesen.
+         */
+        post: operations["topics_capture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Thema mit Plan, Rückmeldungen und Ausführungen lesen */
+        get: operations["topics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Thema und Arbeitsauftrag bearbeiten */
+        patch: operations["topics_update"];
+        trace?: never;
+    };
+    "/topics/{topic_id}/plan/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Meilenstein oder Task zum Plan hinzufügen */
+        post: operations["topic_plan_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}/plan/nodes/{node_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+                node_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Planpunkt oder Fortschritt bearbeiten */
+        patch: operations["topic_plan_update"];
+        trace?: never;
+    };
+    "/topics/{topic_id}/plan/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Planpunkt menschlich freigeben
+         * @description Das Freigeben eines Meilensteins schließt seine Tasks ein. Freigaben sind an die aktuellen Planversionen gebunden.
+         */
+        post: operations["topic_plan_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rückmeldung zum Thema oder Planpunkt ergänzen
+         * @description Eine optionale Zielrolle leitet die nächste manuelle Bearbeitungsrunde an einen Spezialisten.
+         */
+        post: operations["topic_feedback_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topic-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aktive Themenarten mit Ausarbeitungsstruktur lesen */
+        get: operations["topic_types_list"];
+        put?: never;
+        /** Themenart mit konfigurierter Analyse anlegen */
+        post: operations["topic_types_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topic-types/{topic_type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_type_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Themenart und Ausarbeitungsstruktur bearbeiten */
+        patch: operations["topic_types_update"];
+        trace?: never;
+    };
+    "/topics/{topic_id}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bildanhang zu Thema oder Planpunkt hochladen
+         * @description Unterstützt PNG, JPEG, WebP und GIF bis 4 MiB. Jeder Upload ist unveränderlich und braucht eine eigene menschliche Freigabe.
+         */
+        post: operations["topic_artifact_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}/artifacts/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+                artifact_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Bildanhang und Freigabestatus lesen */
+        get: operations["topic_artifact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}/artifacts/{artifact_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+                artifact_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bildanhang menschlich freigeben oder ablehnen */
+        post: operations["topic_artifact_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topic_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Themenauftrag manuell an Agenten starten
+         * @description Nur die Eigentümerin oder der Eigentümer startet einen Lauf. Das Thema muss einem Projekt zugeordnet sein.
+         */
+        post: operations["topic_runs_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -548,7 +793,7 @@ export interface paths {
         };
         /**
          * Ausführungen und Blockaden lesen
-         * @description Manuelle Laufhistorie mit Projekt- und Ticketfilter lesen.
+         * @description Manuelle Laufhistorie mit Projekt-, Ticket- oder Themenfilter lesen.
          */
         get: operations["runs_list"];
         put?: never;
@@ -2301,8 +2546,10 @@ export interface components {
         };
         /** @enum {string} */
         RunState: "queued" | "dispatching" | "running" | "waiting_input" | "auth_blocked" | "reconciling" | "cancel_requested" | "result_reported" | "verifying" | "succeeded" | "failed" | "cancelled" | "abandoned";
+        /** @description Der beim Start festgehaltene Ticket- oder Themenkontext. */
+        RunSnapshot: components["schemas"]["TaskRunSnapshot"] | components["schemas"]["TopicRunSnapshot"];
         /** @description Die beim manuellen Start festgehaltene Ticket-, Rollen- und T3-Zielkonfiguration. */
-        RunSnapshot: {
+        TaskRunSnapshot: {
             task_revision: number;
             title: string;
             description: string;
@@ -2313,6 +2560,31 @@ export interface components {
             prompt_template_version: number;
             execution_target: components["schemas"]["T3ExecutionTarget"];
             bridge_plugin_id?: string | null;
+        };
+        /** @description Beim Themenlauf eingefrorener Arbeitsauftrag, Planbereich, Analyse und T3-Zielkonfiguration. */
+        TopicRunSnapshot: {
+            subject_revision: number;
+            topic_id: components["schemas"]["Id"];
+            topic_title: string;
+            topic_description: string;
+            topic_type_id: components["schemas"]["Id"] | null;
+            topic_type_snapshot: components["schemas"]["TopicTypeSnapshot"] | null;
+            analysis: {
+                [key: string]: string;
+            };
+            analysis_instructions: string;
+            topic_scope: components["schemas"]["TopicRunScope"];
+            node: components["schemas"]["TopicPlanNode"] | null;
+            scope_nodes: components["schemas"]["TopicPlanNode"][];
+            instruction: string;
+            feedback: components["schemas"]["TopicFeedback"] | null;
+            suggested_agent_profile_id: components["schemas"]["Id"] | null;
+            agent_profile_id: components["schemas"]["Id"];
+            agent_profile_version: number;
+            project_binding_id: components["schemas"]["Id"];
+            prompt_template_version: number;
+            execution_target: components["schemas"]["T3ExecutionTarget"];
+            bridge_plugin_id: string | null;
         };
         RunAttempt: {
             attempt_no: number;
@@ -2384,7 +2656,10 @@ export interface components {
             updated_at: string;
             allowed_actions: components["schemas"]["AllowedAction"][];
             project_id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"];
+            task_id: components["schemas"]["Id"] | null;
+            topic_id?: components["schemas"]["Id"] | null;
+            topic_scope?: components["schemas"]["TopicRunScope"] | null;
+            subject_revision?: number | null;
             state: components["schemas"]["RunState"];
             snapshot: components["schemas"]["RunSnapshot"];
             attempt_no: number;
@@ -2450,22 +2725,24 @@ export interface components {
         } | unknown | {
             link_ids: unknown;
         };
-        /** @description Agentenergebnis für einen gespeicherten Attempt. Zusammen mit einem beendeten T3-Auftrag führt ein angenommenes reported_success zu succeeded; andere Outcomes benötigen die Klärung durch den Eigentümer. */
+        /** @description Agentenergebnis für einen gespeicherten Attempt. Zusammen mit einem beendeten T3-Auftrag führt ein angenommenes reported_success zu succeeded; andere Outcomes benötigen die Klärung durch den Eigentümer. Ticketläufe melden task_revision, Themenläufe subject_revision. */
         RunResultReportRequest: {
             report_id: components["schemas"]["Id"];
             attempt_no: number;
-            task_revision: number;
+            task_revision?: number;
+            subject_revision?: number;
             /** @enum {string} */
             outcome: "reported_success" | "needs_changes" | "blocked" | "failed";
             summary: string;
             artifacts: components["schemas"]["RunResultArtifactCandidate"][];
             open_questions?: string[];
-        };
+        } & (unknown | unknown);
         RunResultReport: {
             id: components["schemas"]["Id"];
             run_id: components["schemas"]["Id"];
             attempt_no: number;
-            task_revision: number;
+            task_revision?: number;
+            subject_revision?: number;
             /** @enum {string} */
             outcome: "reported_success" | "needs_changes" | "blocked" | "failed";
             summary: string;
@@ -2474,7 +2751,7 @@ export interface components {
             received_at: string;
             rejection_reason: string | null;
             accepted_for_reconciliation: boolean;
-        };
+        } & (unknown | unknown);
         /** @description Gemeldeter Nachweis. human_confirmed ist eine dokumentierte Eigentümerentscheidung, keine automatische Verifikation einer externen Ressource. Die Referenzdaten bleiben als link_snapshot erhalten. Eine relevante spätere Änderung oder Entfernung der verknüpften Ticketreferenz überträgt keine alte Bestätigung; sie invalidiert ihre Verwendbarkeit für aktuelle Abschlussregeln und erfordert einen neuen Bericht beziehungsweise Review. */
         Evidence: {
             id: components["schemas"]["Id"];
@@ -2778,8 +3055,9 @@ export interface components {
         DashboardRunItem: {
             id: components["schemas"]["Id"];
             project_id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"];
-            task_key: string;
+            task_id: components["schemas"]["Id"] | null;
+            topic_id?: components["schemas"]["Id"] | null;
+            task_key: string | null;
             title: string;
             agent_profile_name: string;
             state: string;
@@ -3441,6 +3719,269 @@ export interface components {
         LinkNoteUpdate: {
             note: string;
         };
+        /** @enum {string} */
+        TopicState: "open" | "done";
+        /** @enum {string} */
+        TopicPlanProgress: "open" | "in_progress" | "done";
+        TopicTypeSection: {
+            key: string;
+            label: string;
+            required: boolean;
+            instructions: string;
+            artifact_kinds: "image"[];
+            position: number;
+        };
+        TopicTypeSectionInput: {
+            key: string;
+            label: string;
+            required: boolean;
+            instructions?: string;
+            artifact_kinds?: "image"[];
+            position?: number;
+        };
+        TopicType: {
+            id: components["schemas"]["Id"];
+            version: number;
+            slug: string;
+            name: string;
+            description: string;
+            sections: components["schemas"]["TopicTypeSection"][];
+            default_instructions: string;
+            is_active: boolean;
+            created_at: components["schemas"]["DateTime"];
+            updated_at: components["schemas"]["DateTime"];
+        };
+        TopicTypeSnapshot: {
+            id: components["schemas"]["Id"];
+            slug: string;
+            name: string;
+            description: string;
+            sections: components["schemas"]["TopicTypeSection"][];
+            default_instructions: string;
+        };
+        TopicPlanNode: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "milestone" | "task";
+            parent_id: components["schemas"]["Id"] | null;
+            title: string;
+            description: string;
+            position: number;
+            progress: components["schemas"]["TopicPlanProgress"];
+            content_version: number;
+            approved_version: number | null;
+            is_approved: boolean;
+            approved_at: components["schemas"]["DateTime"] | null;
+            approved_by: components["schemas"]["actor"] | null;
+            created_at: components["schemas"]["DateTime"];
+            updated_at: components["schemas"]["DateTime"];
+            completed_at: components["schemas"]["DateTime"] | null;
+        };
+        TopicPlan: {
+            version: number;
+            nodes: components["schemas"]["TopicPlanNode"][];
+        };
+        TopicFeedback: {
+            id: components["schemas"]["Id"];
+            node_id: components["schemas"]["Id"] | null;
+            round: number;
+            agent_profile_id: components["schemas"]["Id"] | null;
+            body: string;
+            actor: components["schemas"]["actor"];
+            created_at: components["schemas"]["DateTime"];
+        };
+        TopicArtifactReview: {
+            /** @enum {string} */
+            state: "pending" | "approved" | "rejected";
+            content_version: number;
+            reviewed_at: components["schemas"]["DateTime"] | null;
+            reviewed_by: components["schemas"]["actor"] | null;
+            reason: string | null;
+        };
+        TopicArtifact: {
+            id: components["schemas"]["Id"];
+            topic_id: components["schemas"]["Id"];
+            node_id: components["schemas"]["Id"] | null;
+            /** @constant */
+            kind: "image";
+            caption: string;
+            /** @enum {string} */
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+            byte_length: number;
+            sha256: components["schemas"]["Sha256"];
+            uploaded_by: components["schemas"]["actor"];
+            created_at: components["schemas"]["DateTime"];
+            review: components["schemas"]["TopicArtifactReview"];
+        };
+        TopicArtifactDownload: {
+            artifact: components["schemas"]["TopicArtifact"];
+            data_base64: string;
+        };
+        TopicArtifactEnvelope: {
+            artifact: components["schemas"]["TopicArtifact"];
+        };
+        Topic: {
+            id: components["schemas"]["Id"];
+            version: number;
+            created_at: components["schemas"]["DateTime"];
+            updated_at: components["schemas"]["DateTime"];
+            project_id: components["schemas"]["Id"] | null;
+            topic_type_id: components["schemas"]["Id"] | null;
+            topic_type_snapshot: components["schemas"]["TopicTypeSnapshot"] | null;
+            title: string;
+            description: string;
+            /** @description Kompatibler Name für denselben Arbeitsauftrag wie description. */
+            work_order: string;
+            state: components["schemas"]["TopicState"];
+            agent_profile_id: components["schemas"]["Id"] | null;
+            analysis_instructions: string;
+            analysis: {
+                [key: string]: string;
+            };
+            plan: components["schemas"]["TopicPlan"];
+            feedback: components["schemas"]["TopicFeedback"][];
+            artifacts: components["schemas"]["TopicArtifact"][];
+            runs: components["schemas"]["TopicRunSummary"][];
+        };
+        TopicSummary: {
+            id: components["schemas"]["Id"];
+            version: number;
+            created_at: components["schemas"]["DateTime"];
+            updated_at: components["schemas"]["DateTime"];
+            project_id: components["schemas"]["Id"] | null;
+            topic_type_id: components["schemas"]["Id"] | null;
+            title: string;
+            description: string;
+            work_order: string;
+            state: components["schemas"]["TopicState"];
+            agent_profile_id: components["schemas"]["Id"] | null;
+            plan: components["schemas"]["TopicPlan"];
+            open_count: number;
+        };
+        TopicEnvelope: {
+            topic: components["schemas"]["Topic"];
+        };
+        TopicPage: {
+            items: components["schemas"]["TopicSummary"][];
+            next_cursor: components["schemas"]["Cursor"] | null;
+            has_more: boolean;
+        };
+        TopicTypePage: {
+            items: components["schemas"]["TopicType"][];
+        };
+        TopicCaptureRequest: {
+            title: string;
+            description?: string;
+            project_id?: components["schemas"]["Id"] | null;
+            topic_type_id?: components["schemas"]["Id"] | null;
+            analysis_instructions?: string;
+        };
+        TopicUpdateRequest: {
+            title?: string;
+            description?: string;
+            project_id?: components["schemas"]["Id"] | null;
+            topic_type_id?: components["schemas"]["Id"] | null;
+            state?: components["schemas"]["TopicState"];
+            agent_profile_id?: components["schemas"]["Id"] | null;
+            analysis_instructions?: string;
+            analysis?: {
+                [key: string]: string;
+            };
+        } | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown;
+        TopicPlanAddRequest: {
+            /** @enum {string} */
+            kind: "milestone" | "task";
+            title: string;
+            description?: string;
+            parent_id?: components["schemas"]["Id"] | null;
+            position?: number;
+        };
+        TopicPlanUpdateRequest: {
+            title?: string;
+            description?: string;
+            parent_id?: components["schemas"]["Id"] | null;
+            position?: number;
+            progress?: components["schemas"]["TopicPlanProgress"];
+            expected_content_version: number;
+        } | unknown | unknown | unknown | unknown | unknown;
+        TopicPlanApproveRequest: {
+            node_id: components["schemas"]["Id"];
+        };
+        TopicFeedbackRequest: {
+            node_id?: components["schemas"]["Id"] | null;
+            agent_profile_id?: components["schemas"]["Id"] | null;
+            body: string;
+        };
+        TopicTypeCreateRequest: {
+            slug: string;
+            name: string;
+            description: string;
+            sections: components["schemas"]["TopicTypeSectionInput"][];
+            default_instructions: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        TopicTypeUpdateRequest: {
+            slug?: string;
+            name?: string;
+            description?: string;
+            sections?: components["schemas"]["TopicTypeSectionInput"][];
+            default_instructions?: string;
+            is_active?: boolean;
+        } | unknown | unknown | unknown | unknown | unknown | unknown;
+        /** @description Die Anwendung prüft die Dateisignatur zusätzlich zum MIME-Typ; Rohdaten maximal 4 MiB. */
+        TopicArtifactUploadRequest: {
+            node_id?: components["schemas"]["Id"] | null;
+            /** @constant */
+            kind: "image";
+            caption?: string;
+            /** @enum {string} */
+            mime_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+            data_base64: string;
+        };
+        TopicArtifactReviewRequest: {
+            /** @enum {string} */
+            decision: "approved" | "rejected";
+            content_version: number;
+            reason?: string;
+        };
+        TopicRunScope: {
+            /** @constant */
+            kind: "topic";
+            /** Format: uuid */
+            node_id?: string | null;
+        } | {
+            /** @constant */
+            kind: "milestone";
+            node_id: components["schemas"]["Id"];
+        } | {
+            /** @constant */
+            kind: "task";
+            node_id: components["schemas"]["Id"];
+        };
+        TopicRunRequest: {
+            agent_profile_id: components["schemas"]["Id"];
+            topic_revision: number;
+            scope: components["schemas"]["TopicRunScope"];
+            instruction: string;
+            feedback_id?: components["schemas"]["Id"] | null;
+        };
+        TopicRunSummaryReport: {
+            id: components["schemas"]["Id"];
+            summary: string;
+            created_at: components["schemas"]["DateTime"];
+        };
+        TopicRunSummary: {
+            id: components["schemas"]["Id"];
+            state: components["schemas"]["RunState"];
+            topic_scope: components["schemas"]["TopicRunScope"];
+            subject_revision: number;
+            agent_profile_id: components["schemas"]["Id"];
+            subject_instruction: string;
+            result_reports: components["schemas"]["TopicRunSummaryReport"][];
+            created_at: components["schemas"]["DateTime"];
+            updated_at: components["schemas"]["DateTime"];
+        };
         /** @description Name und kind sind Pflichtfelder. Collections erscheinen in stabiler Erfassungsreihenfolge; keine frei konfigurierbare Position. */
         TaskLinkCollectionWrite: {
             name: string;
@@ -3469,7 +4010,7 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             /** @enum {unknown} */
-            resource_type: "project" | "task" | "board" | "run" | "evidence" | "connection" | "agent_profile" | "plugin" | "action" | "link_collection";
+            resource_type: "project" | "task" | "board" | "run" | "evidence" | "connection" | "agent_profile" | "plugin" | "action" | "link_collection" | "topic" | "topic_type" | "topic_artifact";
             resource_id: string;
             project_id: string | null;
             version: number;
@@ -3649,6 +4190,60 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Task"];
+            };
+        };
+        /** @description Thema mit Arbeitsauftrag, Plan und Status. */
+        TopicEnvelope: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                "X-Action-Id": components["headers"]["ActionId"];
+                Location: components["headers"]["Location"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicEnvelope"];
+            };
+        };
+        /** @description Metadaten eines unveränderlichen Themenbildes. */
+        TopicArtifact: {
+            headers: {
+                "X-Action-Id": components["headers"]["ActionId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicArtifact"];
+            };
+        };
+        /** @description Metadaten eines hochgeladenen oder geprüften Themenbildes. */
+        TopicArtifactEnvelope: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                "X-Action-Id": components["headers"]["ActionId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicArtifactEnvelope"];
+            };
+        };
+        /** @description Bildbytes und Metadaten eines Themenanhangs. */
+        TopicArtifactDownload: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicArtifactDownload"];
+            };
+        };
+        /** @description Konfiguration einer Themenart. */
+        TopicType: {
+            headers: {
+                ETag: components["headers"]["ETag"];
+                "X-Action-Id": components["headers"]["ActionId"];
+                Location: components["headers"]["Location"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicType"];
             };
         };
         /** @description TaskHandoff-Darstellung. */
@@ -3938,6 +4533,24 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["TaskPage"];
+            };
+        };
+        /** @description Themenübersicht mit Planpunkten und offenen Zählern. */
+        TopicPage: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicPage"];
+            };
+        };
+        /** @description Verfügbare Themenarten. */
+        TopicTypePage: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["TopicTypePage"];
             };
         };
         /** @description RunPage-Darstellung. */
@@ -4987,6 +5600,363 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    topics_list: {
+        parameters: {
+            query?: {
+                /** @description Opaque nächste Seite. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Höchstens 100 Einträge. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Freitextsuche; keine SQL-/Regex-Syntax. */
+                q?: components["parameters"]["Query"];
+                project_id?: components["schemas"]["Id"];
+                topic_type_id?: components["schemas"]["Id"];
+                state?: "open" | "done" | "all";
+                inbox?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TopicPage"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topics_capture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicCaptureRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TopicEnvelope"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topics_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicUpdateRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_plan_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicPlanAddRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_plan_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+                node_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicPlanUpdateRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_plan_approve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicPlanApproveRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_feedback_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicFeedbackRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["TopicEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_types_list: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TopicTypePage"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_types_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicTypeCreateRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["TopicType"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_types_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_type_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicTypeUpdateRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TopicType"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_artifact_upload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicArtifactUploadRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["TopicArtifactEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_artifact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topic_id: components["schemas"]["Id"];
+                artifact_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TopicArtifactDownload"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_artifact_review: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+                artifact_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicArtifactReviewRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TopicArtifactEnvelope"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    topic_runs_request: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                topic_id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicRunRequest"];
+            };
+        };
+        responses: {
+            202: components["responses"]["Accepted"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            default: components["responses"]["Problem"];
+        };
+    };
     runs_list: {
         parameters: {
             query?: {
@@ -4997,6 +5967,7 @@ export interface operations {
                 /** @description Auf ein erlaubtes Projekt begrenzen. */
                 project_id?: components["parameters"]["ProjectFilter"];
                 task_id?: components["schemas"]["Id"];
+                topic_id?: components["schemas"]["Id"];
                 agent_profile_id?: components["schemas"]["Id"];
                 state?: components["schemas"]["RunState"];
             };

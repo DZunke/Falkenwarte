@@ -3,7 +3,7 @@ info:
   title: Falkenwarte JSON-HTTP API
   version: 0.3.0
   description: Laufender JSON-HTTP-Vertrag der Linux-Anwendung Falkenwarte. Eine lokale Single-User-Anwendung für
-    Projekte, Tickets, zugeordnete Agentenrollen und manuell gestartete T3-Aufträge. Kein Code-, Repository-, GitHub-/GitLab-/Jira-API-Zugriff
+    Projekte, Themen mit Meilensteinen und Tasks, Tickets, zugeordnete Agentenrollen und manuell gestartete T3-Aufträge. Kein Code-, Repository-, GitHub-/GitLab-/Jira-API-Zugriff
     und keine Merge-Funktion. Fachregeln für Tickets und Agentenberichte gelten für HTTP und MCP gleichermaßen.
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 servers:
@@ -16,6 +16,7 @@ tags:
 - name: projects
 - name: boards
 - name: tasks
+- name: topics
 - name: runs
 - name: evidence
 - name: history
@@ -1226,6 +1227,506 @@ paths:
       x-application-operation: task_handoff_get
       x-required-capabilities:
       - tasks.read
+  /topics:
+    get:
+      operationId: topics_list
+      tags:
+      - topics
+      summary: Themen und offene Planpunkte suchen
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Query'
+      - name: project_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: topic_type_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [open, done, all]
+          default: open
+      - name: inbox
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicPage'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topics_list
+      x-required-capabilities:
+      - topics.read
+    post:
+      operationId: topics_capture
+      tags:
+      - topics
+      summary: Thema als Arbeitsauftrag erfassen
+      description: Ein nicht zugeordnetes Thema landet im persönlichen Eingang. Ein Projekt-Token kann nur Themen für seine freigegebenen Projekte erfassen und lesen.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicCaptureRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TopicEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topics_capture
+      x-required-capabilities:
+      - topics.capture
+  /topics/{topic_id}:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      operationId: topics_get
+      tags:
+      - topics
+      summary: Thema mit Plan, Rückmeldungen und Ausführungen lesen
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicEnvelope'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topics_get
+      x-required-capabilities:
+      - topics.read
+    patch:
+      operationId: topics_update
+      tags:
+      - topics
+      summary: Thema und Arbeitsauftrag bearbeiten
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topics_update
+      x-required-capabilities:
+      - topics.write
+      x-version-resource: topic
+  /topics/{topic_id}/plan/nodes:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      operationId: topic_plan_add
+      tags:
+      - topics
+      summary: Meilenstein oder Task zum Plan hinzufügen
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicPlanAddRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TopicEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_plan_add
+      x-required-capabilities:
+      - topics.write
+      x-version-resource: topic
+  /topics/{topic_id}/plan/nodes/{node_id}:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    - name: node_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    patch:
+      operationId: topic_plan_update
+      tags:
+      - topics
+      summary: Planpunkt oder Fortschritt bearbeiten
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicPlanUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_plan_update
+      x-required-capabilities:
+      - topics.write
+      x-version-resource: topic
+  /topics/{topic_id}/plan/approve:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      operationId: topic_plan_approve
+      tags:
+      - topics
+      summary: Planpunkt menschlich freigeben
+      description: Das Freigeben eines Meilensteins schließt seine Tasks ein. Freigaben sind an die aktuellen Planversionen gebunden.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicPlanApproveRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_plan_approve
+      x-version-resource: topic
+      x-owner-only: true
+      security:
+      - browser_session: []
+        csrf_token: []
+  /topics/{topic_id}/feedback:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      operationId: topic_feedback_add
+      tags:
+      - topics
+      summary: Rückmeldung zum Thema oder Planpunkt ergänzen
+      description: Eine optionale Zielrolle leitet die nächste manuelle Bearbeitungsrunde an einen Spezialisten.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicFeedbackRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TopicEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_feedback_add
+      x-required-capabilities:
+      - topics.write
+      x-version-resource: topic
+  /topic-types:
+    get:
+      operationId: topic_types_list
+      tags:
+      - topics
+      summary: Aktive Themenarten mit Ausarbeitungsstruktur lesen
+      parameters:
+      - name: include_inactive
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicTypePage'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_types_list
+      x-required-capabilities:
+      - topics.read
+    post:
+      operationId: topic_types_create
+      tags:
+      - topics
+      summary: Themenart mit konfigurierter Analyse anlegen
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicTypeCreateRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TopicType'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_types_create
+      x-owner-only: true
+      security:
+      - browser_session: []
+        csrf_token: []
+  /topic-types/{topic_type_id}:
+    parameters:
+    - name: topic_type_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    patch:
+      operationId: topic_types_update
+      tags:
+      - topics
+      summary: Themenart und Ausarbeitungsstruktur bearbeiten
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicTypeUpdateRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicType'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_types_update
+      x-version-resource: topic_type
+      x-owner-only: true
+      security:
+      - browser_session: []
+        csrf_token: []
+  /topics/{topic_id}/artifacts:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      operationId: topic_artifact_upload
+      tags:
+      - topics
+      summary: Bildanhang zu Thema oder Planpunkt hochladen
+      description: Unterstützt PNG, JPEG, WebP und GIF bis 4 MiB. Jeder Upload ist unveränderlich und braucht eine eigene menschliche Freigabe.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicArtifactUploadRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TopicArtifactEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_artifact_upload
+      x-required-capabilities:
+      - topics.write
+      x-version-resource: topic
+  /topics/{topic_id}/artifacts/{artifact_id}:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    - name: artifact_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      operationId: topic_artifact_get
+      tags:
+      - topics
+      summary: Bildanhang und Freigabestatus lesen
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicArtifactDownload'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_artifact_get
+      x-required-capabilities:
+      - topics.read
+
+  /topics/{topic_id}/artifacts/{artifact_id}/review:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    - name: artifact_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      operationId: topic_artifact_review
+      tags:
+      - topics
+      summary: Bildanhang menschlich freigeben oder ablehnen
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicArtifactReviewRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TopicArtifactEnvelope'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_artifact_review
+      x-version-resource: topic
+      x-owner-only: true
+      security:
+      - browser_session: []
+        csrf_token: []
+  /topics/{topic_id}/runs:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      operationId: topic_runs_request
+      tags:
+      - runs
+      summary: Themenauftrag manuell an Agenten starten
+      description: Nur die Eigentümerin oder der Eigentümer startet einen Lauf. Das Thema muss einem Projekt zugeordnet sein.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicRunRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_runs_request
+      x-version-resource: topic
+      x-owner-only: true
+      security:
+      - browser_session: []
+        csrf_token: []
+      x-domain-invariants:
+      - owner_only
+      - current_topic_revision
+      - one_active_run_per_t3_project_binding
   /runs:
     get:
       operationId: runs_list
@@ -1237,6 +1738,11 @@ paths:
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/ProjectFilter'
       - name: task_id
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: topic_id
         in: query
         required: false
         schema:
@@ -1257,7 +1763,7 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
       x-application-operation: runs_list
-      description: Manuelle Laufhistorie mit Projekt- und Ticketfilter lesen.
+      description: Manuelle Laufhistorie mit Projekt-, Ticket- oder Themenfilter lesen.
       x-required-capabilities:
       - runs.read
   /tasks/{task_id}/runs:
@@ -3985,6 +4491,58 @@ components:
           $ref: '#/components/headers/ActionId'
         Location:
           $ref: '#/components/headers/Location'
+    TopicEnvelope:
+      description: Thema mit Arbeitsauftrag, Plan und Status.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicEnvelope'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        X-Action-Id:
+          $ref: '#/components/headers/ActionId'
+        Location:
+          $ref: '#/components/headers/Location'
+    TopicArtifact:
+      description: Metadaten eines unveränderlichen Themenbildes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicArtifact'
+      headers:
+        X-Action-Id:
+          $ref: '#/components/headers/ActionId'
+    TopicArtifactEnvelope:
+      description: Metadaten eines hochgeladenen oder geprüften Themenbildes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicArtifactEnvelope'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        X-Action-Id:
+          $ref: '#/components/headers/ActionId'
+    TopicArtifactDownload:
+      description: Bildbytes und Metadaten eines Themenanhangs.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicArtifactDownload'
+    TopicType:
+      description: Konfiguration einer Themenart.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicType'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        X-Action-Id:
+          $ref: '#/components/headers/ActionId'
+        Location:
+          $ref: '#/components/headers/Location'
     TaskHandoff:
       description: TaskHandoff-Darstellung.
       content:
@@ -4229,6 +4787,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/TaskPage'
+    TopicPage:
+      description: Themenübersicht mit Planpunkten und offenen Zählern.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicPage'
+    TopicTypePage:
+      description: Verfügbare Themenarten.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/TopicTypePage'
     RunPage:
       description: RunPage-Darstellung.
       content:
@@ -4435,6 +5005,9 @@ components:
           - settings
           - owner
           - link_collection
+          - topic
+          - topic_type
+          - topic_artifact
         id:
           type: string
           maxLength: 128
@@ -6011,6 +6584,11 @@ components:
       - cancelled
       - abandoned
     RunSnapshot:
+      oneOf:
+      - $ref: '#/components/schemas/TaskRunSnapshot'
+      - $ref: '#/components/schemas/TopicRunSnapshot'
+      description: Der beim Start festgehaltene Ticket- oder Themenkontext.
+    TaskRunSnapshot:
       type: object
       additionalProperties: false
       properties:
@@ -6056,6 +6634,81 @@ components:
       - prompt_template_version
       - execution_target
       description: Die beim manuellen Start festgehaltene Ticket-, Rollen- und T3-Zielkonfiguration.
+    TopicRunSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        subject_revision:
+          type: integer
+          minimum: 1
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        topic_title:
+          type: string
+          maxLength: 300
+        topic_description:
+          type: string
+          maxLength: 50000
+        topic_type_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_type_snapshot:
+          anyOf:
+          - $ref: '#/components/schemas/TopicTypeSnapshot'
+          - type: 'null'
+        analysis:
+          type: object
+          propertyNames:
+            pattern: '^[a-z][a-z0-9_]{0,47}$'
+          additionalProperties:
+            type: string
+            maxLength: 30000
+          maxProperties: 20
+        analysis_instructions:
+          type: string
+          maxLength: 8000
+        topic_scope:
+          $ref: '#/components/schemas/TopicRunScope'
+        node:
+          anyOf:
+          - $ref: '#/components/schemas/TopicPlanNode'
+          - type: 'null'
+        scope_nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicPlanNode'
+          maxItems: 500
+        instruction:
+          type: string
+          maxLength: 10000
+        feedback:
+          anyOf:
+          - $ref: '#/components/schemas/TopicFeedback'
+          - type: 'null'
+        suggested_agent_profile_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        agent_profile_id:
+          $ref: '#/components/schemas/Id'
+        agent_profile_version:
+          type: integer
+          minimum: 1
+        project_binding_id:
+          $ref: '#/components/schemas/Id'
+        prompt_template_version:
+          type: integer
+          minimum: 1
+        execution_target:
+          $ref: '#/components/schemas/T3ExecutionTarget'
+        bridge_plugin_id:
+          anyOf:
+          - type: string
+            maxLength: 100
+          - type: 'null'
+      required: [subject_revision, topic_id, topic_title, topic_description, topic_type_id, topic_type_snapshot, analysis, analysis_instructions, topic_scope, node, scope_nodes, instruction, feedback, suggested_agent_profile_id, agent_profile_id, agent_profile_version, project_binding_id, prompt_template_version, execution_target, bridge_plugin_id]
+      description: Beim Themenlauf eingefrorener Arbeitsauftrag, Planbereich, Analyse und T3-Zielkonfiguration.
     RunAttempt:
       type: object
       additionalProperties: false
@@ -6287,7 +6940,22 @@ components:
         project_id:
           $ref: '#/components/schemas/Id'
         task_id:
-          $ref: '#/components/schemas/Id'
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_scope:
+          anyOf:
+          - $ref: '#/components/schemas/TopicRunScope'
+          - type: 'null'
+        subject_revision:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
         state:
           $ref: '#/components/schemas/RunState'
         snapshot:
@@ -6528,6 +7196,9 @@ components:
         task_revision:
           type: integer
           minimum: 1
+        subject_revision:
+          type: integer
+          minimum: 1
         outcome:
           type: string
           enum:
@@ -6553,12 +7224,18 @@ components:
       required:
       - report_id
       - attempt_no
-      - task_revision
       - outcome
       - summary
       - artifacts
+      oneOf:
+      - required: [task_revision]
+        not:
+          required: [subject_revision]
+      - required: [subject_revision]
+        not:
+          required: [task_revision]
       description: Agentenergebnis für einen gespeicherten Attempt. Zusammen mit einem beendeten T3-Auftrag führt ein
-        angenommenes reported_success zu succeeded; andere Outcomes benötigen die Klärung durch den Eigentümer.
+        angenommenes reported_success zu succeeded; andere Outcomes benötigen die Klärung durch den Eigentümer. Ticketläufe melden task_revision, Themenläufe subject_revision.
     RunResultReport:
       type: object
       additionalProperties: false
@@ -6571,6 +7248,9 @@ components:
           type: integer
           minimum: 1
         task_revision:
+          type: integer
+          minimum: 1
+        subject_revision:
           type: integer
           minimum: 1
         outcome:
@@ -6601,13 +7281,19 @@ components:
       - id
       - run_id
       - attempt_no
-      - task_revision
       - outcome
       - summary
       - evidence_ids
       - received_at
       - accepted_for_reconciliation
       - rejection_reason
+      oneOf:
+      - required: [task_revision]
+        not:
+          required: [subject_revision]
+      - required: [subject_revision]
+        not:
+          required: [task_revision]
     Evidence:
       type: object
       additionalProperties: false
@@ -7580,9 +8266,17 @@ components:
         project_id:
           $ref: '#/components/schemas/Id'
         task_id:
-          $ref: '#/components/schemas/Id'
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
         task_key:
-          type: string
+          anyOf:
+          - type: string
+          - type: 'null'
         title:
           type: string
         agent_profile_name:
@@ -9701,6 +10395,776 @@ components:
           maxLength: 2000
       required:
       - note
+    TopicState:
+      type: string
+      enum: [open, done]
+    TopicPlanProgress:
+      type: string
+      enum: [open, in_progress, done]
+    TopicTypeSection:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,47}$'
+          maxLength: 48
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        required:
+          type: boolean
+        instructions:
+          type: string
+          maxLength: 2000
+        artifact_kinds:
+          type: array
+          items:
+            type: string
+            enum: [image]
+          maxItems: 10
+        position:
+          type: integer
+          minimum: 0
+      required: [key, label, required, instructions, artifact_kinds, position]
+    TopicTypeSectionInput:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,47}$'
+          maxLength: 48
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        required:
+          type: boolean
+        instructions:
+          type: string
+          maxLength: 2000
+        artifact_kinds:
+          type: array
+          items:
+            type: string
+            enum: [image]
+          maxItems: 10
+        position:
+          type: integer
+          minimum: 0
+      required: [key, label, required]
+    TopicType:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        version:
+          type: integer
+          minimum: 1
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicTypeSection'
+          minItems: 1
+          maxItems: 20
+        default_instructions:
+          type: string
+          maxLength: 8000
+        is_active:
+          type: boolean
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        updated_at:
+          $ref: '#/components/schemas/DateTime'
+      required: [id, version, slug, name, description, sections, default_instructions, is_active, created_at, updated_at]
+    TopicTypeSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        slug:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicTypeSection'
+          minItems: 1
+          maxItems: 20
+        default_instructions:
+          type: string
+          maxLength: 8000
+      required: [id, slug, name, description, sections, default_instructions]
+    TopicPlanNode:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        kind:
+          type: string
+          enum: [milestone, task]
+        parent_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 30000
+        position:
+          type: integer
+          minimum: 0
+        progress:
+          $ref: '#/components/schemas/TopicPlanProgress'
+        content_version:
+          type: integer
+          minimum: 1
+        approved_version:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+        is_approved:
+          type: boolean
+        approved_at:
+          anyOf:
+          - $ref: '#/components/schemas/DateTime'
+          - type: 'null'
+        approved_by:
+          anyOf:
+          - $ref: '#/components/schemas/ActorRef'
+          - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        updated_at:
+          $ref: '#/components/schemas/DateTime'
+        completed_at:
+          anyOf:
+          - $ref: '#/components/schemas/DateTime'
+          - type: 'null'
+      required: [id, kind, parent_id, title, description, position, progress, content_version, approved_version, is_approved, approved_at, approved_by, created_at, updated_at, completed_at]
+    TopicPlan:
+      type: object
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicPlanNode'
+          maxItems: 500
+      required: [version, nodes]
+    TopicFeedback:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        node_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        round:
+          type: integer
+          minimum: 1
+        agent_profile_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        body:
+          type: string
+          minLength: 1
+          maxLength: 30000
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+      required: [id, node_id, round, agent_profile_id, body, actor, created_at]
+    TopicArtifactReview:
+      type: object
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: [pending, approved, rejected]
+        content_version:
+          type: integer
+          minimum: 1
+        reviewed_at:
+          anyOf:
+          - $ref: '#/components/schemas/DateTime'
+          - type: 'null'
+        reviewed_by:
+          anyOf:
+          - $ref: '#/components/schemas/ActorRef'
+          - type: 'null'
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+      required: [state, content_version, reviewed_at, reviewed_by, reason]
+    TopicArtifact:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        topic_id:
+          $ref: '#/components/schemas/Id'
+        node_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        kind:
+          type: string
+          const: image
+        caption:
+          type: string
+          maxLength: 2000
+        mime_type:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, image/gif]
+        byte_length:
+          type: integer
+          minimum: 1
+          maximum: 4194304
+        sha256:
+          $ref: '#/components/schemas/Sha256'
+        uploaded_by:
+          $ref: '#/components/schemas/ActorRef'
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        review:
+          $ref: '#/components/schemas/TopicArtifactReview'
+      required: [id, topic_id, node_id, kind, caption, mime_type, byte_length, sha256, uploaded_by, created_at, review]
+    TopicArtifactDownload:
+      type: object
+      additionalProperties: false
+      properties:
+        artifact:
+          $ref: '#/components/schemas/TopicArtifact'
+        data_base64:
+          type: string
+          minLength: 4
+          maxLength: 5592408
+          contentEncoding: base64
+      required: [artifact, data_base64]
+    TopicArtifactEnvelope:
+      type: object
+      additionalProperties: false
+      properties:
+        artifact:
+          $ref: '#/components/schemas/TopicArtifact'
+      required: [artifact]
+    Topic:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        updated_at:
+          $ref: '#/components/schemas/DateTime'
+        project_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_type_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_type_snapshot:
+          anyOf:
+          - $ref: '#/components/schemas/TopicTypeSnapshot'
+          - type: 'null'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 50000
+        work_order:
+          type: string
+          maxLength: 50000
+          description: Kompatibler Name für denselben Arbeitsauftrag wie description.
+        state:
+          $ref: '#/components/schemas/TopicState'
+        agent_profile_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        analysis_instructions:
+          type: string
+          maxLength: 8000
+        analysis:
+          type: object
+          propertyNames:
+            pattern: '^[a-z][a-z0-9_]{0,47}$'
+          additionalProperties:
+            type: string
+            maxLength: 30000
+          maxProperties: 20
+        plan:
+          $ref: '#/components/schemas/TopicPlan'
+        feedback:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicFeedback'
+          maxItems: 500
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicArtifact'
+          maxItems: 100
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicRunSummary'
+          maxItems: 100
+      required: [id, version, created_at, updated_at, project_id, topic_type_id, topic_type_snapshot, title, description, work_order, state, agent_profile_id, analysis_instructions, analysis, plan, feedback, artifacts, runs]
+    TopicSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        updated_at:
+          $ref: '#/components/schemas/DateTime'
+        project_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_type_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        title:
+          type: string
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 50000
+        work_order:
+          type: string
+          maxLength: 50000
+        state:
+          $ref: '#/components/schemas/TopicState'
+        agent_profile_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        plan:
+          $ref: '#/components/schemas/TopicPlan'
+        open_count:
+          type: integer
+          minimum: 0
+      required: [id, version, created_at, updated_at, project_id, topic_type_id, title, description, work_order, state, agent_profile_id, plan, open_count]
+    TopicEnvelope:
+      type: object
+      additionalProperties: false
+      properties:
+        topic:
+          $ref: '#/components/schemas/Topic'
+      required: [topic]
+    TopicPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicSummary'
+          maxItems: 100
+        next_cursor:
+          anyOf:
+          - $ref: '#/components/schemas/Cursor'
+          - type: 'null'
+        has_more:
+          type: boolean
+      required: [items, next_cursor, has_more]
+    TopicTypePage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicType'
+          maxItems: 100
+      required: [items]
+    TopicCaptureRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 50000
+        project_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_type_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        analysis_instructions:
+          type: string
+          maxLength: 8000
+      required: [title]
+    TopicUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 50000
+        project_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        topic_type_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        state:
+          $ref: '#/components/schemas/TopicState'
+        agent_profile_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        analysis_instructions:
+          type: string
+          maxLength: 8000
+        analysis:
+          type: object
+          propertyNames:
+            pattern: '^[a-z][a-z0-9_]{0,47}$'
+          additionalProperties:
+            type: string
+            maxLength: 30000
+          maxProperties: 20
+      anyOf:
+      - required: [title]
+      - required: [description]
+      - required: [project_id]
+      - required: [topic_type_id]
+      - required: [state]
+      - required: [agent_profile_id]
+      - required: [analysis_instructions]
+      - required: [analysis]
+    TopicPlanAddRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [milestone, task]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 30000
+        parent_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        position:
+          type: integer
+          minimum: 0
+      required: [kind, title]
+    TopicPlanUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 30000
+        parent_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        position:
+          type: integer
+          minimum: 0
+        progress:
+          $ref: '#/components/schemas/TopicPlanProgress'
+        expected_content_version:
+          type: integer
+          minimum: 1
+      required: [expected_content_version]
+      anyOf:
+      - required: [title]
+      - required: [description]
+      - required: [parent_id]
+      - required: [position]
+      - required: [progress]
+    TopicPlanApproveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        node_id:
+          $ref: '#/components/schemas/Id'
+      required: [node_id]
+    TopicFeedbackRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        node_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        agent_profile_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        body:
+          type: string
+          minLength: 1
+          maxLength: 30000
+      required: [body]
+    TopicTypeCreateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicTypeSectionInput'
+          minItems: 1
+          maxItems: 20
+        default_instructions:
+          type: string
+          maxLength: 8000
+        is_active:
+          type: boolean
+          default: true
+      required: [slug, name, description, sections, default_instructions, is_active]
+    TopicTypeUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicTypeSectionInput'
+          minItems: 1
+          maxItems: 20
+        default_instructions:
+          type: string
+          maxLength: 8000
+        is_active:
+          type: boolean
+      anyOf:
+      - required: [slug]
+      - required: [name]
+      - required: [description]
+      - required: [sections]
+      - required: [default_instructions]
+      - required: [is_active]
+    TopicArtifactUploadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        node_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        kind:
+          type: string
+          const: image
+        caption:
+          type: string
+          maxLength: 2000
+        mime_type:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, image/gif]
+        data_base64:
+          type: string
+          minLength: 4
+          maxLength: 5592408
+          contentEncoding: base64
+      required: [kind, mime_type, data_base64]
+      description: Die Anwendung prüft die Dateisignatur zusätzlich zum MIME-Typ; Rohdaten maximal 4 MiB.
+    TopicArtifactReviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        decision:
+          type: string
+          enum: [approved, rejected]
+        content_version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          maxLength: 2000
+      required: [decision, content_version]
+    TopicRunScope:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            type: string
+            const: topic
+          node_id:
+            type:
+            - string
+            - 'null'
+            format: uuid
+        required: [kind]
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            type: string
+            const: milestone
+          node_id:
+            $ref: '#/components/schemas/Id'
+        required: [kind, node_id]
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            type: string
+            const: task
+          node_id:
+            $ref: '#/components/schemas/Id'
+        required: [kind, node_id]
+    TopicRunRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        agent_profile_id:
+          $ref: '#/components/schemas/Id'
+        topic_revision:
+          type: integer
+          minimum: 1
+        scope:
+          $ref: '#/components/schemas/TopicRunScope'
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        feedback_id:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+      required: [agent_profile_id, topic_revision, scope, instruction]
+    TopicRunSummaryReport:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        summary:
+          type: string
+          maxLength: 30000
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+      required: [id, summary, created_at]
+    TopicRunSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        state:
+          $ref: '#/components/schemas/RunState'
+        topic_scope:
+          $ref: '#/components/schemas/TopicRunScope'
+        subject_revision:
+          type: integer
+          minimum: 1
+        agent_profile_id:
+          $ref: '#/components/schemas/Id'
+        subject_instruction:
+          type: string
+          maxLength: 10000
+        result_reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicRunSummaryReport'
+          maxItems: 100
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        updated_at:
+          $ref: '#/components/schemas/DateTime'
+      required: [id, state, topic_scope, subject_revision, agent_profile_id, subject_instruction, result_reports, created_at, updated_at]
     TaskLinkCollectionWrite:
       type: object
       additionalProperties: false

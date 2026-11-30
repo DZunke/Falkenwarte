@@ -113,6 +113,12 @@ $mergeExamples = static function (object $target, object $addition) use (&$merge
     }
 };
 $exampleForSchema = static function (object $schema) use (&$exampleForSchema, $mergeExamples): mixed {
+    if (isset($schema->examples[0])) {
+        return $schema->examples[0];
+    }
+    if (isset($schema->example)) {
+        return $schema->example;
+    }
     if (isset($schema->const)) {
         return $schema->const;
     }

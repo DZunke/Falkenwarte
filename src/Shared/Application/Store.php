@@ -21,6 +21,9 @@ interface Store
         'settings' => 'settings',
         'owners' => 'owner',
         'link_collections' => 'link_collection',
+        'topics' => 'topic',
+        'topic_types' => 'topic_type',
+        'topic_artifacts' => 'topic_artifact',
     ];
 
     public function context(Actor $actor, string $action): void;

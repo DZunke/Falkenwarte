@@ -74,15 +74,17 @@ final readonly class HttpEndpoint
             $params = $this->contract->params($op, $request->attributes->all(), $request->query->all());
             $schema = $op['requestBody']['content']['application/json']['schema'] ?? null;
             $wire = (object) [];
-            if ('' !== $request->getContent()) {
+            $content = $request->getContent();
+            if ('' !== $content) {
                 if (!$schema || 'json' !== $request->getContentTypeFormat()) {
                     throw new Problem(415, 'invalid_content_type', 'Dieser Endpunkt erwartet application/json.');
                 }
-                if (strlen($request->getContent()) > 2_000_000) {
+                $maxBodyBytes = 'topic_artifact_upload' === $name ? 6_000_000 : 2_000_000;
+                if (strlen($content) > $maxBodyBytes) {
                     throw new Problem(413, 'payload_too_large', 'Die Eingabe ist zu groß.');
                 }
                 try {
-                    $wire = $this->serializer->decode($request->getContent(), 'json', [
+                    $wire = $this->serializer->decode($content, 'json', [
                         JsonDecode::ASSOCIATIVE => false,
                         JsonDecode::RECURSION_DEPTH => 128,
                         JsonDecode::OPTIONS => JSON_THROW_ON_ERROR,

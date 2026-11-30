@@ -1295,7 +1295,7 @@
     },
     {
       "name": "runs_report_result",
-      "description": "Ergebnis eines Attempts melden. Der Run wird nur nach beendetem T3-Auftrag und angenommenem reported_success erfolgreich; andere Outcomes benötigen die Klärung durch den Eigentümer. Principal, Attempt, Ticketversion und Referenzen werden geprüft.",
+      "description": "Ergebnis eines Attempts melden. Ticketläufe melden task_revision, Themenläufe subject_revision; genau eines davon muss gesetzt sein.",
       "operation_id": "runs_report_result",
       "http_mapping": {
         "method": "POST",
@@ -1445,6 +1445,10 @@
           "expected_version": {
             "type": "integer",
             "minimum": 1
+          },
+          "subject_revision": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -1455,8 +1459,42 @@
           "outcome",
           "report_id",
           "run_id",
-          "summary",
-          "task_revision"
+          "summary"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "task_revision"
+            ],
+            "not": {
+              "required": [
+                "subject_revision"
+              ]
+            }
+          },
+          {
+            "required": [
+              "subject_revision"
+            ],
+            "not": {
+              "required": [
+                "task_revision"
+              ]
+            }
+          }
+        ],
+        "examples": [
+          {
+            "run_id": "00000000-0000-4000-8000-000000000000",
+            "report_id": "00000000-0000-4000-8000-000000000001",
+            "attempt_no": 1,
+            "task_revision": 1,
+            "outcome": "reported_success",
+            "summary": "Changes completed and reviewed.",
+            "artifacts": [],
+            "client_request_id": "run-report-task-001",
+            "expected_version": 1
+          }
         ]
       },
       "output_schema_ref": "openapi.yaml#/components/schemas/ActionAccepted"
@@ -2346,6 +2384,770 @@
         ]
       },
       "output_schema_ref": "openapi.yaml#/components/schemas/TaskLinkCollection"
+    },
+    {
+      "name": "topics_list",
+      "description": "Themen und offene Planpunkte in freigegebenen Projekten suchen. Unzugeordnete Eingänge bleiben dem Eigentümer vorbehalten.",
+      "operation_id": "topics_list",
+      "http_mapping": {
+        "method": "GET",
+        "path": "/api/v1/topics"
+      },
+      "required_capabilities": [
+        "topics.read"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "topic_type_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done",
+              "all"
+            ],
+            "default": "open"
+          },
+          "inbox": {
+            "type": "boolean",
+            "default": false
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          }
+        },
+        "required": []
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicPage"
+    },
+    {
+      "name": "topics_capture",
+      "description": "Einen Arbeitsauftrag schnell erfassen. topics.capture erlaubt einem Projekt-Token, einen Eingang ohne Projekt anzulegen, aber nicht zu lesen.",
+      "operation_id": "topics_capture",
+      "http_mapping": {
+        "method": "POST",
+        "path": "/api/v1/topics",
+        "client_request_id_header": "Idempotency-Key"
+      },
+      "required_capabilities": [
+        "topics.capture"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 50000
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topic_type_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "analysis_instructions": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "title",
+          "client_request_id"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicEnvelope"
+    },
+    {
+      "name": "topics_get",
+      "description": "Thema mit Arbeitsauftrag, Analyse, Plan, Rückmeldungen, Bildern und Themenläufen lesen.",
+      "operation_id": "topics_get",
+      "http_mapping": {
+        "method": "GET",
+        "path": "/api/v1/topics/{topic_id}"
+      },
+      "required_capabilities": [
+        "topics.read"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "topic_id"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicEnvelope"
+    },
+    {
+      "name": "topics_update",
+      "description": "Thema, Projektzuordnung, Themenart, Analyse, Bearbeitungsrolle oder Status ändern.",
+      "operation_id": "topics_update",
+      "http_mapping": {
+        "method": "PATCH",
+        "path": "/api/v1/topics/{topic_id}",
+        "client_request_id_header": "Idempotency-Key",
+        "expected_version_header": "If-Match",
+        "version_resource": "topic"
+      },
+      "required_capabilities": [
+        "topics.write"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 50000
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topic_type_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done"
+            ]
+          },
+          "agent_profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "analysis_instructions": {
+            "type": "string",
+            "maxLength": 8000
+          },
+          "analysis": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]{0,47}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 30000
+            },
+            "maxProperties": 20
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "topic_id",
+          "client_request_id",
+          "expected_version"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "description"
+            ]
+          },
+          {
+            "required": [
+              "project_id"
+            ]
+          },
+          {
+            "required": [
+              "topic_type_id"
+            ]
+          },
+          {
+            "required": [
+              "state"
+            ]
+          },
+          {
+            "required": [
+              "agent_profile_id"
+            ]
+          },
+          {
+            "required": [
+              "analysis_instructions"
+            ]
+          },
+          {
+            "required": [
+              "analysis"
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "topic_id": "00000000-0000-4000-8000-000000000000",
+            "analysis": {
+              "overview": "Updated research summary"
+            },
+            "client_request_id": "topic-update-0001",
+            "expected_version": 1
+          }
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicEnvelope"
+    },
+    {
+      "name": "topic_plan_add",
+      "description": "Einen Meilenstein oder Task zum Themenplan hinzufügen.",
+      "operation_id": "topic_plan_add",
+      "http_mapping": {
+        "method": "POST",
+        "path": "/api/v1/topics/{topic_id}/plan/nodes",
+        "client_request_id_header": "Idempotency-Key",
+        "expected_version_header": "If-Match",
+        "version_resource": "topic"
+      },
+      "required_capabilities": [
+        "topics.write"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "milestone",
+              "task"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 30000
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "topic_id",
+          "kind",
+          "title",
+          "client_request_id",
+          "expected_version"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicEnvelope"
+    },
+    {
+      "name": "topic_plan_update",
+      "description": "Einen Planpunkt oder Fortschritt bearbeiten. expected_content_version schützt vor veralteten Schreibvorgängen.",
+      "operation_id": "topic_plan_update",
+      "http_mapping": {
+        "method": "PATCH",
+        "path": "/api/v1/topics/{topic_id}/plan/nodes/{node_id}",
+        "client_request_id_header": "Idempotency-Key",
+        "expected_version_header": "If-Match",
+        "version_resource": "topic"
+      },
+      "required_capabilities": [
+        "topics.write"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "node_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 30000
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "progress": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in_progress",
+              "done"
+            ]
+          },
+          "expected_content_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "topic_id",
+          "node_id",
+          "expected_content_version",
+          "client_request_id",
+          "expected_version"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "title"
+            ]
+          },
+          {
+            "required": [
+              "description"
+            ]
+          },
+          {
+            "required": [
+              "parent_id"
+            ]
+          },
+          {
+            "required": [
+              "position"
+            ]
+          },
+          {
+            "required": [
+              "progress"
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "topic_id": "00000000-0000-4000-8000-000000000000",
+            "node_id": "00000000-0000-4000-8000-000000000001",
+            "progress": "in_progress",
+            "expected_content_version": 1,
+            "client_request_id": "topic-node-update-001",
+            "expected_version": 1
+          }
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicEnvelope"
+    },
+    {
+      "name": "topic_feedback_add",
+      "description": "Rückmeldung zum Thema oder Planpunkt ergänzen. agent_profile_id kann eine spätere Runde an eine Spezialistenrolle richten.",
+      "operation_id": "topic_feedback_add",
+      "http_mapping": {
+        "method": "POST",
+        "path": "/api/v1/topics/{topic_id}/feedback",
+        "client_request_id_header": "Idempotency-Key",
+        "expected_version_header": "If-Match",
+        "version_resource": "topic"
+      },
+      "required_capabilities": [
+        "topics.write"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agent_profile_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30000
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "topic_id",
+          "body",
+          "client_request_id",
+          "expected_version"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicEnvelope"
+    },
+    {
+      "name": "topic_types_list",
+      "description": "Aktive Themenarten und ihre Ausarbeitungsanweisungen lesen.",
+      "operation_id": "topic_types_list",
+      "http_mapping": {
+        "method": "GET",
+        "path": "/api/v1/topic-types"
+      },
+      "required_capabilities": [
+        "topics.read"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "include_inactive": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicTypePage"
+    },
+    {
+      "name": "topic_artifact_upload",
+      "description": "Ein PNG-, JPEG-, WebP- oder GIF-Bild bis 4 MiB zu einem Thema oder Planpunkt hochladen.",
+      "operation_id": "topic_artifact_upload",
+      "http_mapping": {
+        "method": "POST",
+        "path": "/api/v1/topics/{topic_id}/artifacts",
+        "client_request_id_header": "Idempotency-Key",
+        "expected_version_header": "If-Match",
+        "version_resource": "topic"
+      },
+      "required_capabilities": [
+        "topics.write"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "const": "image"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "image/gif"
+            ]
+          },
+          "data_base64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 5592408,
+            "contentEncoding": "base64"
+          },
+          "client_request_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 256
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "topic_id",
+          "kind",
+          "mime_type",
+          "data_base64",
+          "client_request_id",
+          "expected_version"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicArtifactEnvelope"
+    },
+    {
+      "name": "topic_artifact_get",
+      "description": "Bildanhang als Bildinhalt laden; structuredContent enthält nur Metadaten mit SHA-256 und Freigabestatus.",
+      "operation_id": "topic_artifact_get",
+      "http_mapping": {
+        "method": "GET",
+        "path": "/api/v1/topics/{topic_id}/artifacts/{artifact_id}"
+      },
+      "required_capabilities": [
+        "topics.read"
+      ],
+      "default_enabled": true,
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifact_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "topic_id",
+          "artifact_id"
+        ]
+      },
+      "output_schema_ref": "openapi.yaml#/components/schemas/TopicArtifact"
     }
   ],
   "business_outcomes": {

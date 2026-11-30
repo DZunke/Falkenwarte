@@ -42,6 +42,9 @@ final class Gateway
         'revision_id' => 'revisions',
         'action_id' => 'actions',
         'export_id' => 'exports',
+        'topic_id' => 'topics',
+        'topic_type_id' => 'topic_types',
+        'artifact_id' => 'topic_artifacts',
     ];
 
     public function invoke(string $name, array $p, array $body, Actor $actor, ?string $key, ?string $etag, bool $failpoint = false): array
@@ -166,6 +169,9 @@ final class Gateway
                 continue;
             }
             $record = $this->store->find($type, $params[$key]);
+            if ('topics' === $type && !isset($record['project_id'])) {
+                throw new Problem(404, 'resource_not_found', 'Das Thema wurde nicht gefunden.');
+            }
             if (isset($record['project_id'])) {
                 $a->requireProject($record['project_id']);
             }
@@ -183,6 +189,11 @@ final class Gateway
         }
         if ('settings_update' === $name) {
             return $this->store->get('settings', Access::SETTINGS)['version'];
+        }
+        if (str_starts_with($name, 'topic_') || str_starts_with($name, 'topics_')) {
+            if (isset($p['topic_id'])) {
+                return $this->store->get('topics', $p['topic_id'])['version'];
+            }
         }
         if ('history_restore' === $name) {
             $resource = $this->store->get('revisions', $p['revision_id'])['resource'];

@@ -20,7 +20,10 @@
         "agent_profile",
         "plugin",
         "action",
-        "link_collection"
+        "link_collection",
+        "topic",
+        "topic_type",
+        "topic_artifact"
       ]
     },
     "resource_id": {
