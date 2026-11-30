@@ -29,7 +29,7 @@ Starte die Anwendung mit `make app-up`, verfolge ihre Logs mit `make app-logs` u
 
 `make format-check` prüft den PHP-Stil mit PHP-CS-Fixer, und `make format` wendet die Regeln an. `make static` führt zusätzlich Vertrags-, Architektur-, Container-, PHPStan- und Frontend-Prüfungen aus.
 
-`make check` fasst `static`, `docs` und `background` zusammen. Die Background-Suite unter `tests/BackgroundFunctional` startet den echten Symfony-Kernel und prüft die gezielte Wiederzustellung und Verarbeitung von Hintergrundaufträgen.
+`make check` fasst `static`, `docs` und `background` zusammen. Für A05 unterbricht der Funktionstest einen echten Symfony-Worker vor der Empfangsbestätigung und stellt denselben Auftrag erneut zu. Er prüft, dass die lokale Änderung genau einmal gespeichert wird. Die Browserfälle E10 und E13 prüfen, wie sich eine verlorene T3-Antwort und ein früh eingetroffener Agentenbericht auf denselben Auftrag auswirken.
 
 ## Browser-QA
 

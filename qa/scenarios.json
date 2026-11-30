@@ -69,7 +69,7 @@
       "id": "E10",
       "name": "T3-Launch nach verlorener Antwort idempotent fortsetzen",
       "acceptance_ids": [
-        "A05",
+        "A09",
         "A10"
       ],
       "fault_ids": [
@@ -112,7 +112,7 @@
       "id": "E13",
       "name": "Agentenbericht vor der Launch-Antwort",
       "acceptance_ids": [
-        "A05",
+        "A11",
         "A12",
         "A30"
       ],

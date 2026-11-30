@@ -66,10 +66,10 @@ async function selectRoleConnectionAndProject(ownerPage, connectionName, project
   await ownerPage.getByLabel(projectName, { exact: true }).check();
 }
 
-async function createRoleFromForm(ownerPage, name) {
-  await ownerPage.getByLabel('Name').fill(name);
+async function submitRole(ownerPage, name) {
   await ownerPage.getByRole('button', { name: 'Rolle anlegen', exact: true }).click();
-  await expect(ownerPage.getByText('Rolle angelegt', { exact: true })).toBeVisible();
+  await expect(ownerPage.getByRole('article').filter({ hasText: name })).toBeVisible();
+  await expect(ownerPage.getByText('Rolle angelegt', { exact: true }).last()).toBeVisible();
 }
 
 async function roleByName(ownerApi, name) {
@@ -157,7 +157,8 @@ test('Agentrolle kann einen echten Referenzthread aus dem gebundenen T3-Projekt 
   await expect(ownerPage.getByLabel('Provider')).toHaveCount(0);
 
   const roleName = 'Morgenwacht Redaktionsrolle';
-  await createRoleFromForm(ownerPage, roleName);
+  await ownerPage.getByLabel('Name').fill(roleName);
+  await submitRole(ownerPage, roleName);
   const profile = await roleByName(ownerApi, roleName);
   expect(profile).toBeTruthy();
   expect(profile.execution_target).toEqual({ mode: 't3_reference_thread', reference_thread_id: thread.thread_id });
@@ -266,8 +267,7 @@ test('Agentrollen können zwei Providerinstanzen desselben T3-Treibers samt Mode
     await expect(ownerPage.getByRole('option')).toHaveText(target.reasoningOptions);
     await ownerPage.getByRole('option', { name: target.reasoning, exact: true }).click();
     await expect(createButton).toBeEnabled();
-    await createButton.click();
-    await expect(ownerPage.getByText('Rolle angelegt', { exact: true })).toBeVisible();
+    await submitRole(ownerPage, target.roleName);
     const profile = await roleByName(ownerApi, target.roleName);
     expect(profile).toBeTruthy();
     const expectedTarget = {
@@ -442,8 +442,7 @@ test('gekürzte T3-Modelllisten lassen sich gezielt durchsuchen, bevor eine Roll
   await modelPicker.click();
   await ownerPage.getByRole('option', { name: 'QA Review Model · qa-review-model', exact: true }).click();
   await expect(createButton).toBeEnabled();
-  await createButton.click();
-  await expect(ownerPage.getByText('Rolle angelegt', { exact: true })).toBeVisible();
+  await submitRole(ownerPage, roleName);
   const profile = await roleByName(ownerApi, roleName);
   expect(profile.execution_target).toEqual({ mode: 't3_provider_instance', provider_instance_id: 'codex_review', model: 'qa-review-model' });
 
