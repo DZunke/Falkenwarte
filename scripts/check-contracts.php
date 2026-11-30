@@ -200,8 +200,12 @@ foreach ($mcp['tools'] ?? [] as $tool) {
 
     $mapping = $tool['http_mapping'] ?? [];
     $mappedPath = preg_replace('#^/api/v1(?=/|$)#', '', $mapping['path'] ?? '') ?? ($mapping['path'] ?? '');
-    if ([strtoupper($mapping['method'] ?? ''), $mappedPath] !== $operations[$operationId]) {
+    [$method, $path] = $operations[$operationId];
+    if ([strtoupper($mapping['method'] ?? ''), $mappedPath] !== [$method, $path]) {
         $errors[] = sprintf('MCP tool %s HTTP mapping differs from operation %s.', $name, $operationId);
+    }
+    if ($openApi['paths'][$path][strtolower($method)]['x-owner-only'] ?? false) {
+        $errors[] = sprintf('MCP tool %s exposes owner-only operation %s.', $name, $operationId);
     }
 
     if (isset($tool['inputSchema'])) {
@@ -229,8 +233,7 @@ foreach ($mcp['tools'] ?? [] as $tool) {
 
 $exampleSchemas = [
     'action-succeeded.json' => 'action-event.schema.json',
-    'classification-record.json' => 'classification-record.schema.json',
-    'intake-needs-information.json' => 'ticket-receipt.schema.json',
+    'ticket-created.json' => 'ticket-receipt.schema.json',
     'plugin-manifest.json' => 'plugin-manifest.schema.json',
     'task-link-collections.json' => 'task-links.schema.json',
     'task-moved.json' => 'task-moved.schema.json',
@@ -297,9 +300,6 @@ foreach ($requirements['requirements'] ?? [] as $requirement) {
     if (isset($requirement['specification']) && (!is_string($requirement['specification']) || '' === trim($requirement['specification']))) {
         $errors[] = sprintf('Requirement %s has an invalid optional specification reference.', $id);
     }
-    if (isset($requirement['milestone']) && (!is_string($requirement['milestone']) || '' === trim($requirement['milestone']))) {
-        $errors[] = sprintf('Requirement %s has an invalid optional milestone reference.', $id);
-    }
 
     $caseReferences = $requirement['acceptance'] ?? null;
     if (!is_array($caseReferences) || [] === $caseReferences) {
@@ -350,24 +350,6 @@ foreach (array_keys($acceptanceIds) as $acceptanceId) {
         $errors[] = sprintf('Acceptance case %s is not mapped to a requirement.', $acceptanceId);
     }
 }
-$milestoneGates = $requirements['milestone_gates'] ?? null;
-if (!is_array($milestoneGates) || [] === $milestoneGates) {
-    $errors[] = 'requirements.json defines no milestone gates.';
-} else {
-    foreach ($milestoneGates as $milestone => $gate) {
-        if (!is_string($milestone) || 1 !== preg_match('/^M\d+$/', $milestone) || !is_array($gate) || !is_array($gate['acceptance'] ?? null)) {
-            $errors[] = sprintf('Invalid milestone gate %s.', (string) $milestone);
-            continue;
-        }
-        foreach ($gate['acceptance'] as $acceptanceId) {
-            if (!is_string($acceptanceId) || !isset($acceptanceIds[$acceptanceId])) {
-                $errors[] = sprintf('Milestone %s references missing acceptance case %s.', $milestone, (string) $acceptanceId);
-                continue;
-            }
-        }
-    }
-}
-
 preg_match_all('/\]\(([^)]+)\)/', $acceptance, $acceptanceLinks);
 foreach ($acceptanceLinks[1] as $acceptanceLink) {
     if (preg_match('~^https?://~i', $acceptanceLink) || str_starts_with($acceptanceLink, '#')) {

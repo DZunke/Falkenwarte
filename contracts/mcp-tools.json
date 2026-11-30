@@ -1,8 +1,8 @@
 {
-  "catalog_version": "0.2.0",
+  "catalog_version": "0.3.0",
   "status": "implemented_contract",
   "title": "Falkenwarte MCP für Tickets und T3-Aufträge",
-  "description": "Implementierter MCP-Toolkatalog. Alle Tools verwenden dieselben Application-Operationen wie JSON-HTTP. Kein Code- oder Repositoryzugriff, keine externe Issue-Synchronisierung. Eingänge werden mit OpenAI Decisions klassifiziert.",
+  "description": "Implementierter MCP-Toolkatalog für Projekte, manuelle Tickets und Agentenberichte. Alle Tools verwenden dieselben Application-Operationen wie JSON-HTTP. Kein Code- oder Repositoryzugriff und keine externe Issue-Synchronisierung.",
   "schema_dialect": "https://json-schema.org/draft/2020-12/schema",
   "transport": {
     "type": "streamable_http",
@@ -34,24 +34,17 @@
       "resource_not_found",
       "capability_unavailable",
       "run_context_mismatch",
-      "completion_policy_unsatisfied",
-      "classification_stale",
-      "workflow_route_conflict",
-      "system_label_immutable",
-      "intake_field_not_requested"
+      "completion_policy_unsatisfied"
     ]
   },
   "default_policy": {
-    "recursive_run_start": false,
-    "human_approval_tools": false,
     "secret_administration_tools": false,
     "plugin_administration_tools": false,
     "project_scope": "Nur ausdrücklich dem technischen Principal zugewiesene Projekte.",
     "tool_visibility": "Tools nach aktiven Plugins und Principal-Capabilities filtern; direkte verborgene Aufrufe bleiben serverseitig verweigert.",
-    "asynchronous_receipts": "Das Standard-Agentprofil enthält actions.read für eigene Actions. Ein 202-Ergebnis kann damit über actions_get beobachtet werden.",
-    "technical_intake": "Jeder MCP-Eingang ist klassifikationspflichtig; kein manual-Origin-Feld.",
-    "human_decisions": "Owner-Bestätigungen und Attentionauflösung können nicht durch technische Labels ersetzt werden.",
-    "passive_links": "Registrierte Links werden nicht abgerufen."
+    "passive_links": "Registrierte Links werden nicht abgerufen.",
+    "owner_only_run_start": true,
+    "automatic_ticket_execution": false
   },
   "tools": [
     {
@@ -273,14 +266,6 @@
             },
             "maxItems": 40
           },
-          "labels": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 80
-            },
-            "maxItems": 40
-          },
           "agent_profile_id": {
             "type": "string",
             "format": "uuid"
@@ -345,7 +330,7 @@
     },
     {
       "name": "tasks_create",
-      "description": "Owner-JSON/UI legt standardmäßig manuelle Tickets an; eine Projektpolicy kann manuelle Klassifikation aktivieren. Technische API-Anlagen und tasks_create über MCP durchlaufen immer die Klassifikation; source/manual sind keine Eingabefelder. Technische Tickets werden dauerhaft gespeichert und mit outcome=accepted quittiert. Den Intake-Ausgang liest der ursprüngliche Principal über tasks_intake_get. prefer_wait_ms wird aus Kompatibilitätsgründen akzeptiert, löst aktuell aber kein Warten im Request aus. Bei needs_information bleibt dasselbe Ticket bestehen.",
+      "description": "Ein Ticket im Standardstatus des Projekts anlegen. Es startet keinen Agenten.",
       "operation_id": "tasks_create",
       "http_mapping": {
         "method": "POST",
@@ -562,15 +547,6 @@
             },
             "maxProperties": 50
           },
-          "suggested_label_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 0,
-            "maxItems": 80
-          },
           "link_collections": {
             "type": "array",
             "items": {
@@ -648,13 +624,6 @@
             "minItems": 0,
             "maxItems": 30
           },
-          "prefer_wait_ms": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1500,
-            "default": 1000,
-            "description": "Aus Kompatibilitätsgründen akzeptiert; der aktuelle Server wartet innerhalb dieses Requests nicht auf die Klassifikation."
-          },
           "client_request_id": {
             "type": "string",
             "minLength": 8,
@@ -671,7 +640,7 @@
     },
     {
       "name": "tasks_update",
-      "description": "Aufgabeninhalt ändern",
+      "description": "Ticketinhalt ändern.",
       "operation_id": "tasks_update",
       "http_mapping": {
         "method": "PATCH",
@@ -843,15 +812,6 @@
             },
             "maxProperties": 50
           },
-          "suggested_label_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 0,
-            "maxItems": 80
-          },
           "client_request_id": {
             "type": "string",
             "minLength": 8,
@@ -897,11 +857,6 @@
             "required": [
               "custom_fields"
             ]
-          },
-          {
-            "required": [
-              "suggested_label_ids"
-            ]
           }
         ]
       },
@@ -909,7 +864,7 @@
     },
     {
       "name": "tasks_move",
-      "description": "CompletionPolicy, WIP und Projektzugehörigkeit serverseitig prüfen. Kein freies Status-PATCH.",
+      "description": "Ticketstatus ändern. Erledigt setzt nur der Eigentümer; aktive Läufe und unbestätigte Pflichtkriterien verhindern den Abschluss.",
       "operation_id": "tasks_move",
       "http_mapping": {
         "method": "POST",
@@ -1210,13 +1165,13 @@
             "type": "string",
             "format": "uuid"
           },
-        "blocked": {
-          "type": "boolean"
-        },
-        "reason": {
-          "type": "string",
-          "maxLength": 2000
-        },
+          "blocked": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
           "client_request_id": {
             "type": "string",
             "minLength": 8,
@@ -1269,7 +1224,7 @@
     },
     {
       "name": "task_handoff_get",
-      "description": "Kuratierten Übergabekontext lesen",
+      "description": "Ticket, Kriterien, gemeldete Nachweise und Links lesen; optional den ausdrücklich ausgewählten früheren Bericht einbeziehen.",
       "operation_id": "task_handoff_get",
       "http_mapping": {
         "method": "GET",
@@ -1296,7 +1251,7 @@
           "source_run_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Optional run on this task whose unresolved questions should be included in the handoff."
+            "description": "Optionaler Lauf auf diesem Ticket, dessen früherer Ergebnisbericht mitgeliefert wird."
           }
         },
         "required": [
@@ -1339,79 +1294,8 @@
       "output_schema_ref": "openapi.yaml#/components/schemas/Run"
     },
     {
-      "name": "runs_request",
-      "description": "Neue fachliche Ausführung. Actor-Policy, Budgets, Tiefe und Workflowgrenzen prüfen. Technische Agent-Principals besitzen runs.request standardmäßig nicht.",
-      "operation_id": "runs_request",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/runs",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "runs.request"
-      ],
-      "default_enabled": false,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "agent_profile_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stage": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "task_revision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "workflow_instance_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "parent_run_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "agent_profile_id",
-          "client_request_id",
-          "expected_version",
-          "stage",
-          "task_id",
-          "task_revision"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/ActionAccepted"
-    },
-    {
       "name": "runs_report_result",
-      "description": "Report-ID dedupliziert zusätzlich zum Idempotency-Key. Principal, Attempt, Taskrevision und Referenzen müssen passen. artifacts[].criterion_ids verweist ausschließlich auf Kriterien aus dem eingefrorenen Run-Snapshot. Erfolgsmeldung setzt nicht succeeded.",
+      "description": "Ergebnis eines Attempts melden. Der Run wird nur nach beendetem T3-Auftrag und angenommenem reported_success erfolgreich; andere Outcomes benötigen die Klärung durch den Eigentümer. Principal, Attempt, Ticketversion und Referenzen werden geprüft.",
       "operation_id": "runs_report_result",
       "http_mapping": {
         "method": "POST",
@@ -1844,12 +1728,12 @@
       "output_schema_ref": "openapi.yaml#/components/schemas/RevisionPage"
     },
     {
-      "name": "metrics_get",
-      "description": "Definierte Kennzahlen samt Datenqualität lesen",
-      "operation_id": "metrics_get",
+      "name": "dashboard_get",
+      "description": "Kompakte Projektübersicht mit offenen Tickets, aktiven Agentenläufen und tatsächlichen Laufproblemen.",
+      "operation_id": "dashboard_get",
       "http_mapping": {
         "method": "GET",
-        "path": "/api/v1/metrics"
+        "path": "/api/v1/dashboard"
       },
       "required_capabilities": [
         "metrics.read"
@@ -1868,37 +1752,11 @@
           "project_id": {
             "type": "string",
             "format": "uuid"
-          },
-          "from": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "to": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "grain": {
-            "type": "string",
-            "enum": [
-              "day",
-              "week",
-              "month",
-              "total"
-            ],
-            "default": "total"
-          },
-          "metric_keys": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 120
-            },
-            "maxItems": 50
           }
         },
         "required": []
       },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Metrics"
+      "output_schema_ref": "openapi.yaml#/components/schemas/Dashboard"
     },
     {
       "name": "agent_profiles_list",
@@ -2040,210 +1898,6 @@
         ]
       },
       "output_schema_ref": "openapi.yaml#/components/schemas/Action"
-    },
-    {
-      "name": "labels_list",
-      "description": "Projektlabels und Themenkategorien lesen",
-      "operation_id": "labels_list",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/projects/{project_id}/labels"
-      },
-      "required_capabilities": [
-        "tasks.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "project_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "project_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/LabelCollection"
-    },
-    {
-      "name": "tasks_intake_get",
-      "description": "Originalmelder und berechtigte Projektakteure dürfen den Zustand lesen; Agentinformationen werden nicht mit einer Ownerentscheidung verwechselt.",
-      "operation_id": "tasks_intake_get",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/tasks/{task_id}/intake"
-      },
-      "required_capabilities": [
-        "tasks.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/IntakeStatus"
-    },
-    {
-      "name": "tasks_supply_information",
-      "description": "Angeforderte Angaben für dasselbe Ticket nachreichen; die Klassifikation läuft anschließend asynchron und wird mit tasks_intake_get nachverfolgt.",
-      "operation_id": "tasks_supply_information",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/intake/information",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "answers": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "field_key": {
-                  "type": "string",
-                  "maxLength": 100,
-                  "minLength": 1
-                },
-                "value": {
-                  "type": "string",
-                  "maxLength": 10000,
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "field_key",
-                "value"
-              ]
-            },
-            "minItems": 1,
-            "maxItems": 40
-          },
-          "prefer_wait_ms": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1500,
-            "description": "Aus Kompatibilitätsgründen akzeptiert; der aktuelle Server wartet innerhalb dieses Requests nicht auf die neue Klassifikationsgeneration."
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "answers",
-          "client_request_id",
-          "expected_version",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/TicketReceipt"
-    },
-    {
-      "name": "tasks_reclassify",
-      "description": "Erneute Einordnung anfordern; die Klassifikation läuft asynchron und wird mit tasks_intake_get nachverfolgt.",
-      "operation_id": "tasks_reclassify",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/intake/reclassify",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.classify"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 1
-          },
-          "prefer_wait_ms": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 1500,
-            "description": "Aus Kompatibilitätsgründen akzeptiert; der aktuelle Server wartet innerhalb dieses Requests nicht auf die erneute Klassifikation."
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "expected_version",
-          "reason",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/TicketReceipt"
     },
     {
       "name": "tasks_links_list",
@@ -2698,12 +2352,8 @@
     "schema_ref": "openapi.yaml#/components/schemas/TicketReceipt",
     "isError": false,
     "outcomes": [
-      "accepted",
-      "ready",
-      "needs_information",
-      "needs_human_decision",
-      "classification_unavailable"
+      "created"
     ],
-    "follow_up": "tasks_intake_get auf derselben task_id; bei fehlenden Angaben tasks_supply_information. Kein erneutes tasks_create."
+    "follow_up": "tasks_get liest das angelegte Ticket. Ein T3-Auftrag startet erst der Eigentümer ausdrücklich in der Weboberfläche."
   }
 }

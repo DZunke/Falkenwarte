@@ -1,4 +1,4 @@
-import { Archive, Bird, BookOpen, Compass, Folder, Code2, FolderKanban, Globe, Layers3, Shield, Star, Workflow, type LucideIcon } from 'lucide-react'
+import { Archive, Bird, BookOpen, Compass, Folder, Code2, FolderKanban, Globe, Layers3, Shield, Star, type LucideIcon } from 'lucide-react'
 
 const icons: Record<string, LucideIcon> = {
   bird: Bird, archive: Archive, book: BookOpen, folder: Folder, compass: Compass,
@@ -9,7 +9,6 @@ const icons: Record<string, LucideIcon> = {
   layers: Layers3,
   shield: Shield,
   star: Star,
-  workflow: Workflow,
 }
 
 export default function ProjectIcon({ iconKey, className = 'size-5' }: { iconKey: string; className?: string }) {

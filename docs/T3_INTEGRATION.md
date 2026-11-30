@@ -1,6 +1,6 @@
-# T3-Integration: Verbindung, Läufe und Wiederaufnahme
+# T3-Integration: Verbindung, manuelle Läufe und Wiederaufnahme
 
-Falkenwarte steuert eine vorhandene T3-Instanz über deren MCP-Endpunkt. Falkenwarte besitzt Aufgaben, Ausführungszustände, Ergebnisse und Freigaben. T3 besitzt Provider, Modellwahl, Laufzeit und Workspace.
+Falkenwarte verbindet ein Projekt mit einer vorhandenen T3-Instanz über deren MCP-Endpunkt. Nur der Eigentümer startet einen Agentenauftrag am Ticket. Falkenwarte verwaltet Ticket, Laufstatus und Ergebnisbericht. T3 besitzt Provider, Modellwahl, Laufzeit und Workspace.
 
 ## Konfiguration und Transport
 
@@ -91,7 +91,7 @@ Ein beobachteter T3-Status `completed` führt in Falkenwarte zunächst zu `verif
 | HTTP 401 oder 403 | Status `auth_blocked`. Eigentümer meldet sich erneut an |
 | Unbekannter T3-Status oder unvollständige Launchantwort | Status `reconciling`. Der Ausführungsplatz bleibt belegt |
 | Anwendung nach Backup/Wiederherstellung | Neue T3-Inventur muss bekannte und unbekannte externe Aktivität klären, bevor neue Starts freigegeben werden |
-| T3 meldet Fehler oder bestätigten Abbruch | Run wird `failed` beziehungsweise `cancelled` und die nächste Phase wird nach Policy geprüft |
+| T3 meldet Fehler oder bestätigten Abbruch | Der manuelle Run wird `failed` beziehungsweise `cancelled`; der Eigentümer prüft das Ergebnis und entscheidet über einen neuen Start |
 
 Ein beobachteter Lauf erhält dieselbe gespeicherte Thread-/Runreferenz. Ein neuer bewusster Versuch bekommt eine neue Attempt- und Request-ID. Bei unklarer externer Aktivität entscheidet der Eigentümer über die Wiederherstellung, statt einen möglichen Parallelstart zu riskieren.
 

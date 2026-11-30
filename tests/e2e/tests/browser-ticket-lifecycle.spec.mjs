@@ -37,9 +37,8 @@ async function reopenTicketFromBoard(ownerPage, title) {
 }
 
 test('A01 A21 owner creates a project and completes a ticket in the browser', async ({ ownerPage }) => {
-  test.info().annotations.push({ type: 'expected', description: 'Der Eigentümer legt Projekt, Board, Label und Ticket bei mobiler Breite und 200 Prozent Grundschrift an, bearbeitet Links und Ticket, nutzt Tastatursteuerung und schließt das Ticket ohne Agentenlauf ab.' });
+  test.info().annotations.push({ type: 'expected', description: 'Der Eigentümer legt Projekt, Board und Ticket bei mobiler Breite und 200 Prozent Grundschrift an, bearbeitet Links und Ticket, nutzt Tastatursteuerung und schließt das Ticket ohne Agentenlauf ab.' });
   const projectSuffix = randomUUID().slice(0, 8);
-  const labelName = `Bedienbarkeit ${projectSuffix}`;
   await ownerPage.setViewportSize({ width: 390, height: 844 });
   await ownerPage.goto('/#/projects');
   const enlargedText = await ownerPage.addStyleTag({ content: ':root { font-size: 200% !important; }' });
@@ -71,25 +70,6 @@ test('A01 A21 owner creates a project and completes a ticket in the browser', as
   await expect(newTicketButton).toBeEnabled();
   await expectWithinMobileViewport(newTicketButton, 'New ticket button');
 
-  await ownerPage.goto('/#/labels');
-  await expect(ownerPage.locator('#main-content').getByRole('heading', { name: 'Labels' })).toBeVisible();
-  const projectPicker = ownerPage.getByRole('combobox').first();
-  await projectPicker.click();
-  await ownerPage.getByRole('option', { name: `Browser Bedienbarkeit ${projectSuffix}`, exact: true }).click();
-  const labelCreateButton = ownerPage.getByRole('button', { name: 'Label anlegen' });
-  await expectWithinMobileViewport(labelCreateButton, 'Label creation button');
-  await labelCreateButton.click();
-  await ownerPage.getByLabel('Name', { exact: true }).fill(labelName);
-  await ownerPage.getByLabel('Stabiler Schlüssel').fill(`bedienbarkeit-${projectSuffix}`);
-  await ownerPage.getByLabel('Beschreibung').fill('Themenlabel für den mobilen Browserablauf.');
-  await ownerPage.getByRole('button', { name: 'Speichern', exact: true }).last().click();
-  await expect(ownerPage.getByText(labelName, { exact: true })).toBeVisible();
-  await ownerPage.getByRole('button', { name: `${labelName} bearbeiten` }).click();
-  await ownerPage.getByLabel('Name', { exact: true }).fill(`${labelName} geprüft`);
-  await ownerPage.getByLabel('Beschreibung').fill('Geprüftes Themenlabel für den mobilen Browserablauf.');
-  await ownerPage.getByRole('button', { name: 'Speichern', exact: true }).last().click();
-  await expect(ownerPage.getByText(`${labelName} geprüft`, { exact: true })).toBeVisible();
-
   await ownerPage.goto(`/#/project/${projectId}/board`);
 
   await newTicketButton.focus();
@@ -109,17 +89,6 @@ test('A01 A21 owner creates a project and completes a ticket in the browser', as
   await expectWithinMobileViewport(ownerPage.getByRole('heading', { name: 'Ein menschlicher Browserablauf' }), 'Ticket heading');
   await expect(ownerPage.getByRole('heading', { name: 'Ein menschlicher Browserablauf' })).toBeVisible();
   await expect(ownerPage.getByText('Die Änderung wird im Board sichtbar.', { exact: true })).toBeVisible();
-  await ownerPage.getByRole('tab', { name: 'Ablauf' }).click();
-  const initialFlow = ownerPage.getByRole('tabpanel', { name: 'Ablauf' });
-  await expect(initialFlow.getByRole('heading', { name: 'Ticketstand' })).toBeVisible();
-  await expect(initialFlow.getByRole('heading', { name: 'Erfolgskriterien des Tickets' })).toBeVisible();
-  await expect(initialFlow.getByRole('heading', { name: 'Workflows und Agentenläufe' })).toBeVisible();
-  await expect(initialFlow.getByText('Für dieses Ticket gibt es noch keinen Workflow oder Einzellauf.', { exact: true })).toBeVisible();
-  await expect(initialFlow.getByRole('button', { name: 'Ausführung öffnen' })).toBeVisible();
-  await expect(initialFlow.getByText('Die Änderung wird im Board sichtbar.', { exact: true })).toBeVisible();
-  await expect(initialFlow.getByText('Offen', { exact: true })).toBeVisible();
-  await ownerPage.getByRole('tab', { name: 'Details' }).click();
-
   await ownerPage.getByRole('button', { name: 'Link hinzufügen' }).click();
   await ownerPage.getByLabel('Sammlung', { exact: true }).fill('Browserablauf');
   await ownerPage.getByLabel('Titel', { exact: true }).fill('Bedienbarkeitsnotiz');
@@ -135,7 +104,6 @@ test('A01 A21 owner creates a project and completes a ticket in the browser', as
   await ownerPage.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
   await ownerPage.getByLabel('Titel', { exact: true }).last().fill('Ein bearbeiteter Browserablauf');
   await ownerPage.getByLabel('Beschreibung', { exact: true }).last().fill('Die Änderung wurde von Hand im Ticket-Sheet gespeichert.');
-  await ownerPage.getByRole('checkbox', { name: `${labelName} geprüft` }).check();
   await ownerPage.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
   await expect(ownerPage.getByRole('heading', { name: 'Ein bearbeiteter Browserablauf' })).toBeVisible();
 
@@ -149,10 +117,7 @@ test('A01 A21 owner creates a project and completes a ticket in the browser', as
   await ownerPage.getByLabel('Begründung').fill('Die gemeldete Darstellung entspricht dem vereinbarten Kriterium.');
   await ownerPage.getByRole('button', { name: 'Fachlich bestätigen' }).click();
   await expect(ownerPage.getByText('Menschlich bestätigt')).toBeVisible();
-  await ownerPage.getByRole('tab', { name: 'Ablauf' }).click();
-  const completedFlow = ownerPage.getByRole('tabpanel', { name: 'Ablauf' });
-  await expect(completedFlow.getByText('Bestätigt', { exact: true })).toBeVisible();
-  await expect(completedFlow.getByText('Die Änderung wird im Board sichtbar.', { exact: true })).toBeVisible();
+  await expect(ownerPage.getByText('Menschlich bestätigt')).toBeVisible();
 
   await ownerPage.getByRole('combobox').first().click();
   await ownerPage.getByRole('option', { name: 'Erledigt', exact: true }).click();
@@ -196,8 +161,8 @@ test('A01 A21 owner creates a project and completes a ticket in the browser', as
   await ownerPage.screenshot({ path: boardScreenshot, fullPage: true });
 
   recordEvidence(
-    'Der Eigentümer kann Projekt, Board, Label, Ticket und Link ohne Agentenlauf über die Oberfläche anlegen, bearbeiten, filtern und abschließen. Die Oberfläche bleibt bei mobiler Breite und 200 Prozent Grundschrift bedienbar.',
-    `Chromium mit 390×844 Pixeln und 200 Prozent Grundschrift erstellte Projekt Browser Bedienbarkeit ${projectSuffix}, richtete das Board ein, erstellte und bearbeitete das Label ${labelName} geprüft, legte Ticket ${taskId} mit einem Kriterium an, registrierte und bearbeitete eine passive HTTPS-Referenz, änderte Titel/Beschreibung und Labelzuordnung, filterte das Board, registrierte eine manuelle Meldung, bestätigte das Kriterium mit Begründung und setzte den Status auf done. Tastatur-Enter öffnete Projekt-, Board- und Ticketdialoge; Escape schloss das Ticket-Sheet. Die öffentliche API bestätigte origin=manual und ${history.items.length} Verlaufsrevisionen. Ein unkritischer Browserboard-Screenshot liegt unter public/board.png.`,
+    'Der Eigentümer kann Projekt, Board, Ticket und Link ohne Agentenlauf über die Oberfläche anlegen, bearbeiten, filtern und abschließen. Die Oberfläche bleibt bei mobiler Breite und 200 Prozent Grundschrift bedienbar.',
+    `Chromium mit 390×844 Pixeln und 200 Prozent Grundschrift erstellte Projekt Browser Bedienbarkeit ${projectSuffix}, richtete das Board ein, legte Ticket ${taskId} mit einem Erfolgskriterium an, registrierte und bearbeitete eine HTTPS-Referenz, änderte Titel und Beschreibung, hinterlegte eine manuelle Meldung, bestätigte das Kriterium mit Begründung und setzte den Ticketstatus auf done. Tastatur-Enter öffnete Projekt-, Board- und Ticketdialoge; Escape schloss das Ticket-Sheet. Die öffentliche API bestätigte origin=manual und ${history.items.length} Verlaufsrevisionen. Ein Browserboard-Screenshot liegt unter public/board.png.`,
   );
 });
 
@@ -248,19 +213,11 @@ test('an owner links an existing run report to both criteria, confirms them, and
     max_parallel_runs: 1,
     prompt_template: 'Melde den tatsächlichen Abschluss der Installation und Tests.',
     enabled: true,
-    default_run_completion_policy: {
-      require_external_settled: true,
-      required_evidence_kinds: [],
-      required_criterion_ids: [],
-      require_human_phase_decision: false,
-      require_human_confirmed_evidence: false,
-    },
     execution_target: { mode: 't3_project_default' },
   });
   expect(profileResult.response.status(), JSON.stringify(profileResult.data)).toBe(201);
   const started = await ownerApi.post(`/tasks/${task.id}/runs`, {
     agent_profile_id: profileResult.data.id,
-    stage: 'implementation',
     task_revision: current.data.version,
   }, { version: current.data.version });
   expect(started.response.status(), JSON.stringify(started.data)).toBe(202);

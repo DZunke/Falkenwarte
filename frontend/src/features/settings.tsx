@@ -13,11 +13,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import RecoveryInventoryPanel from '@/features/settings/RecoveryInventoryPanel'
-import DecisionSettingsPanel from '@/features/settings/DecisionSettingsPanel'
 
 const capabilityOptions = [
   ['tasks.read', 'Tickets lesen'], ['tasks.write', 'Tickets bearbeiten'], ['tasks.links.write', 'Ticketlinks melden'],
-  ['runs.read', 'Aufträge lesen'], ['runs.report', 'Ergebnismeldungen senden'], ['tasks.intake.read', 'Intake lesen'],
+  ['runs.read', 'Aufträge lesen'], ['runs.report', 'Ergebnismeldungen senden'],
   ['evidence.read', 'Nachweise lesen'], ['evidence.report', 'Nachweise melden'],
 ] as const
 
@@ -192,7 +191,7 @@ export default function SettingsView() {
           <div className="grid gap-3 sm:grid-cols-3"><div className="space-y-1.5"><Label htmlFor="setting-locale">Sprache</Label><Input id="setting-locale" value={locale || settings!.locale} onChange={(event) => setLocale(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor="idempotency-retention">Idempotenz (Tage)</Label><Input id="idempotency-retention" type="number" min={30} max={3650} value={retentionDays || settings!.api_idempotency_retention_days} onChange={(event) => setRetentionDays(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor="event-retention">Live-Hinweise (Std.)</Label><Input id="event-retention" type="number" min={1} max={8760} value={eventRetentionHours || settings!.ui_event_retention_hours} onChange={(event) => setEventRetentionHours(event.target.value)} /></div></div>
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><Label htmlFor="maintenance-mode">Wartungsmodus</Label><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Neue Starts und automatische Ausführungen pausieren. Laufende Aufträge bleiben beobachtbar; Klärung und Wiederherstellung bleiben verfügbar.</p></div>
+              <div><Label htmlFor="maintenance-mode">Wartungsmodus</Label><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Neue Ticket- und T3-Aufträge pausieren. Laufende Aufträge bleiben beobachtbar; Wiederherstellung bleibt verfügbar.</p></div>
               <div className="flex shrink-0 items-center gap-3"><Badge variant={maintenanceEnabled ? 'outline' : 'secondary'}>{maintenanceEnabled ? 'Aktiv' : 'Inaktiv'}</Badge><input id="maintenance-mode" type="checkbox" role="switch" aria-label="Wartungsmodus" checked={maintenanceEnabled} disabled={settingsMutation.isPending} onChange={(event) => setMaintenanceMode(event.target.checked)} className="size-5 cursor-pointer accent-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" /></div>
             </div>
           </div>
@@ -269,7 +268,6 @@ export default function SettingsView() {
         </CardContent></Card>
       </section>
 
-      <DecisionSettingsPanel projects={projects} />
 
       <RecoveryInventoryPanel />
 

@@ -20,7 +20,7 @@ Ein heruntergeladenes ZIP kann derzeit nicht wieder hochgeladen oder importiert 
 ## Wiederherstellung anfordern
 
 1. Wähle unter **Einstellungen** den Schalter **Wartungsmodus** und bestätige **Einstellungen speichern**.
-2. Warte, bis der Wartungsmodus als **Aktiv** angezeigt wird. Neue und automatische Starts werden nun angehalten.
+2. Warte, bis der Wartungsmodus als **Aktiv** angezeigt wird. Neue Agentenaufträge sind jetzt gesperrt.
 3. Wähle beim gewünschten fertigen Backup **Zur Wiederherstellung auswählen**, gib einen Grund ein und bestätige **Wiederherstellung anfordern**.
 4. Lass den Container und seine Volumes bestehen, während die Wiederherstellung läuft. Der Produktions-Entrypoint stoppt seine eigenen HTTP-, Worker- und Maintenance-Prozesse für den Offline-Austausch.
 5. Warte, bis Falkenwarte wieder erreichbar ist, und prüfe den Backupstatus sowie die Betriebslogs.

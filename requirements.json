@@ -1,16 +1,17 @@
 {
   "project": "Falkenwarte",
-  "concept_version": "2.0",
-  "status": "implementation_in_progress",
+  "status": "current_product",
   "requirements": [
     {
       "id": "R01",
       "requirement": "Projekttrennung mit Name, Icon und Farbe",
-      "specification": "Historisches Konzept 2.0, Abschnitt 4",
-      "milestone": "M1",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A01",
-        "A02"
+        "A04",
+        "A06",
+        "A14",
+        "A21"
       ],
       "implementation": [
         "src/Portfolio",
@@ -22,15 +23,15 @@
     },
     {
       "id": "R02",
-      "requirement": "Agentrollen und robustes T3-Ping-Pong ohne Modellverwaltung",
-      "specification": "Historisches Konzept 2.0, Abschnitt 8",
-      "milestone": "M3",
+      "requirement": "Projektbezogene Agentrollen und manuell ausgelöste T3-Aufträge",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A09",
         "A10",
         "A11",
         "A12",
-        "A29"
+        "A29",
+        "A34"
       ],
       "implementation": [
         "src/AgentCatalog",
@@ -40,17 +41,17 @@
       ],
       "documentation": [
         "docs/T3_INTEGRATION.md",
-        "docs/user/AGENTS_AND_WORKFLOWS.md"
+        "docs/user/AGENT_SKILL.md"
       ]
     },
     {
       "id": "R03",
       "requirement": "Lokale Single-User-Anwendung mit getrennten technischen Principals",
-      "specification": "Historisches Konzept 2.0, Abschnitte 1, 12, 19",
-      "milestone": "M1",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A02",
-        "A19"
+        "A19",
+        "A29"
       ],
       "implementation": [
         "src/Access",
@@ -65,8 +66,7 @@
     {
       "id": "R04",
       "requirement": "DDD und Clean Architecture",
-      "specification": "Historisches Konzept 2.0, Abschnitt 3",
-      "milestone": "M0–M6",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A03",
         "A32"
@@ -75,11 +75,8 @@
         "src/Portfolio/Domain",
         "src/WorkManagement/Domain",
         "src/Access/Domain",
-        "src/Metrics/Domain",
-        "src/Classification/Domain",
         "src/AgentCatalog/Domain",
         "src/Orchestration/Domain",
-        "src/Automation/Domain",
         "src/Extensions/Domain",
         "scripts/check-architecture.php",
         "composer.json"
@@ -94,8 +91,7 @@
     {
       "id": "R05",
       "requirement": "Domain und Action Event Driven",
-      "specification": "Historisches Konzept 2.0, Abschnitt 10",
-      "milestone": "M1–M4",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A04",
         "A05",
@@ -113,8 +109,7 @@
     {
       "id": "R06",
       "requirement": "Domain Object History Tracking",
-      "specification": "Historisches Konzept 2.0, Abschnitt 10",
-      "milestone": "M1–M5",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A04",
         "A06"
@@ -130,11 +125,10 @@
     {
       "id": "R07",
       "requirement": "Doctrine DBAL und Migrationen ohne Doctrine ORM",
-      "specification": "Historisches Konzept 2.0, Abschnitt 11",
-      "milestone": "M0–M1",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A03",
-        "A04"
+        "A19"
       ],
       "implementation": [
         "composer.json",
@@ -148,12 +142,11 @@
     {
       "id": "R08",
       "requirement": "Flexible Boards mit gemeinsamen Tickets und konsistentem WIP",
-      "specification": "Historisches Konzept 2.0, Abschnitt 4",
-      "milestone": "M1",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
+        "A01",
         "A07",
-        "A08",
-        "A14"
+        "A08"
       ],
       "implementation": [
         "src/WorkManagement"
@@ -165,15 +158,14 @@
     },
     {
       "id": "R09",
-      "requirement": "MCP-Server für Aufgabenarbeit",
-      "specification": "Historisches Konzept 2.0, Abschnitt 12",
-      "milestone": "M2",
+      "requirement": "Falkenwarte-MCP für Tickets, Link-Collections und Agentenberichte",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A02",
+        "A12",
         "A13",
-        "A22",
-        "A25",
-        "A28"
+        "A28",
+        "A35"
       ],
       "implementation": [
         "src/Access",
@@ -182,18 +174,19 @@
       ],
       "documentation": [
         "contracts/README.md",
-        "docs/AI_DECISIONS.md"
+        "docs/T3_INTEGRATION.md"
       ]
     },
     {
       "id": "R10",
       "requirement": "MCP-Client zur vorhandenen T3-Instanz",
-      "specification": "Historisches Konzept 2.0, Abschnitt 8",
-      "milestone": "M3",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A09",
         "A10",
-        "A11"
+        "A11",
+        "A30",
+        "A34"
       ],
       "implementation": [
         "src/AgentCatalog",
@@ -205,9 +198,8 @@
     },
     {
       "id": "R11",
-      "requirement": "Projektmetriken mit Definition und Datenherkunft",
-      "specification": "Historisches Konzept 2.0, Abschnitt 20",
-      "milestone": "M4",
+      "requirement": "Projektübersicht mit nachvollziehbaren Ticket- und Run-Ständen",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A16"
       ],
@@ -221,16 +213,15 @@
     },
     {
       "id": "R12",
-      "requirement": "Zentrales Dashboard über alle Projekte",
-      "specification": "Historisches Konzept 2.0, Abschnitte 13, 20",
-      "milestone": "M1–M4",
+      "requirement": "Projektübersicht als einfache Startseite",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A16",
-        "A21",
-        "A27"
+        "A21"
       ],
       "implementation": [
-        "src/Metrics",
+        "src/Portfolio",
+        "src/WorkManagement",
         "frontend/src"
       ],
       "documentation": [
@@ -240,8 +231,7 @@
     {
       "id": "R13",
       "requirement": "Plugins mit Aktivierung, Drain, Datenbestand und Ablösung",
-      "specification": "Historisches Konzept 2.0, Abschnitt 15",
-      "milestone": "M5",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A17",
         "A18"
@@ -255,16 +245,14 @@
     },
     {
       "id": "R14",
-      "requirement": "Austauschbare externe Implementierungen durch Bridges",
-      "specification": "Historisches Konzept 2.0, Abschnitt 15",
-      "milestone": "M2–M5",
+      "requirement": "T3-Anbindung über austauschbare MCP-Bridge",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A09",
-        "A17",
-        "A30"
+        "A18",
+        "A29"
       ],
       "implementation": [
-        "src/Classification",
         "src/Orchestration",
         "src/Shared"
       ],
@@ -275,13 +263,13 @@
     },
     {
       "id": "R15",
-      "requirement": "Vollständige JSON-API und typisierter Client",
-      "specification": "Historisches Konzept 2.0, Abschnitte 12, 13",
-      "milestone": "M1–M6",
+      "requirement": "Öffentliche JSON-API und typisierter Frontend-Client",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A13",
         "A14",
-        "A21"
+        "A34",
+        "A35"
       ],
       "implementation": [
         "contracts/openapi.yaml",
@@ -293,17 +281,15 @@
     },
     {
       "id": "R16",
-      "requirement": "Moderne shadcn-Oberfläche und konkrete scopekonforme Mockups",
-      "specification": "Historisches Konzept 2.0, Abschnitt 13; Mockups im unveränderlichen Designstand, Einstieg qa/README.md",
-      "milestone": "M1–M6",
+      "requirement": "Zugängliche, verständliche Weboberfläche",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A21",
         "A23",
-        "A29"
+        "A35"
       ],
       "implementation": [
-        "frontend/src",
-        "tests/e2e/tests/plugins-lifecycle.spec.mjs"
+        "frontend/src"
       ],
       "documentation": [
         "docs/USER_GUIDE.md",
@@ -312,34 +298,28 @@
     },
     {
       "id": "R17",
-      "requirement": "Symfony Framework mit Symfony AI",
-      "specification": "Historisches Konzept 2.0, Abschnitte 2, 6",
-      "milestone": "M0–M2",
+      "requirement": "Symfony Framework und Symfony MCP Bundle für beide MCP-Rollen",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
-        "A22",
-        "A26",
+        "A03",
+        "A09",
         "A30"
       ],
       "implementation": [
         "composer.json",
-        "src/Classification/Application/DecisionGateway.php",
-        "src/Classification/Infrastructure/SymfonyAiDecisionAdapter.php",
-        "src/Classification/Infrastructure/OpenAiDecisionsModelClient.php",
         "config/services.php",
         "config/packages/mcp.yaml",
         "src/Orchestration/Infrastructure/T3McpSessionFactory.php"
       ],
       "documentation": [
-        "docs/SYMFONY_AI.md",
-        "docs/AI_DECISIONS.md",
-        "docs/adr/0006.md"
+        "docs/T3_INTEGRATION.md",
+        "docs/ARCHITECTURE.md"
       ]
     },
     {
       "id": "R18",
       "requirement": "Genau ein produktiver Docker-Appcontainer",
-      "specification": "Historisches Konzept 2.0, Abschnitt 19",
-      "milestone": "M0–M6",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A19",
         "A20"
@@ -356,8 +336,7 @@
     {
       "id": "R19",
       "requirement": "FrankenPHP und Mercure für private Live-Änderungshinweise",
-      "specification": "Historisches Konzept 2.0, Abschnitt 14",
-      "milestone": "M1–M4",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A15",
         "A19"
@@ -373,27 +352,9 @@
       ]
     },
     {
-      "id": "R20",
-      "requirement": "Vollständiges Konzept und ausführbarer /goal-Umsetzungsauftrag",
-      "specification": "Produktumfang und Grenzen im Arbeitsstand: README.md; historischer Entwicklungsauftrag unter 400d14ed209cd3ac36bdc785531723037733da50",
-      "milestone": "M0",
-      "acceptance": [
-        "A23"
-      ],
-      "implementation": [
-        "README.md",
-        "docs/ARCHITECTURE.md"
-      ],
-      "documentation": [
-        "README.md",
-        "docs/ARCHITECTURE.md"
-      ]
-    },
-    {
       "id": "R21",
-      "requirement": "Ausschließliche E2E-Produktabdeckung ohne kleinteilige Tests",
-      "specification": "Historisches Konzept 2.0, Abschnitt 16",
-      "milestone": "M0–M6",
+      "requirement": "Produktabläufe über Browser und öffentliche Protokolle prüfen",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A21",
         "A30",
@@ -409,14 +370,12 @@
     },
     {
       "id": "R22",
-      "requirement": "MCP-Trafficmocks am echten Netzwerk und Agent-Simulator",
-      "specification": "Historisches Konzept 2.0, Abschnitt 16",
-      "milestone": "M0–M3",
+      "requirement": "T3-Mock am echten MCP-Netzwerk und Agentensimulator",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A09",
         "A10",
         "A11",
-        "A25",
         "A30"
       ],
       "implementation": [
@@ -430,14 +389,13 @@
     },
     {
       "id": "R23",
-      "requirement": "Deterministische Fixtures und isolierte Testzustände",
-      "specification": "Historisches Konzept 2.0, Abschnitt 16",
-      "milestone": "M0–M6",
+      "requirement": "Deterministische Test-Fixtures und isolierte Zustände",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
+        "A01",
         "A16",
-        "A22",
         "A30",
-        "A33"
+        "A34"
       ],
       "implementation": [
         "qa/fixtures/fixture-seed.json",
@@ -455,8 +413,7 @@
     {
       "id": "R24",
       "requirement": "GitHub, QA-Pipelines, Conventional Commits und Release Please",
-      "specification": "Historisches Konzept 2.0, Abschnitt 17",
-      "milestone": "M0–M6",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A31"
       ],
@@ -468,83 +425,11 @@
       ]
     },
     {
-      "id": "R25",
-      "requirement": "Pflichtklassifikation aller nicht manuellen Ticketeingänge",
-      "specification": "Historisches Konzept 2.0, Abschnitt 6",
-      "milestone": "M2",
-      "acceptance": [
-        "A22",
-        "A26",
-        "A33"
-      ],
-      "implementation": [
-        "src/Classification"
-      ],
-      "documentation": [
-        "docs/AI_DECISIONS.md",
-        "docs/domain/LIFECYCLES.md"
-      ]
-    },
-    {
-      "id": "R26",
-      "requirement": "Konfigurierbare Themen- und Workflowlabels mit Name/Farbe/Beschreibung",
-      "specification": "Historisches Konzept 2.0, Abschnitt 5",
-      "milestone": "M1–M2",
-      "acceptance": [
-        "A24",
-        "A33"
-      ],
-      "implementation": [
-        "src/Classification",
-        "src/WorkManagement"
-      ],
-      "documentation": [
-        "docs/AI_DECISIONS.md",
-        "docs/domain/GLOSSARY.md"
-      ]
-    },
-    {
-      "id": "R27",
-      "requirement": "Strukturierte MCP-Rückfragen ohne erneute Ticketanlage",
-      "specification": "Historisches Konzept 2.0, Abschnitt 6",
-      "milestone": "M2",
-      "acceptance": [
-        "A25",
-        "A26"
-      ],
-      "implementation": [
-        "src/Classification",
-        "src/Access"
-      ],
-      "documentation": [
-        "docs/AI_DECISIONS.md",
-        "docs/domain/LIFECYCLES.md"
-      ]
-    },
-    {
-      "id": "R28",
-      "requirement": "Menschlicher Eingriff an Labels und persistenten Gründen erkennbar",
-      "specification": "Historisches Konzept 2.0, Abschnitte 5, 9",
-      "milestone": "M2–M4",
-      "acceptance": [
-        "A27",
-        "A33"
-      ],
-      "implementation": [
-        "src/Classification",
-        "src/WorkManagement"
-      ],
-      "documentation": [
-        "docs/domain/LIFECYCLES.md",
-        "docs/AI_DECISIONS.md"
-      ]
-    },
-    {
       "id": "R29",
-      "requirement": "Link-Collections für Quell-Issues, Pull/Merge Requests und Referenzen",
-      "specification": "Historisches Konzept 2.0, Abschnitt 7",
-      "milestone": "M1–M2",
+      "requirement": "Link-Collections für Ticketquellen und Ergebnisse",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
+        "A02",
         "A28"
       ],
       "implementation": [
@@ -558,8 +443,7 @@
     {
       "id": "R30",
       "requirement": "Keine externen Issue-/Repository-/CI-Connectoren oder Codezugriffe",
-      "specification": "Historisches Konzept 2.0, Abschnitte 1, 7, 13",
-      "milestone": "M0–M6",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A12",
         "A21",
@@ -579,8 +463,7 @@
     {
       "id": "R31",
       "requirement": "Provider und Modelle werden ausschließlich in T3 verwaltet",
-      "specification": "Historisches Konzept 2.0, Abschnitt 8",
-      "milestone": "M3",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A29"
       ],
@@ -595,8 +478,7 @@
     {
       "id": "R32",
       "requirement": "Linux als einzige Betriebssystem-Zielplattform",
-      "specification": "Historisches Konzept 2.0, Abschnitt 19",
-      "milestone": "M0–M6",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A19",
         "A20"
@@ -613,9 +495,8 @@
     },
     {
       "id": "R33",
-      "requirement": "Nachhaltige Fachdokumentation mit ADRs, Domain Map und Lebenszyklen",
-      "specification": "Historisches Konzept 2.0, Abschnitt 18",
-      "milestone": "M0–M6",
+      "requirement": "Aktuelle Produktdokumentation mit Architekturentscheidungen und Fachmodell",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A23",
         "A32"
@@ -633,29 +514,9 @@
       ]
     },
     {
-      "id": "R34",
-      "requirement": "OpenAI Decisions nativ über Symfony AI und erweiterbare PR-Anbindung",
-      "specification": "Historisches Konzept 2.0, Abschnitt 6",
-      "milestone": "M0–M2",
-      "acceptance": [
-        "A22",
-        "A26",
-        "A30"
-      ],
-      "implementation": [
-        "src/Classification",
-        "composer.json"
-      ],
-      "documentation": [
-        "docs/AI_DECISIONS.md",
-        "docs/adr/0006.md"
-      ]
-    },
-    {
       "id": "R35",
-      "requirement": "Background-Tasks dürfen ergänzende Backend-Funktionstests erhalten",
-      "specification": "Historisches Konzept 2.0, Abschnitt 16",
-      "milestone": "M2–M6",
+      "requirement": "Hintergrundarbeit mit gezielten Wiederaufnahmeprüfungen absichern",
+      "specification": "Aktuelle Hintergrundverarbeitung",
       "acceptance": [
         "A05",
         "A30"
@@ -670,8 +531,7 @@
     {
       "id": "R36",
       "requirement": "Private Umgebung und Business-Claude bleiben getrennt",
-      "specification": "Historisches Konzept 2.0, Abschnitt 1",
-      "milestone": "M0–M6",
+      "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A02",
         "A19",
@@ -683,85 +543,39 @@
       "documentation": [
         "docs/OPERATIONS.md"
       ]
+    },
+    {
+      "id": "R37",
+      "requirement": "T3-Aufträge starten ausschließlich nach ausdrücklicher Owneraktion",
+      "specification": "Aktueller Produktumfang",
+      "acceptance": [
+        "A34"
+      ],
+      "implementation": [
+        "src/Orchestration",
+        "frontend/src"
+      ],
+      "documentation": [
+        "docs/USER_GUIDE.md",
+        "docs/T3_INTEGRATION.md"
+      ]
+    },
+    {
+      "id": "R38",
+      "requirement": "Workflow- und Labelverwaltung aus Produkt und öffentlichen Schnittstellen entfernen",
+      "specification": "Aktueller Produktumfang",
+      "acceptance": [
+        "A35"
+      ],
+      "implementation": [
+        "contracts/openapi.yaml",
+        "contracts/mcp-tools.json",
+        "frontend/src"
+      ],
+      "documentation": [
+        "docs/USER_GUIDE.md",
+        "contracts/README.md"
+      ]
     }
-  ],
-  "concept_revision": "ef488989152d305de39a11e11b65ef174eae223a",
-  "milestone_gates": {
-    "M0": {
-      "acceptance": [
-        "A03",
-        "A23"
-      ]
-    },
-    "M1": {
-      "acceptance": [
-        "A01",
-        "A04",
-        "A06",
-        "A07",
-        "A08",
-        "A14",
-        "A21",
-        "A24",
-        "A28"
-      ]
-    },
-    "M2": {
-      "acceptance": [
-        "A02",
-        "A13",
-        "A22",
-        "A25",
-        "A26",
-        "A27",
-        "A33"
-      ]
-    },
-    "M3": {
-      "acceptance": [
-        "A05",
-        "A09",
-        "A10",
-        "A11",
-        "A12",
-        "A29",
-        "A30"
-      ],
-      "exception": "Echte T3-/OpenAI-Verbindung mangels aktiver Konfiguration nicht geprüft; Vertrags-E2E läuft gegen isolierte Netzwerk-Mocks."
-    },
-    "M4": {
-      "acceptance": [
-        "A12",
-        "A16",
-        "A27",
-        "A33"
-      ],
-      "required_scenarios": [
-        "E23",
-        "E24",
-        "E25"
-      ],
-      "scenario_description": "Übergabekette und Reparaturlimit",
-      "scenario_passed": "Übergänge und Ticketabschluss im Browser belegt",
-      "scenario_open": "Browserbeleg der vollständigen Kette offen"
-    },
-    "M5": {
-      "acceptance": [
-        "A17",
-        "A18",
-        "A23",
-        "A32"
-      ]
-    },
-    "M6": {
-      "acceptance": [
-        "A15",
-        "A19",
-        "A20",
-        "A21",
-        "A31"
-      ],
-      "exception": "Fork-Prüfung bleibt auf ausdrückliche Nutzerentscheidung zurückgestellt."
-    }
-  }
+  ]
 }

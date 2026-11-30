@@ -77,7 +77,6 @@ test('A20 restore restarts the single service and blocks T3 starts until invento
     const currentTask = (await ownerApi.get('/tasks/' + task.id)).data;
     const runRequest = await ownerApi.post('/tasks/' + task.id + '/runs', {
       agent_profile_id: profile.id,
-      stage: 'work',
       task_revision: currentTask.version,
     }, { version: currentTask.version });
     expect(runRequest.response.status(), JSON.stringify(runRequest.data)).toBe(202);
@@ -201,7 +200,6 @@ test('A20 restore restarts the single service and blocks T3 starts until invento
     expect(restoredTask.data.title).toBe(originalTitle);
     const blockedStart = await ownerApi.post('/tasks/' + task.id + '/runs', {
       agent_profile_id: profile.id,
-      stage: 'work',
       task_revision: restoredTask.data.version,
     }, { version: restoredTask.data.version });
     expect(blockedStart.response.status(), JSON.stringify(blockedStart.data)).toBe(409);

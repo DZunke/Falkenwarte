@@ -162,9 +162,6 @@ final class Contract
 
     public function status(array $op, array $data): int
     {
-        if ('tasks_create' === $op['operationId'] && ($data['outcome'] ?? '') === 'accepted') {
-            return 202;
-        }
         foreach ($op['responses'] as $status => $_) {
             if (is_numeric($status) && $status < 400) {
                 return (int) $status;

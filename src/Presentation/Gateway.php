@@ -30,14 +30,9 @@ final class Gateway
         'project_id' => 'projects',
         'task_id' => 'tasks',
         'board_id' => 'boards',
-        'label_id' => 'labels',
         'run_id' => 'runs',
-        'approval_id' => 'approvals',
         'connection_id' => 'connections',
         'profile_id' => 'agent_profiles',
-        'workflow_id' => 'workflows',
-        'instance_id' => 'workflow_instances',
-        'trigger_id' => 'triggers',
         'plugin_id' => 'plugins',
         'token_id' => 'tokens',
         'secret_id' => 'secret_references',
@@ -189,23 +184,13 @@ final class Gateway
         if ('settings_update' === $name) {
             return $this->store->get('settings', Access::SETTINGS)['version'];
         }
-        if ('labels_update' === $name) {
-            foreach ($this->dispatch('labels_list', $p, [], $a)['items'] as $label) {
-                if ($label['id'] === $p['label_id']) {
-                    return $label['version'];
-                }
-            }
-            throw new Problem(404, 'resource_not_found', 'Das Label gehört nicht zu diesem Projekt.');
-        }
         if ('history_restore' === $name) {
             $resource = $this->store->get('revisions', $p['revision_id'])['resource'];
             $type = array_search($resource['resource_type'], Store::PUBLIC_TYPES, true);
 
             return $this->store->get($type ?: 'tasks', $resource['id'])['version'];
         }
-        $get = match ($op['x-version-resource'] ?? '') {
-            'routing_rules' => 'routing_rules_get','decision_policy' => 'decision_policy_get','decision_configuration' => 'decision_configuration_get','plugin' => 'plugins_get',default => null,
-        };
+        $get = 'plugin' === ($op['x-version-resource'] ?? '') ? 'plugins_get' : null;
         if ($get) {
             return $this->dispatch($get, $p, [], $a)['version'] ?? 1;
         }

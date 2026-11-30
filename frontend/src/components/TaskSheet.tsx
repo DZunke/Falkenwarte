@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, GitBranch, History, Link2, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ExternalLink, History, Link2, Pencil, Play, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { components } from '@/generated/api'
 import { api, formatError, mutationParams, request, type Project, type Task, type TaskStatus } from '@/lib/api'
-import { useProjectCustomFields, useProjectLabels, useTask, useTaskLinks } from '@/lib/queries'
+import { useProjectCustomFields, useTask, useTaskLinks } from '@/lib/queries'
 import TaskExecution from '@/components/TaskExecution'
-import TaskDecisions from '@/components/TaskDecisions'
-import TaskFlow from '@/components/TaskFlow'
+import HistoryTimeline from '@/components/HistoryTimeline'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -27,23 +26,6 @@ const linkKinds = [
 const linkRelations = [
   ['source', 'Quelle'], ['part_of', 'Teil von'], ['delivers', 'Ergebnis'], ['references', 'Referenz'],
 ] as const
-function historyValue(value: components['schemas']['HistoryValue']): string {
-  if ('summary' in value) return value.summary
-  if (!('value' in value)) return '–'
-  if (value.type === 'boolean') return value.value ? 'Ja' : 'Nein'
-  return Array.isArray(value.value) ? value.value.join(', ') : String(value.value ?? '–')
-}
-
-function RevisionFields({ fields }: { fields: components['schemas']['Revision']['custom_field_values'] }) {
-  if (!fields?.length) return null
-  return <dl className="mt-2 grid gap-1.5 text-sm">
-    {fields.map((field) => <div key={field.key} className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{field.label}</dt>
-      <dd className="whitespace-pre-wrap break-words">{historyValue(field.value)}</dd>
-    </div>)}
-  </dl>
-}
-
 type TaskLink = components['schemas']['TaskLink']
 
 function evidenceIsCurrentForTask(evidence: components['schemas']['Evidence'], task: Task): boolean {
@@ -56,29 +38,18 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState('details')
   const [restoreActionId, setRestoreActionId] = useState<string>()
+  const [restoreRevision, setRestoreRevision] = useState<string>()
+  const [restoreReason, setRestoreReason] = useState('')
   const taskQuery = useTask(taskId)
-  const taskFlowQuery = useInfiniteQuery({
-    queryKey: ['task-flow', taskId],
-    enabled: Boolean(taskId && activeTab === 'flow'),
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => request(api.GET('/tasks/{task_id}/flow', {
-      params: { path: { task_id: taskId! }, query: { limit: 10, ...(pageParam ? { cursor: pageParam } : {}) } },
-    })),
-    getNextPageParam: (page) => page.has_more ? page.next_cursor ?? undefined : undefined,
-  })
   const linksQuery = useTaskLinks(taskId)
-  const labelsQuery = useProjectLabels(project.id)
   const customFieldsQuery = useProjectCustomFields(project.id)
   const linkNotesPluginQuery = useQuery({
     queryKey: ['plugin', 'falkenwarte.link-notes'],
     queryFn: () => request(api.GET('/plugins/{plugin_id}', { params: { path: { plugin_id: 'falkenwarte.link-notes' } } })),
   })
-  const linkNotesContribution = linkNotesPluginQuery.data?.ui_contributions.find((contribution) => contribution.slot === 'task.tabs' && contribution.component_id === 'link-notes.tab')
-  const historyQuery = useQuery({
-    queryKey: ['history', taskId],
-    enabled: Boolean(taskId),
-    queryFn: () => request(api.GET('/history', { params: { query: { resource_type: 'task', resource_id: taskId!, limit: 40 } } })),
-  })
+  const linkNotesContribution = linkNotesPluginQuery.data?.ui_contributions.find(
+    (contribution) => contribution.slot === 'task.tabs' && contribution.component_id === 'link-notes.tab',
+  )
   const evidenceQuery = useQuery({
     queryKey: ['task-evidence', taskId],
     enabled: Boolean(taskId),
@@ -92,13 +63,11 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
   })
   const task = taskQuery.data
   const linkCollections = linksQuery.data?.items ?? []
-  const labels = labelsQuery.data?.items.filter((label) => label.active && !label.system_managed && label.kind !== 'attention') ?? []
   const customFields = customFieldsQuery.data?.items ?? []
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [priority, setPriority] = useState<Task['priority']>('normal')
-  const [labelIds, setLabelIds] = useState<string[]>([])
   const [criteriaText, setCriteriaText] = useState('')
   const [customFieldDraftValues, setCustomFieldDraftValues] = useState<CustomFieldDraft>({})
   const [editBaseVersion, setEditBaseVersion] = useState<number>()
@@ -122,8 +91,6 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
   const [reviewTarget, setReviewTarget] = useState<string>()
   const [reviewReason, setReviewReason] = useState('')
   const [saveConflict, setSaveConflict] = useState('')
-  const [restoreRevision, setRestoreRevision] = useState<string>()
-  const [restoreReason, setRestoreReason] = useState('')
   const evidenceItems = evidenceQuery.data?.items ?? []
   const evidenceAssignmentEvidence = evidenceItems.find((item) => item.id === evidenceAssignmentTarget)
   const evidenceAssignmentIsCurrent = Boolean(task && evidenceAssignmentEvidence && evidenceIsCurrentForTask(evidenceAssignmentEvidence, task))
@@ -135,17 +102,11 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
     ? task.criteria.filter((criterion) => ['pending', 'reported'].includes(criterion.state) && !criterion.evidence_ids.includes(evidenceAssignmentEvidence.id))
     : []
   const missingCustomFields = missingRequiredCustomFields(customFields, customFieldDraftValues)
-  const taskFlowPages = taskFlowQuery.data?.pages ?? []
-  const lastTaskFlowPage = taskFlowPages.at(-1)
-  const taskFlow = taskFlowPages.length > 0 ? {
-    ...taskFlowPages[0],
-    items: taskFlowPages.flatMap((page) => page.items),
-    next_cursor: lastTaskFlowPage?.next_cursor ?? null,
-    has_more: lastTaskFlowPage?.has_more ?? false,
-  } : undefined
-
   useEffect(() => {
     setActiveTab('details')
+    setRestoreActionId(undefined)
+    setRestoreRevision(undefined)
+    setRestoreReason('')
     setEvidenceAssignmentTarget(undefined)
     setEvidenceAssignmentCriteria([])
     setEvidenceAssignmentError('')
@@ -157,7 +118,6 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
     setTitle(task.title)
     setDescription(task.description)
     setPriority(task.priority)
-    setLabelIds(task.label_ids)
     setCriteriaText(task.criteria.map((criterion) => criterion.text).join('\n'))
     setCustomFieldDraftValues(customFieldDraft(task.custom_fields))
   }, [task?.id, task?.version, editing])
@@ -165,7 +125,6 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
   const invalidate = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['task', taskId] }),
-      queryClient.invalidateQueries({ queryKey: ['task-flow', taskId] }),
       queryClient.invalidateQueries({ queryKey: ['task-links', taskId] }),
       queryClient.invalidateQueries({ queryKey: ['task-evidence', taskId] }),
       queryClient.invalidateQueries({ queryKey: ['history', taskId] }),
@@ -195,7 +154,6 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
     setTitle(task.title)
     setDescription(task.description)
     setPriority(task.priority)
-    setLabelIds(task.label_ids)
     setCriteriaText(task.criteria.map((criterion) => criterion.text).join('\n'))
     setCustomFieldDraftValues(customFieldDraft(task.custom_fields))
     setSaveConflict('')
@@ -209,7 +167,7 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
       if (missingCustomFields.length) throw new Error(`Fülle die erforderlichen Projektfelder aus: ${missingCustomFields.join(', ')}.`)
       const updated = await request(api.PATCH('/tasks/{task_id}', {
         params: { path: { task_id: task.id }, ...mutationParams(editBaseVersion) },
-        body: { title: title.trim(), description, priority, label_ids: labelIds, custom_fields: customFieldsPayload(customFields, customFieldDraftValues) },
+        body: { title: title.trim(), description, priority, custom_fields: customFieldsPayload(customFields, customFieldDraftValues) },
       }))
       const existing = new Map(task.criteria.map((criterion) => [criterion.text, criterion]))
       const criteria = criteriaText.split('\n').map((text) => text.trim()).filter(Boolean).map((text) => {
@@ -399,12 +357,10 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Select value={task.status_id} onValueChange={(statusId) => moveTask.mutate(statusId)}><SelectTrigger aria-label="Ticketstatus" className="h-8 w-auto min-w-36 text-xs"><SelectValue placeholder="Status" /></SelectTrigger><SelectContent>{statuses.map((status) => <SelectItem key={status.id} value={status.id}>{status.name}</SelectItem>)}</SelectContent></Select>
                   <Badge variant={task.priority === 'urgent' ? 'destructive' : 'secondary'} className="capitalize">{task.priority}</Badge>
-                  {task.human_attention.required && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">Mensch erforderlich</Badge>}
-                  {task.intake_outcome === 'needs_information' && <Badge variant="outline" className="border-blue-300 bg-blue-50 text-blue-900">Rückfrage an Agent</Badge>}
                 </div>
               </SheetHeader>
               <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <TabsList className="falkenwarte-scrollbar mx-4 mt-4 w-auto min-w-0 self-stretch justify-start overflow-x-auto overflow-y-hidden sm:mx-6"><TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="flow"><GitBranch />Ablauf</TabsTrigger><TabsTrigger value="decisions"><ShieldCheck />Entscheidungen</TabsTrigger><TabsTrigger value="execution"><Play />Ausführung</TabsTrigger><TabsTrigger value="history"><History />Verlauf</TabsTrigger>{linkNotesContribution && <TabsTrigger value="link-notes"><Link2 />{linkNotesContribution.label}</TabsTrigger>}</TabsList>
+                <TabsList className="falkenwarte-scrollbar mx-4 mt-4 w-auto min-w-0 self-stretch justify-start overflow-x-auto overflow-y-hidden sm:mx-6"><TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="execution"><Play />Ausführung</TabsTrigger><TabsTrigger value="history"><History />Verlauf</TabsTrigger>{linkNotesContribution && <TabsTrigger value="link-notes"><Link2 />{linkNotesContribution.label}</TabsTrigger>}</TabsList>
                 <TabsContent value="details" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 space-y-6 overflow-y-auto px-6 pb-8 pt-5">
                   <section className="space-y-2"><h3 className="text-sm font-semibold">Beschreibung</h3><p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{task.description || 'Keine Beschreibung hinterlegt.'}</p></section>
                   {(Object.keys(task.custom_fields).length > 0 || customFields.length > 0) && <section className="space-y-3"><h3 className="text-sm font-semibold">Projektfelder</h3>{customFieldsQuery.isError && <p role="alert" className="text-xs text-destructive">Feldnamen konnten nicht geladen werden: {formatError(customFieldsQuery.error)}</p>}<CustomFieldValues fields={customFields} values={task.custom_fields} />{Object.keys(task.custom_fields).length === 0 && <p className="text-sm text-muted-foreground">Für dieses Ticket sind keine Projektfeldwerte hinterlegt.</p>}</section>}
@@ -454,31 +410,15 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
                     })}</div>}
                   </section>
                 </TabsContent>
-                <TabsContent value="flow" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
-                  <TaskFlow
-                    task={task}
-                    projectId={project.id}
-                    statuses={statuses}
-                    flow={taskFlow}
-                    loading={taskFlowQuery.isPending}
-                    error={taskFlowQuery.isError && !taskFlow ? formatError(taskFlowQuery.error) : undefined}
-                    loadingMore={taskFlowQuery.isFetchingNextPage}
-                    hasMore={taskFlow?.has_more ?? false}
-                    onOpenDetails={() => setActiveTab('details')}
-                    onOpenExecution={() => setActiveTab('execution')}
-                    onRetry={() => { void taskFlowQuery.refetch() }}
-                    onLoadMore={() => { void taskFlowQuery.fetchNextPage() }}
-                  />
-                </TabsContent>
-                <TabsContent value="decisions" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
-                  <TaskDecisions task={task} project={project} onChanged={invalidate} />
-                </TabsContent>
                 <TabsContent value="execution" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
-                  <TaskExecution task={task} project={project} onChanged={invalidate} onOpenDecisions={() => setActiveTab('decisions')} />
+                  <TaskExecution task={task} project={project} onChanged={invalidate} />
                 </TabsContent>
                 <TabsContent value="history" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5">
-                  {restoreActionQuery.data && <div className={`mb-5 rounded-lg border p-3 text-sm ${restoreActionQuery.data.status === 'failed' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-primary/20 bg-accent text-accent-foreground'}`} role="status"><p className="font-medium">{restoreActionQuery.data.status === 'succeeded' ? 'Wiederherstellung abgeschlossen' : restoreActionQuery.data.status === 'failed' ? 'Wiederherstellung fehlgeschlagen' : 'Wiederherstellung läuft'}</p><p className="mt-1 text-xs">Action {restoreActionQuery.data.id}</p></div>}
-                  {historyQuery.isPending ? <p className="text-sm text-muted-foreground">Verlauf wird geladen…</p> : historyQuery.isError ? <p role="alert" className="text-sm text-destructive">{formatError(historyQuery.error)}</p> : historyQuery.data?.items.length ? <div className="space-y-0">{historyQuery.data.items.map((revision) => <div key={revision.id} className="relative border-l pb-5 pl-5 last:pb-0"><span className="absolute -left-1.5 top-1 size-3 rounded-full border-2 border-primary bg-background" /><div className="flex flex-wrap items-baseline justify-between gap-2"><div><p className="text-sm font-medium">{revision.summary}</p><time className="text-xs text-muted-foreground">{new Date(revision.recorded_at).toLocaleString('de-DE')}</time></div>{revision.restorable && <Button size="sm" variant="outline" onClick={() => setRestoreRevision(revision.id)}>Wiederherstellen</Button>}</div>{revision.reason && <p className="mt-1 text-xs text-muted-foreground">Grund: {revision.reason}</p>}<p className="mt-1 text-xs text-muted-foreground">{revision.actor.display_name}</p><RevisionFields fields={revision.custom_field_values} /></div>)}</div> : <p className="text-sm text-muted-foreground">Für dieses Ticket ist noch kein Verlauf vorhanden.</p>}
+                  <HistoryTimeline
+                    taskId={task.id}
+                    action={restoreActionQuery.data}
+                    onRestore={(revision) => setRestoreRevision(revision.id)}
+                  />
                 </TabsContent>
                 {linkNotesContribution && <TabsContent value="link-notes" className="falkenwarte-scrollbar mt-0 min-w-0 flex-1 overflow-y-auto px-6 pb-8 pt-5"><LinkNotesPanel taskId={task.id} projectId={project.id} /></TabsContent>}
               </Tabs>
@@ -487,9 +427,9 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
         </SheetContent>
       </Sheet>
 
-      <Dialog open={editing} onOpenChange={(open) => { setEditing(open); if (!open) { setSaveConflict(''); setEditBaseVersion(undefined) } }}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Ticket bearbeiten</DialogTitle><DialogDescription>Änderungen erzeugen eine neue Version und werden im Verlauf festgehalten.</DialogDescription></DialogHeader>{saveConflict && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><p>{saveConflict}</p><div className="mt-2 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={rebaseTaskEdit}>Aktuelle Version als Basis verwenden</Button><Button variant="outline" size="sm" onClick={reloadTaskEdit}>Formular mit aktuellem Stand laden</Button></div></div>}<div className="grid max-h-[65vh] gap-4 overflow-y-auto py-2 pr-1"><div className="grid gap-2"><Label htmlFor="edit-title">Titel</Label><Input id="edit-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={300} /></div><div className="grid gap-2"><Label htmlFor="edit-description">Beschreibung</Label><Textarea id="edit-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={5} maxLength={20000} /></div><div className="grid gap-2"><Label htmlFor="edit-priority">Priorität</Label><Select value={priority} onValueChange={(value) => setPriority(value as Task['priority'])}><SelectTrigger id="edit-priority"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="low">Niedrig</SelectItem><SelectItem value="normal">Normal</SelectItem><SelectItem value="high">Hoch</SelectItem><SelectItem value="urgent">Dringend</SelectItem></SelectContent></Select></div><div className="grid gap-2"><Label htmlFor="edit-criteria">Erfolgskriterien</Label><Textarea id="edit-criteria" value={criteriaText} onChange={(event) => setCriteriaText(event.target.value)} rows={4} placeholder="Ein Kriterium pro Zeile" /></div>{customFieldsQuery.isPending ? <p className="text-xs text-muted-foreground">Projektfelder werden geladen…</p> : customFieldsQuery.isError ? <div role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm"><p>Projektfelder konnten nicht geladen werden: {formatError(customFieldsQuery.error)}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => void customFieldsQuery.refetch()}>Projektfelder erneut laden</Button></div> : <><CustomFieldInputs fields={customFields} value={customFieldDraftValues} onChange={(key, value) => setCustomFieldDraftValues((current) => ({ ...current, [key]: value }))} idPrefix="edit-task-field" /><CustomFieldValues fields={customFields} values={task?.custom_fields ?? {}} onlyInactive /></>}{missingCustomFields.length > 0 && <p className="text-xs text-amber-800">Erforderlich: {missingCustomFields.join(', ')}</p>}<fieldset className="grid gap-2"><legend className="text-sm font-medium">Labels</legend>{labels.length ? labels.map((label) => <label key={label.id} className="flex items-center gap-2 text-sm"><Checkbox checked={labelIds.includes(label.id)} onCheckedChange={(checked) => setLabelIds((current) => checked ? [...current, label.id] : current.filter((id) => id !== label.id))} /><span className="size-2 rounded-full" style={{ backgroundColor: label.color }} /><span>{label.name}</span><span className="ml-auto text-xs text-muted-foreground">{label.kind === 'workflow' ? 'Workflow' : 'Thema'}</span></label>) : <p className="text-xs text-muted-foreground">Für dieses Projekt sind noch keine Labels angelegt.</p>}</fieldset></div><DialogFooter><Button variant="outline" onClick={() => setEditing(false)}>Abbrechen</Button><Button onClick={() => saveTask.mutate()} disabled={!title.trim() || customFieldsQuery.isPending || customFieldsQuery.isError || missingCustomFields.length > 0 || saveTask.isPending}>{saveTask.isPending ? 'Speichert…' : 'Änderungen speichern'}</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={editing} onOpenChange={(open) => { setEditing(open); if (!open) { setSaveConflict(''); setEditBaseVersion(undefined) } }}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Ticket bearbeiten</DialogTitle><DialogDescription>Änderungen erzeugen eine neue Version und werden im Verlauf festgehalten.</DialogDescription></DialogHeader>{saveConflict && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><p>{saveConflict}</p><div className="mt-2 flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={rebaseTaskEdit}>Aktuelle Version als Basis verwenden</Button><Button variant="outline" size="sm" onClick={reloadTaskEdit}>Formular mit aktuellem Stand laden</Button></div></div>}<div className="grid max-h-[65vh] gap-4 overflow-y-auto py-2 pr-1"><div className="grid gap-2"><Label htmlFor="edit-title">Titel</Label><Input id="edit-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={300} /></div><div className="grid gap-2"><Label htmlFor="edit-description">Beschreibung</Label><Textarea id="edit-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={5} maxLength={20000} /></div><div className="grid gap-2"><Label htmlFor="edit-priority">Priorität</Label><Select value={priority} onValueChange={(value) => setPriority(value as Task['priority'])}><SelectTrigger id="edit-priority"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="low">Niedrig</SelectItem><SelectItem value="normal">Normal</SelectItem><SelectItem value="high">Hoch</SelectItem><SelectItem value="urgent">Dringend</SelectItem></SelectContent></Select></div><div className="grid gap-2"><Label htmlFor="edit-criteria">Erfolgskriterien</Label><Textarea id="edit-criteria" value={criteriaText} onChange={(event) => setCriteriaText(event.target.value)} rows={4} placeholder="Ein Kriterium pro Zeile" /></div>{customFieldsQuery.isPending ? <p className="text-xs text-muted-foreground">Projektfelder werden geladen…</p> : customFieldsQuery.isError ? <div role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm"><p>Projektfelder konnten nicht geladen werden: {formatError(customFieldsQuery.error)}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => void customFieldsQuery.refetch()}>Projektfelder erneut laden</Button></div> : <><CustomFieldInputs fields={customFields} value={customFieldDraftValues} onChange={(key, value) => setCustomFieldDraftValues((current) => ({ ...current, [key]: value }))} idPrefix="edit-task-field" /><CustomFieldValues fields={customFields} values={task?.custom_fields ?? {}} onlyInactive /></>}{missingCustomFields.length > 0 && <p className="text-xs text-amber-800">Erforderlich: {missingCustomFields.join(', ')}</p>}</div><DialogFooter><Button variant="outline" onClick={() => setEditing(false)}>Abbrechen</Button><Button onClick={() => saveTask.mutate()} disabled={!title.trim() || customFieldsQuery.isPending || customFieldsQuery.isError || missingCustomFields.length > 0 || saveTask.isPending}>{saveTask.isPending ? 'Speichert…' : 'Änderungen speichern'}</Button></DialogFooter></DialogContent></Dialog>
 
-      <Dialog open={evidenceOpen} onOpenChange={setEvidenceOpen}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Meldung hinzufügen</DialogTitle><DialogDescription>Speichere eine nachvollziehbare Meldung zu einem Erfolgskriterium. Die Meldung ist keine automatische Codeprüfung.</DialogDescription></DialogHeader><div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="evidence-label">Bezeichnung</Label><Input id="evidence-label" value={evidenceLabel} onChange={(event) => setEvidenceLabel(event.target.value)} maxLength={200} /></div><div className="grid gap-2"><Label htmlFor="evidence-text">Meldung</Label><Textarea id="evidence-text" value={evidenceText} onChange={(event) => setEvidenceText(event.target.value)} rows={4} maxLength={10000} /></div><fieldset className="grid gap-2"><legend className="text-sm font-medium">Kriterien zuordnen</legend>{task?.criteria.map((criterion) => <label key={criterion.id} className="flex items-start gap-2 text-sm"><Checkbox checked={evidenceCriteria.includes(criterion.id)} onCheckedChange={(checked) => setEvidenceCriteria((current) => checked ? [...current, criterion.id] : current.filter((id) => id !== criterion.id))} /><span>{criterion.text}</span></label>)}</fieldset></div><DialogFooter><Button variant="outline" onClick={() => setEvidenceOpen(false)}>Abbrechen</Button><Button onClick={() => registerEvidence.mutate()} disabled={!evidenceLabel.trim() || !evidenceText.trim() || registerEvidence.isPending}>{registerEvidence.isPending ? 'Speichert…' : 'Meldung speichern'}</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={evidenceOpen} onOpenChange={setEvidenceOpen}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Meldung hinzufügen</DialogTitle><DialogDescription>Speichere einen nachvollziehbaren Bericht zu einem Erfolgskriterium. Die Meldung prüft Änderungen oder Dateien nicht selbst.</DialogDescription></DialogHeader><div className="grid gap-4 py-2"><div className="grid gap-2"><Label htmlFor="evidence-label">Bezeichnung</Label><Input id="evidence-label" value={evidenceLabel} onChange={(event) => setEvidenceLabel(event.target.value)} maxLength={200} /></div><div className="grid gap-2"><Label htmlFor="evidence-text">Meldung</Label><Textarea id="evidence-text" value={evidenceText} onChange={(event) => setEvidenceText(event.target.value)} rows={4} maxLength={10000} /></div><fieldset className="grid gap-2"><legend className="text-sm font-medium">Kriterien zuordnen</legend>{task?.criteria.map((criterion) => <label key={criterion.id} className="flex items-start gap-2 text-sm"><Checkbox checked={evidenceCriteria.includes(criterion.id)} onCheckedChange={(checked) => setEvidenceCriteria((current) => checked ? [...current, criterion.id] : current.filter((id) => id !== criterion.id))} /><span>{criterion.text}</span></label>)}</fieldset></div><DialogFooter><Button variant="outline" onClick={() => setEvidenceOpen(false)}>Abbrechen</Button><Button onClick={() => registerEvidence.mutate()} disabled={!evidenceLabel.trim() || !evidenceText.trim() || registerEvidence.isPending}>{registerEvidence.isPending ? 'Speichert…' : 'Meldung speichern'}</Button></DialogFooter></DialogContent></Dialog>
 
       <Dialog open={Boolean(evidenceAssignmentTarget)} onOpenChange={(open) => {
         if (open || assignEvidence.isPending) return
@@ -535,6 +475,8 @@ export default function TaskSheet({ taskId, project, statuses, onClose, onChange
       <Dialog open={Boolean(reviewTarget)} onOpenChange={(open) => { if (!open) { setReviewTarget(undefined); setReviewReason('') } }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Kriterium bestätigen</DialogTitle><DialogDescription>Die Bestätigung hält deine fachliche Entscheidung fest und bezieht sich auf die verknüpften Meldungen.</DialogDescription></DialogHeader><div className="grid gap-2 py-2"><Label htmlFor="review-reason">Begründung</Label><Textarea id="review-reason" value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} rows={3} maxLength={2000} required /></div><DialogFooter><Button variant="outline" onClick={() => setReviewTarget(undefined)}>Abbrechen</Button><Button onClick={() => reviewCriterion.mutate()} disabled={!reviewReason.trim() || reviewCriterion.isPending}>{reviewCriterion.isPending ? 'Speichert…' : 'Fachlich bestätigen'}</Button></DialogFooter></DialogContent></Dialog>
 
       <Dialog open={Boolean(restoreRevision)} onOpenChange={(open) => { if (!open) { setRestoreRevision(undefined); setRestoreReason('') } }}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Ticketstand wiederherstellen</DialogTitle><DialogDescription>Die Wiederherstellung erzeugt eine neue Revision. Externe Agentarbeit wird dadurch nicht zurückgesetzt.</DialogDescription></DialogHeader><div className="grid gap-2 py-2"><Label htmlFor="restore-reason">Grund</Label><Textarea id="restore-reason" value={restoreReason} onChange={(event) => setRestoreReason(event.target.value)} rows={3} maxLength={2000} required /></div><DialogFooter><Button variant="outline" onClick={() => setRestoreRevision(undefined)}>Abbrechen</Button><Button onClick={() => restore.mutate()} disabled={!restoreReason.trim() || restore.isPending}>{restore.isPending ? 'Wird angefordert…' : 'Wiederherstellen'}</Button></DialogFooter></DialogContent></Dialog>
+
+
     </>
   )
 }

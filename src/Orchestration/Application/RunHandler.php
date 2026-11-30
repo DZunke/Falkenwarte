@@ -5,18 +5,12 @@ declare(strict_types=1);
 namespace App\Orchestration\Application;
 
 use App\AgentCatalog\Application\AgentCatalogReader;
-use App\Automation\Application\WorkflowPolicy;
 use App\Orchestration\Domain\DispatchRequest;
-use App\Orchestration\Domain\RunCompletionEvaluator;
-use App\Orchestration\Domain\RunDelegationPolicy;
-use App\Orchestration\Domain\RunDelegationViolation;
 use App\Shared\Application\Actor;
 use App\Shared\Application\OperationHandler;
 use App\Shared\Application\Store;
 use App\Shared\Domain\CanonicalData;
 use App\Shared\Domain\Problem;
-use App\WorkManagement\Application\TaskEvidenceEligibility;
-use App\WorkManagement\Application\TaskEvidenceProjectionReader;
 use Symfony\Component\Uid\Uuid;
 
 final class RunHandler implements OperationHandler
@@ -29,11 +23,6 @@ final class RunHandler implements OperationHandler
         public Store $store,
         AgentExecutionBridge $bridge,
         private readonly AgentCatalogReader $agentCatalog,
-        private readonly WorkflowPolicy $workflowPolicy,
-        private readonly RunCompletionEvaluator $completionEvaluator,
-        private readonly RunDelegationPolicy $delegationPolicy,
-        private readonly TaskEvidenceProjectionReader $taskEvidenceProjection,
-        private readonly TaskEvidenceEligibility $taskEvidenceEligibility,
     ) {
         $this->bridge = $bridge;
     }
@@ -42,10 +31,7 @@ final class RunHandler implements OperationHandler
     {
         return in_array($op, [
             'runs_list', 'runs_get', 'runs_request', 'runs_cancel', 'runs_input', 'runs_reconcile', 'runs_abandon', 'runs_report_result', 'run_result_report_get',
-            'approvals_list', 'approvals_request', 'approvals_get', 'approvals_decide', 'task_handoff_get',
-            'workflows_list', 'workflows_create', 'workflows_get', 'workflows_replace', 'workflow_version_get',
-            'workflow_instances_start', 'workflow_instances_get', 'workflow_instances_control', 'workflow_instances_list',
-            'triggers_list', 'triggers_create', 'triggers_get', 'triggers_replace',
+            'task_handoff_get',
             'recovery_inventory_get', 'recovery_inventory_decide',
         ], true);
     }
@@ -63,24 +49,7 @@ final class RunHandler implements OperationHandler
             'runs_abandon' => $this->abandonRun($this->pathId($p, 'run_id'), $body, $actor),
             'runs_report_result' => $this->reportResult($this->pathId($p, 'run_id'), $body, $actor),
             'run_result_report_get' => $this->getReport($this->pathId($p, 'run_id'), $this->pathId($p, 'report_id'), $actor),
-            'approvals_list' => $this->listApprovals($p, $actor),
-            'approvals_request' => $this->requestApproval($this->pathId($p, 'run_id'), $body, $actor),
-            'approvals_get' => $this->getApproval($this->pathId($p, 'approval_id'), $actor),
-            'approvals_decide' => $this->decideApproval($this->pathId($p, 'approval_id'), $body, $actor),
             'task_handoff_get' => $this->getHandoff($this->pathId($p, 'task_id'), $p, $actor),
-            'workflows_list' => $this->listWorkflows($p, $actor),
-            'workflows_create' => $this->writeWorkflow(null, $body, $actor),
-            'workflows_get' => $this->getWorkflow($this->pathId($p, 'workflow_id'), $actor),
-            'workflows_replace' => $this->writeWorkflow($this->pathId($p, 'workflow_id'), $body, $actor),
-            'workflow_version_get' => $this->getWorkflowVersion($this->pathId($p, 'workflow_id'), (int) ($p['definition_version'] ?? 0), $actor),
-            'workflow_instances_start' => $this->startWorkflow($this->pathId($p, 'task_id'), $body, $actor),
-            'workflow_instances_get' => $this->getWorkflowInstance($this->pathId($p, 'instance_id'), $actor),
-            'workflow_instances_control' => $this->controlWorkflowInstance($this->pathId($p, 'instance_id'), $body, $actor),
-            'workflow_instances_list' => $this->listWorkflowInstances($p, $actor),
-            'triggers_list' => $this->listTriggers($p, $actor),
-            'triggers_create' => $this->writeTrigger(null, $body, $actor),
-            'triggers_get' => $this->getTrigger($this->pathId($p, 'trigger_id'), $actor),
-            'triggers_replace' => $this->writeTrigger($this->pathId($p, 'trigger_id'), $body, $actor),
             'recovery_inventory_get' => $this->getRecoveryInventory($actor),
             'recovery_inventory_decide' => $this->decideRecoveryInventory($body, $actor),
             default => throw new Problem(404, 'operation_not_found', 'Unbekannte Orchestrierungsoperation.'),
@@ -94,8 +63,6 @@ final class RunHandler implements OperationHandler
             'run.observe', 'run.reconcile' => $this->observe($this->jobId($payload, 'run_id')),
             'run.cancel' => $this->performCancel($this->jobId($payload, 'run_id')),
             'run.input' => $this->performInput($this->jobId($payload, 'run_id'), $this->jobId($payload, 'input_id')),
-            'workflow.advance' => $this->store->atomic(fn () => $this->advanceWorkflow($this->jobId($payload, 'instance_id'))),
-            'workflow.trigger' => $this->store->atomic(fn () => $this->fireTrigger($this->jobId($payload, 'trigger_id'), $payload)),
             'run.restore_inventory' => $this->restoreInventory($payload),
             'recovery.entry.observe' => $this->observeRecoveryEntry($this->jobId($payload, 'entry_id')),
             default => throw new Problem(422, 'unsupported_job', 'Unbekannter Orchestrierungsauftrag.'),
@@ -106,112 +73,6 @@ final class RunHandler implements OperationHandler
     {
         $now = $this->store->now();
         $this->store->atomic(function () use ($now): void {
-            if (null === $this->activeRecoveryGate() && !$this->maintenanceMode()) {
-                foreach ($this->store->all('triggers') as $trigger) {
-                    if (!$trigger['enabled'] || 'schedule' !== $trigger['spec']['type'] || null === $trigger['next_due_at'] || $trigger['next_due_at'] > $now) {
-                        continue;
-                    }
-                    $trigger['next_due_at'] = $this->nextDue($trigger['spec']['schedule'], new \DateTimeImmutable($now));
-                    $trigger['last_fired_at'] = $now;
-                    $this->store->save('triggers', $trigger, 'workflow.trigger_due');
-                    $this->store->enqueue('workflow.trigger', ['trigger_id' => $trigger['id'], 'scheduled_at' => $now]);
-                }
-                foreach ($this->store->all('triggers') as $trigger) {
-                    if (!$trigger['enabled'] || ($trigger['spec']['type'] ?? null) !== 'domain_event') {
-                        continue;
-                    }
-                    $events = $this->store->projectEventsAfter($trigger['project_id'], $trigger['spec']['event_type'], $trigger['last_event_id'] ?? null);
-                    if ([] === $events) {
-                        continue;
-                    }
-                    $fired = false;
-                    foreach ($events as $event) {
-                        $trigger['last_event_id'] = $event['event_id'];
-                        $taskId = $event['data']['task_id'] ?? $event['data']['transition']['after']['task_id'] ?? $event['aggregate']['id'] ?? null;
-                        $task = is_string($taskId) ? $this->store->find('tasks', $taskId) : null;
-                        $statusId = $trigger['spec']['task_status_id'] ?? null;
-                        if (null === $task || $task['project_id'] !== $trigger['project_id'] || (null !== $statusId && $task['status_id'] !== $statusId)) {
-                            continue;
-                        }
-                        $this->store->enqueue('workflow.trigger', [
-                            'trigger_id' => $trigger['id'], 'event_id' => $event['event_id'],
-                            'event_type' => $event['event_type'], 'task_id' => $task['id'],
-                        ]);
-                        $trigger['last_fired_at'] = $now;
-                        $fired = true;
-                    }
-                    $this->store->save('triggers', $trigger, $fired ? 'workflow.domain_event_triggered' : 'workflow.domain_event_cursor_advanced');
-                }
-            }
-            if (null === $this->activeRecoveryGate() && !$this->maintenanceMode()) {
-                foreach ($this->store->all('runs') as $run) {
-                    if ((empty($run['_maintenance_deferred']) && empty($run['_provider_deferred'])) || !in_array($run['state'], ['queued', 'dispatching', 'result_reported', 'reconciling'], true)) {
-                        continue;
-                    }
-                    $attempt = $this->attempt($run, (int) $run['attempt_no']);
-                    if (!empty($run['_provider_deferred']) && !$this->providerEnabledForRun($run, $attempt)) {
-                        continue;
-                    }
-                    if (null !== $attempt['external_thread_id']) {
-                        unset($run['_maintenance_deferred']);
-                        unset($run['_provider_deferred']);
-                        $this->store->save('runs', $run, 'run.maintenance_dispatch_deferred_cleared');
-                        continue;
-                    }
-                    unset($run['_maintenance_deferred']);
-                    unset($run['_provider_deferred']);
-                    $run['state'] = 'dispatching';
-                    $run['status_reason'] = null;
-                    $run = $this->store->save('runs', $run, 'run.maintenance_dispatch_resumed');
-                    $this->store->enqueue('run.dispatch', ['run_id' => $run['id']]);
-                }
-                foreach ($this->store->all('runs') as $run) {
-                    if (($run['_provider_deferred_action'] ?? null) !== 'cancel' || !in_array($run['state'], ['cancel_requested', 'reconciling'], true)) {
-                        continue;
-                    }
-                    $attempt = $this->attempt($run, (int) $run['attempt_no']);
-                    if (!$this->canSendCancellation($run, $attempt)) {
-                        continue;
-                    }
-                    unset($run['_provider_deferred_action']);
-                    $this->store->save('runs', $run, 'run.bridge_cancel_resumed');
-                    $this->store->enqueue('run.cancel', ['run_id' => $run['id']]);
-                }
-                foreach ($this->store->all('run_inputs') as $input) {
-                    if ('queued' !== $input['status'] || empty($input['_provider_deferred'])) {
-                        continue;
-                    }
-                    $run = $this->store->find('runs', (string) $input['run_id']);
-                    if (null === $run) {
-                        continue;
-                    }
-                    $attempt = $this->attempt($run, (int) $input['attempt_no']);
-                    if (!$this->providerEnabledForRun($run, $attempt)) {
-                        continue;
-                    }
-                    unset($input['_provider_deferred']);
-                    $this->store->save('run_inputs', $input, 'run.bridge_input_resumed');
-                    $this->store->enqueue('run.input', ['run_id' => $run['id'], 'input_id' => $input['id']]);
-                }
-                foreach ($this->store->all('workflow_instances') as $instance) {
-                    if ('running' === $instance['state'] && $instance['deadline_at'] <= $now) {
-                        $this->advanceWorkflow($instance['id']);
-                        continue;
-                    }
-                    if ('paused' !== $instance['state'] || (empty($instance['_paused_for_maintenance']) && empty($instance['_paused_for_provider_id']))) {
-                        continue;
-                    }
-                    if (isset($instance['_paused_for_provider_id']) && !$this->agentCatalog->providerEnabled((string) $instance['_paused_for_provider_id'])) {
-                        continue;
-                    }
-                    unset($instance['_paused_for_maintenance']);
-                    unset($instance['_paused_for_provider_id']);
-                    $instance['state'] = 'running';
-                    $instance['pause_reason'] = null;
-                    $instance = $this->store->save('workflow_instances', $instance, 'workflow.maintenance_resumed');
-                    $this->store->enqueue('workflow.advance', ['instance_id' => $instance['id']]);
-                }
-            }
             foreach ($this->store->all('run_observation_schedules') as $schedule) {
                 if ($schedule['next_due_at'] > $now) {
                     continue;
@@ -279,19 +140,41 @@ final class RunHandler implements OperationHandler
     {
         $run = $this->record('runs', $id);
         $actor->requireProject((string) $run['project_id']);
+        $run['latest_input_delivery'] = $this->latestInputDelivery($id);
 
         return $run;
+    }
+
+    /** @return array{status: string, failure_reason?: string, created_at?: string, sent_at?: string}|null */
+    private function latestInputDelivery(string $runId): ?array
+    {
+        $inputs = array_values(array_filter(
+            $this->store->all('run_inputs'),
+            static fn (array $input): bool => $input['run_id'] === $runId,
+        ));
+        usort($inputs, static fn (array $a, array $b): int => strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? '')) ?: strcmp((string) $b['id'], (string) $a['id']));
+        $latest = $inputs[0] ?? null;
+        if (null === $latest) {
+            return null;
+        }
+
+        $delivery = ['status' => (string) $latest['status']];
+        foreach (['failure_reason', 'created_at', 'sent_at'] as $field) {
+            if (isset($latest[$field])) {
+                $delivery[$field] = (string) $latest[$field];
+            }
+        }
+
+        return $delivery;
     }
 
     /** @param array<string, mixed> $body @return array<string, mixed> */
     private function requestRun(string $taskId, array $body, Actor $actor): array
     {
+        $actor->requireOwner();
         $task = $this->record('tasks', $taskId);
         $projectId = (string) $task['project_id'];
         $actor->requireProject($projectId);
-        if (!$actor->owner && (!isset($body['parent_run_id']) || !in_array('runs.request', $actor->capabilities, true))) {
-            throw new Problem(403, 'forbidden', 'Ein technischer Agent darf nur mit ausdrücklich gewährtem runs.request und einem passenden übergeordneten Lauf delegieren.');
-        }
         $this->assertTaskCanStart($task);
         if ((int) $task['version'] !== (int) $body['task_revision']) {
             throw new Problem(412, 'version_conflict', 'Die Aufgabe hat sich seit dem gelesenen Stand geändert.');
@@ -303,12 +186,6 @@ final class RunHandler implements OperationHandler
                 throw new Problem(412, 'version_conflict', 'Die Aufgabe hat sich seit dem gelesenen Stand geändert.');
             }
             $this->assertTaskCanStart($task);
-            if ($this->maintenanceMode()) {
-                throw new Problem(409, 'maintenance_mode', 'Der Wartungsmodus hält neue Agentenläufe vorübergehend an. Beobachtung und Wiederherstellung bleiben verfügbar.');
-            }
-            if (null !== $this->activeRecoveryGate()) {
-                throw new Problem(409, 'recovery_inventory_required', 'Nach der Wiederherstellung muss zuerst die externe T3-Inventur ausdrücklich abgeschlossen werden.');
-            }
             $profile = $this->agentCatalog->profile((string) $body['agent_profile_id']);
             if (!$profile['enabled'] || !$profile['configuration_valid']) {
                 throw new Problem(409, 'agent_profile_unavailable', (string) ($profile['configuration_error'] ?? 'Das Agentprofil ist nicht startbereit.'));
@@ -332,16 +209,6 @@ final class RunHandler implements OperationHandler
                 throw new Problem(409, 'agent_connection_mismatch', 'Agentprofil und Projektbindung verwenden unterschiedliche T3-Verbindungen.');
             }
             $this->assertCapabilities($connection, ['t3_thread_launch', 't3_thread_read']);
-            $parentRun = null;
-            if (isset($body['parent_run_id'])) {
-                $parentRun = $this->record('runs', (string) $body['parent_run_id']);
-                if ($parentRun['project_id'] !== $projectId || $parentRun['task_id'] !== $task['id']) {
-                    throw new Problem(409, 'run_context_mismatch', 'Ein delegierter Lauf muss zum selben Ticket und Projekt wie sein übergeordneter Lauf gehören.');
-                }
-                if (!in_array($parentRun['state'], ['succeeded', 'failed', 'cancelled', 'abandoned'], true)) {
-                    throw new Problem(409, 'run_parent_active', 'Ein Lauf kann erst delegieren, wenn sein eigener T3-Ausgang geklärt ist.');
-                }
-            }
 
             foreach ($this->store->all('runs') as $existing) {
                 if (($existing['snapshot']['project_binding_id'] ?? null) === $binding['id'] && in_array($existing['state'], self::ACTIVE_RUN_STATES, true)) {
@@ -349,130 +216,45 @@ final class RunHandler implements OperationHandler
                 }
             }
 
-            $workflowInstance = null;
-            if (isset($body['workflow_instance_id'])) {
-                $workflowInstance = $this->record('workflow_instances', (string) $body['workflow_instance_id']);
-                if (
-                    $workflowInstance['task_id'] !== $task['id']
-                    || $workflowInstance['project_id'] !== $projectId
-                    || 'running' !== $workflowInstance['state']
-                    || $workflowInstance['current_stage_id'] !== $body['stage']
-                ) {
-                    throw new Problem(409, 'run_context_mismatch', 'Der Workflow-Auftrag gehört nicht zur aktuellen Phase dieser Aufgabe.');
-                }
-            }
-
-            $delegationDepth = 0;
-            if (null !== $parentRun) {
-                if (null === $workflowInstance || ($parentRun['workflow_instance_id'] ?? null) !== $workflowInstance['id']) {
-                    throw new Problem(409, 'run_delegation_unbounded', 'Ein delegierter Lauf benötigt dieselbe aktive, zeitlich und fachlich begrenzte Workflowinstanz.');
-                }
-                if ((int) $parentRun['snapshot']['task_revision'] !== (int) $task['version']) {
-                    throw new Problem(409, 'run_context_mismatch', 'Der übergeordnete Lauf gehört zu einer anderen Aufgabenrevision.');
-                }
-                try {
-                    $delegationDepth = $this->delegationPolicy->childDepth(
-                        (int) ($parentRun['snapshot']['delegation_depth'] ?? 0),
-                        (int) ($workflowInstance['definition_snapshot']['limits']['max_depth'] ?? 0),
-                    );
-                } catch (RunDelegationViolation $violation) {
-                    throw new Problem(409, $violation->problemCode, $violation->getMessage());
-                }
-                if (new \DateTimeImmutable((string) $workflowInstance['deadline_at']) <= new \DateTimeImmutable($this->store->now())) {
-                    throw new Problem(409, 'workflow_duration_limit', 'Das Zeitbudget der Workflowinstanz ist abgelaufen.');
-                }
-            }
-
-            $policy = $this->defaultRunPolicy();
-            $workflowVersion = null;
-            $routing = null;
-            if (null !== $workflowInstance) {
-                $workflow = $this->workflowDefinition((string) $workflowInstance['workflow_id'], (int) $workflowInstance['definition_version']);
-                $stage = $this->stage($workflow, (string) $workflowInstance['current_stage_id']);
-                if (null !== $stage['agent_profile_id'] && $stage['agent_profile_id'] !== $profile['id']) {
-                    throw new Problem(409, 'run_context_mismatch', 'Das Agentprofil stimmt nicht mit der Version der aktiven Workflowphase überein.');
-                }
-                $this->assertConditions($stage['entry_conditions'] ?? [], $task, $workflowInstance);
-                $policy = $stage['run_completion_policy'];
-                $workflowVersion = (int) $workflowInstance['definition_version'];
-            } else {
-                $routing = $this->store->find('task_routing_snapshots', (string) $task['id']);
-                if (!empty($task['workflow_label_id'])) {
-                    if (null === $routing) {
-                        throw new Problem(409, 'workflow_route_conflict', 'Die Aufgabe hat ein Workflowlabel, aber keine passende versionierte Route.');
-                    }
-                    $workflow = $this->workflowDefinition((string) $routing['workflow_id'], (int) $routing['workflow_definition_version']);
-                    $stage = $this->stage($workflow, (string) $body['stage']);
-                    if ($stage['agent_profile_id'] !== $profile['id']) {
-                        throw new Problem(409, 'run_context_mismatch', 'Das Agentprofil stimmt nicht mit der versionierten Workflowphase überein.');
-                    }
-                    $this->assertConditions($stage['entry_conditions'] ?? [], $task, null);
-                    $policy = $stage['run_completion_policy'];
-                    $workflowVersion = (int) $routing['workflow_definition_version'];
-                } else {
-                    $policy = $profile['default_run_completion_policy'] ?? $policy;
-                }
-            }
-
             $runId = $this->store->id();
-            $attemptNo = 1;
             $dispatchId = $this->store->id();
-            $executionTarget = $profile['execution_target'];
-            $snapshot = [
-                'task_revision' => (int) $task['version'],
-                'title' => (string) $task['title'],
-                'description' => (string) $task['description'],
-                'criteria' => array_values($task['criteria'] ?? []),
-                'agent_profile_id' => $profile['id'],
-                'agent_profile_version' => (int) $profile['version'],
-                'project_binding_id' => $binding['id'],
-                'workflow_version' => $workflowVersion,
-                'prompt_template_version' => (int) $profile['prompt_template_version'],
-                'run_completion_policy' => $policy,
-                'execution_target' => $executionTarget,
-                'bridge_plugin_id' => $profile['bridge_plugin_id'] ?? null,
-                'delegation_depth' => $delegationDepth,
-                'classification_id' => $task['classification_id'] ?? null,
-                'workflow_label_id' => $task['workflow_label_id'] ?? null,
-                'routing_rules_version' => $routing['routing_rules_version'] ?? $task['routing_rules_version'] ?? null,
-            ];
-            $source = $parentRun;
-            if (null === $source && isset($workflowInstance['_stage_source_run_id'])) {
-                $source = $this->record('runs', $workflowInstance['_stage_source_run_id']);
-            }
-            if (null !== $source) {
-                $snapshot += $this->freezeHandoff($source, $task);
-            }
-            $attempt = [
-                'attempt_no' => $attemptNo,
-                'dispatch_id' => $dispatchId,
-                'connection_id' => $connection['id'],
-                'auth_epoch' => max(1, (int) $connection['auth_epoch']),
-                'external_thread_id' => null,
-                'external_dispatch_run_id' => null,
-                'external_observed_run_id' => null,
-                'external_result_run_id' => null,
-                'external_message_id' => null,
-                'external_url' => null,
-                'remote_status' => null,
-                'last_observed_at' => null,
-                'started_at' => null,
-                'ended_at' => null,
-                'request_sha256' => hash('sha256', ''),
-            ];
             $run = $this->store->save('runs', [
                 'id' => $runId,
                 'project_id' => $projectId,
                 'task_id' => $task['id'],
-                'stage' => (string) $body['stage'],
                 'state' => 'queued',
-                'snapshot' => $snapshot,
-                'attempt_no' => $attemptNo,
-                'attempts' => [$attempt],
-                'parent_run_id' => $parentRun['id'] ?? null,
+                'snapshot' => [
+                    'task_revision' => (int) $task['version'],
+                    'title' => (string) $task['title'],
+                    'description' => (string) $task['description'],
+                    'criteria' => array_values($task['criteria'] ?? []),
+                    'agent_profile_id' => $profile['id'],
+                    'agent_profile_version' => (int) $profile['version'],
+                    'project_binding_id' => $binding['id'],
+                    'prompt_template_version' => (int) $profile['prompt_template_version'],
+                    'execution_target' => $profile['execution_target'],
+                    'bridge_plugin_id' => $profile['bridge_plugin_id'] ?? null,
+                ],
+                'attempt_no' => 1,
+                'attempts' => [[
+                    'attempt_no' => 1,
+                    'dispatch_id' => $dispatchId,
+                    'connection_id' => $connection['id'],
+                    'auth_epoch' => max(1, (int) $connection['auth_epoch']),
+                    'external_thread_id' => null,
+                    'external_dispatch_run_id' => null,
+                    'external_observed_run_id' => null,
+                    'external_result_run_id' => null,
+                    'external_message_id' => null,
+                    'external_url' => null,
+                    'remote_status' => null,
+                    'last_observed_at' => null,
+                    'started_at' => null,
+                    'ended_at' => null,
+                    'request_sha256' => hash('sha256', ''),
+                ]],
                 '_requested_by' => $actor->ref(),
                 '_prompt_template' => (string) ($profile['prompt_template'] ?? ''),
-                'workflow_instance_id' => $workflowInstance['id'] ?? null,
                 'pending_input' => null,
                 'result_digest' => null,
                 'evidence_ids' => [],
@@ -481,11 +263,6 @@ final class RunHandler implements OperationHandler
                 'status_reason' => null,
                 '_dispatch_request' => null,
             ], 'run.queued');
-            if (null !== $workflowInstance) {
-                unset($workflowInstance['_stage_source_run_id']);
-                $workflowInstance['run_ids'][] = $run['id'];
-                $this->store->save('workflow_instances', $workflowInstance, 'workflow.run_attached');
-            }
             $this->store->enqueue('run.dispatch', ['run_id' => $run['id']]);
 
             return $this->store->accepted(['resource_type' => 'run', 'id' => $run['id']], $run['id']);
@@ -495,9 +272,10 @@ final class RunHandler implements OperationHandler
     /** @param array<string, mixed> $body @return array<string, mixed> */
     private function cancelRun(string $id, array $body, Actor $actor): array
     {
+        $actor->requireOwner();
         $run = $this->record('runs', $id);
         $actor->requireProject((string) $run['project_id']);
-        if (!in_array($run['state'], ['queued', 'dispatching', 'running', 'waiting_input', 'auth_blocked', 'reconciling', 'result_reported', 'verifying'], true)) {
+        if (!in_array($run['state'], ['queued', 'dispatching', 'running', 'waiting_input', 'auth_blocked', 'reconciling', 'cancel_requested', 'result_reported', 'verifying'], true)) {
             throw new Problem(409, 'run_transition_invalid', 'Dieser Lauf kann aus seinem aktuellen Zustand nicht abgebrochen werden.');
         }
         $run = $this->requestCancellation($run, trim((string) $body['reason']), 'run.cancel_requested');
@@ -509,6 +287,7 @@ final class RunHandler implements OperationHandler
     /** @param array<string, mixed> $body @return array<string, mixed> */
     private function sendInput(string $id, array $body, Actor $actor): array
     {
+        $actor->requireOwner();
         $run = $this->record('runs', $id);
         $actor->requireProject((string) $run['project_id']);
         if (!in_array($run['state'], ['waiting_input', 'running'], true)) {
@@ -534,11 +313,13 @@ final class RunHandler implements OperationHandler
     /** @param array<string, mixed> $body @return array<string, mixed> */
     private function reconcileRun(string $id, array $body, Actor $actor): array
     {
+        $actor->requireOwner();
         $run = $this->record('runs', $id);
         $actor->requireProject((string) $run['project_id']);
         if (in_array($run['state'], ['succeeded', 'failed', 'cancelled'], true)) {
             throw new Problem(409, 'run_terminal', 'Ein geklärter Lauf benötigt keinen weiteren Abgleich.');
         }
+        unset($run['_dispatch_retryable']);
         $run['state'] = 'reconciling';
         $run['status_reason'] = isset($body['reason']) ? trim((string) $body['reason']) : 'T3-Zustand wird abgeglichen.';
         $this->store->save('runs', $run, 'run.reconciliation_requested');
@@ -552,10 +333,18 @@ final class RunHandler implements OperationHandler
     {
         $actor->requireOwner();
         $run = $this->record('runs', $id);
-        if (!in_array($run['state'], ['auth_blocked', 'reconciling', 'dispatching', 'cancel_requested'], true)) {
-            throw new Problem(409, 'run_transition_invalid', 'Nur ein ungeklärter externer Lauf kann lokal aufgegeben werden.');
+        $attempt = $this->attempt($run, (int) $run['attempt_no']);
+        $remoteStatus = strtolower((string) ($attempt['remote_status'] ?? ''));
+        $remoteIsTerminal = null !== ($attempt['ended_at'] ?? null)
+            && in_array($remoteStatus, ['completed', 'succeeded', 'success', 'failed', 'error', 'cancelled', 'canceled', 'interrupted'], true);
+        $terminalWithoutCurrentReport = in_array($run['state'], ['verifying', 'result_reported'], true)
+            && $remoteIsTerminal
+            && null === $this->currentReport($run, false);
+        if (!in_array($run['state'], ['auth_blocked', 'reconciling', 'dispatching', 'cancel_requested'], true) && !$terminalWithoutCurrentReport) {
+            throw new Problem(409, 'run_transition_invalid', 'Dieser Lauf kann aus seinem aktuellen T3-Zustand nicht aufgegeben werden.');
         }
         $run['state'] = 'abandoned';
+        unset($run['_dispatch_retryable']);
         $run['status_reason'] = trim((string) $body['reason']);
         $run = $this->store->save('runs', $run, 'run.abandoned');
 
@@ -681,435 +470,23 @@ final class RunHandler implements OperationHandler
         return $report;
     }
 
-    /** @param array<string, mixed> $p @return array<string, mixed> */
-    private function listApprovals(array $p, Actor $actor): array
-    {
-        $items = $this->store->all('approvals');
-        if (isset($p['project_id'])) {
-            $actor->requireProject((string) $p['project_id']);
-            $items = array_values(array_filter($items, static fn (array $item): bool => $item['project_id'] === $p['project_id']));
-        } elseif (!$actor->owner) {
-            $items = array_values(array_filter($items, function (array $item) use ($actor): bool {
-                try {
-                    $actor->requireProject((string) $item['project_id']);
-
-                    return true;
-                } catch (Problem) {
-                    return false;
-                }
-            }));
-        }
-        foreach (['run_id', 'status'] as $filter) {
-            if (isset($p[$filter])) {
-                $items = array_values(array_filter($items, static fn (array $item): bool => $item[$filter] === $p[$filter]));
-            }
-        }
-        usort($items, static fn (array $a, array $b): int => strcmp((string) $b['requested_at'], (string) $a['requested_at']));
-
-        return $this->store->page($items, $p);
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function requestApproval(string $runId, array $body, Actor $actor): array
-    {
-        $run = $this->record('runs', $runId);
-        $actor->requireProject((string) $run['project_id']);
-        if (!in_array($run['state'], ['result_reported', 'verifying', 'succeeded'], true) || !is_string($run['result_digest'])) {
-            throw new Problem(409, 'approval_result_missing', 'Für diesen Lauf liegt keine aktuelle Ergebnismeldung zur Entscheidung vor.');
-        }
-        if (!hash_equals($run['result_digest'], (string) $body['result_digest'])) {
-            throw new Problem(409, 'approval_stale', 'Die Entscheidung muss sich auf den aktuellen Ergebnisstand beziehen.');
-        }
-        $report = $this->currentReport($run);
-        $approval = $this->store->save('approvals', [
-            'project_id' => $run['project_id'], 'run_id' => $runId, 'attempt_no' => $run['attempt_no'],
-            'task_revision' => $report['task_revision'], 'result_digest' => $run['result_digest'],
-            'status' => 'pending', 'requested_at' => $this->store->now(), 'decided_at' => null,
-            'decided_by' => null, 'reason' => $body['reason'] ?? null, 'kind' => (string) $body['kind'],
-        ], 'approval.requested');
-        $this->openAttention($run['task_id'], $run['project_id'], 'approval_pending', 'owner');
-
-        return $approval;
-    }
-
-    /** @return array<string, mixed> */
-    private function getApproval(string $id, Actor $actor): array
-    {
-        $approval = $this->record('approvals', $id);
-        $actor->requireProject((string) $approval['project_id']);
-
-        return $approval;
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function decideApproval(string $id, array $body, Actor $actor): array
-    {
-        $actor->requireOwner();
-        $approval = $this->record('approvals', $id);
-        if ('pending' !== $approval['status']) {
-            throw new Problem(409, 'approval_not_pending', 'Diese Entscheidung wurde bereits aufgelöst.');
-        }
-        $run = $this->record('runs', (string) $approval['run_id']);
-        $report = $this->currentReport($run);
-        $task = $this->record('tasks', (string) $run['task_id']);
-        if (!hash_equals((string) $approval['result_digest'], (string) $body['result_digest'])
-            || !hash_equals((string) $run['result_digest'], (string) $body['result_digest'])
-            || $report['task_revision'] !== $approval['task_revision']
-            || (int) $task['version'] !== (int) $approval['task_revision']) {
-            $approval['status'] = 'invalidated';
-            $approval['decided_at'] = $this->store->now();
-            $approval['decided_by'] = $actor->ref();
-            $approval['reason'] = trim((string) ($body['reason'] ?? ''));
-
-            $approval = $this->store->save('approvals', $approval, 'approval.invalidated');
-            if (!$this->hasPendingApprovalForTask((string) $run['task_id'], (string) $run['project_id'])) {
-                $this->resolveAttention((string) $run['task_id'], 'approval_pending');
-            }
-
-            return $approval;
-        }
-        $approval['status'] = (string) $body['decision'];
-        $approval['decided_at'] = $this->store->now();
-        $approval['decided_by'] = $actor->ref();
-        $approval['reason'] = trim((string) $body['reason']);
-        $approval = $this->store->save('approvals', $approval, 'approval.'.$approval['status']);
-        if (!$this->hasPendingApprovalForTask((string) $run['task_id'], (string) $run['project_id'])) {
-            $this->resolveAttention((string) $run['task_id'], 'approval_pending');
-        }
-        if ('approved' === $approval['status']) {
-            $this->store->enqueue('run.reconcile', ['run_id' => $run['id']]);
-        } else {
-            $run['state'] = 'failed';
-            $run['status_reason'] = 'Die Eigentümerentscheidung hat den gemeldeten Phasenabschluss zurückgewiesen.';
-            $this->store->save('runs', $run, 'run.phase_rejected');
-        }
-
-        return $approval;
-    }
-
-    private function hasPendingApprovalForTask(string $taskId, string $projectId): bool
-    {
-        foreach ($this->store->all('approvals', $projectId) as $approval) {
-            if ('pending' !== ($approval['status'] ?? null)) {
-                continue;
-            }
-            $run = $this->store->find('runs', (string) ($approval['run_id'] ?? ''));
-            if (($run['task_id'] ?? null) === $taskId) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** @param array<string, mixed> $p @return array<string, mixed> */
-    private function listWorkflows(array $p, Actor $actor): array
-    {
-        $items = $this->store->all('workflows');
-        if (isset($p['project_id'])) {
-            $actor->requireProject((string) $p['project_id']);
-            $items = array_values(array_filter($items, static fn (array $item): bool => $item['project_id'] === $p['project_id'] || null === $item['project_id']));
-        } elseif (!$actor->owner) {
-            $items = array_values(array_filter($items, function (array $item) use ($actor): bool {
-                if (null === $item['project_id']) {
-                    return true;
-                }
-                try {
-                    $actor->requireProject((string) $item['project_id']);
-
-                    return true;
-                } catch (Problem) {
-                    return false;
-                }
-            }));
-        }
-        if (isset($p['enabled'])) {
-            $enabled = filter_var($p['enabled'], FILTER_VALIDATE_BOOLEAN);
-            $items = array_values(array_filter($items, static fn (array $item): bool => (bool) $item['enabled'] === $enabled));
-        }
-        usort($items, static fn (array $a, array $b): int => strcasecmp((string) $a['name'], (string) $b['name']));
-
-        return $this->store->page($items, $p);
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function writeWorkflow(?string $id, array $body, Actor $actor): array
-    {
-        $actor->requireOwner();
-        $projectId = $body['project_id'] ?? null;
-        if (null !== $projectId) {
-            $project = $this->record('projects', (string) $projectId);
-            if (!empty($project['archived']) && !empty($body['enabled'])) {
-                throw new Problem(409, 'project_archived', 'Ein archiviertes Projekt kann keine aktive Workflowroute erhalten.');
-            }
-        }
-        $this->validateWorkflowDefinition($body);
-        $existing = null === $id ? null : $this->record('workflows', $id);
-        if (null !== $existing && ($existing['project_id'] ?? null) !== $projectId) {
-            throw new Problem(409, 'workflow_scope_immutable', 'Der Projektbereich eines Workflows bleibt nach dem Anlegen unverändert.');
-        }
-        $definitionVersion = null === $existing ? 1 : (int) $existing['definition_version'] + 1;
-        $workflow = array_replace($existing ?? [], $body, ['definition_version' => $definitionVersion]);
-        $saved = $this->store->save('workflows', $workflow, null === $existing ? 'workflow.created' : 'workflow.definition_replaced');
-        $this->store->save('workflow_versions', [
-            'workflow_id' => $saved['id'], 'definition_version' => $definitionVersion,
-            'project_id' => $saved['project_id'], 'name' => $saved['name'], 'preset_id' => $saved['preset_id'],
-            'stages' => $saved['stages'], 'transitions' => $saved['transitions'], 'limits' => $saved['limits'], 'enabled' => $saved['enabled'],
-        ], 'workflow.version_recorded');
-
-        return $saved;
-    }
-
-    /** @return array<string, mixed> */
-    private function getWorkflow(string $id, Actor $actor): array
-    {
-        $workflow = $this->record('workflows', $id);
-        if (null !== $workflow['project_id']) {
-            $actor->requireProject((string) $workflow['project_id']);
-        }
-
-        return $workflow;
-    }
-
-    /** @return array<string, mixed> */
-    private function getWorkflowVersion(string $id, int $version, Actor $actor): array
-    {
-        $workflow = $this->getWorkflow($id, $actor);
-        $record = null;
-        foreach ($this->store->all('workflow_versions') as $candidate) {
-            if ($candidate['workflow_id'] === $id && (int) $candidate['definition_version'] === $version) {
-                $record = $candidate;
-                break;
-            }
-        }
-        if (null === $record || $version < 1 || $version > (int) $workflow['definition_version']) {
-            throw new Problem(404, 'resource_not_found', 'Diese Workflowversion ist nicht vorhanden.');
-        }
-
-        return $record;
-    }
-
-    /** @param array<string, mixed> $body */
-    private function validateWorkflowDefinition(array $body): void
-    {
-        $this->workflowPolicy->validateDefinition($body);
-
-        foreach (($body['stages'] ?? []) as $stage) {
-            if (($stage['agent_profile_id'] ?? null) !== null) {
-                $this->agentCatalog->profile((string) $stage['agent_profile_id']);
-            }
-        }
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function startWorkflow(string $taskId, array $body, Actor $actor): array
-    {
-        if (!$actor->owner && 'system' !== $actor->id) {
-            throw new Problem(403, 'forbidden', 'Workflowinstanzen dürfen nur vom Eigentümer oder durch einen geprüften Automation-Trigger gestartet werden.');
-        }
-        $task = $this->record('tasks', $taskId);
-        $actor->requireProject((string) $task['project_id']);
-        if ((int) $task['version'] !== (int) $body['task_revision']) {
-            throw new Problem(412, 'version_conflict', 'Die Aufgabe hat sich seit dem gelesenen Stand geändert.');
-        }
-        $this->assertTaskCanStart($task);
-        $routing = $this->store->find('task_routing_snapshots', $taskId);
-        if (!empty($task['workflow_label_id']) && (null === $routing
-            || $routing['workflow_id'] !== $body['workflow_id']
-            || (int) $routing['workflow_definition_version'] !== (int) $body['definition_version'])) {
-            throw new Problem(409, 'workflow_route_conflict', 'Der ausgewählte Workflow stimmt nicht mit der versionierten Aufgabenroute überein.');
-        }
-        $workflow = $this->workflowDefinition((string) $body['workflow_id'], (int) $body['definition_version']);
-        if (!$workflow['enabled'] || (null !== $workflow['project_id'] && $workflow['project_id'] !== $task['project_id'])) {
-            throw new Problem(409, 'workflow_unavailable', 'Der Workflow ist deaktiviert oder gehört zu einem anderen Projekt.');
-        }
-        if ([] === $workflow['stages']) {
-            throw new Problem(409, 'workflow_definition_invalid', 'Der Workflow enthält keine startbare Phase.');
-        }
-        foreach ($this->store->all('workflow_instances', (string) $task['project_id']) as $instance) {
-            if ($instance['task_id'] === $taskId && in_array($instance['state'], ['queued', 'running', 'paused'], true)) {
-                throw new Problem(409, 'workflow_already_active', 'Für diese Aufgabe läuft bereits ein Workflow.');
-            }
-        }
-        $firstStage = $workflow['stages'][0];
-        $this->assertConditions($firstStage['entry_conditions'] ?? [], $task, null);
-        $instance = $this->store->save('workflow_instances', [
-            'project_id' => $task['project_id'], 'task_id' => $taskId, 'workflow_id' => $workflow['id'],
-            'definition_version' => $workflow['definition_version'], 'definition_snapshot' => $workflow,
-            'state' => 'running', 'current_stage_id' => $firstStage['id'], 'run_ids' => [],
-            'selected_transitions' => [], 'transition_history_status' => 'complete',
-            'repair_round' => 0, 'pause_reason' => null, 'started_at' => $this->store->now(), 'deadline_at' => $this->deadline((int) $workflow['limits']['max_total_seconds']),
-        ], 'workflow.started');
-        if (null !== $firstStage['agent_profile_id']) {
-            $this->store->enqueue('workflow.advance', ['instance_id' => $instance['id']]);
-        }
-
-        return $this->store->accepted(['resource_type' => 'workflow_instance', 'id' => $instance['id'], 'version' => $instance['version']]);
-    }
-
-    /** @return array<string, mixed> */
-    private function getWorkflowInstance(string $id, Actor $actor): array
-    {
-        $instance = $this->record('workflow_instances', $id);
-        $actor->requireProject((string) $instance['project_id']);
-
-        return $instance;
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function controlWorkflowInstance(string $id, array $body, Actor $actor): array
-    {
-        $instance = $this->record('workflow_instances', $id);
-        $actor->requireProject((string) $instance['project_id']);
-        if ('pause' === $body['action']) {
-            if ('running' !== $instance['state']) {
-                throw new Problem(409, 'workflow_transition_invalid', 'Nur ein laufender Workflow kann pausiert werden.');
-            }
-            $instance['state'] = 'paused';
-            $instance['pause_reason'] = trim((string) $body['reason']);
-            unset($instance['_paused_for_maintenance']);
-            $instance = $this->store->save('workflow_instances', $instance, 'workflow.paused');
-        } elseif ('resume' === $body['action']) {
-            if ('paused' !== $instance['state']) {
-                throw new Problem(409, 'workflow_transition_invalid', 'Nur ein pausierter Workflow kann fortgesetzt werden.');
-            }
-            $instance['state'] = 'running';
-            $instance['pause_reason'] = null;
-            unset($instance['_paused_for_maintenance']);
-            $this->resolveAttention($instance['task_id'], 'workflow_transition_required');
-            $this->resolveAttention($instance['task_id'], 'workflow_entry_condition_unmet');
-            $instance = $this->store->save('workflow_instances', $instance, 'workflow.resumed');
-            $this->store->enqueue('workflow.advance', ['instance_id' => $id]);
-        } else {
-            if (in_array($instance['state'], ['succeeded', 'failed', 'cancelled'], true)) {
-                throw new Problem(409, 'workflow_transition_invalid', 'Dieser Workflow ist bereits beendet.');
-            }
-            $instance['state'] = 'cancelled';
-            $instance['pause_reason'] = trim((string) $body['reason']);
-            $instance = $this->store->save('workflow_instances', $instance, 'workflow.cancelled');
-            foreach (['workflow_transition_required', 'workflow_entry_condition_unmet', 'workflow_repair_limit', 'workflow_duration_limit', 'workflow_profile_unavailable'] as $reason) {
-                $this->resolveAttention($instance['task_id'], $reason);
-            }
-            foreach ($instance['run_ids'] as $runId) {
-                $run = $this->store->find('runs', (string) $runId);
-                if (null !== $run && in_array($run['state'], self::ACTIVE_RUN_STATES, true)) {
-                    $this->requestCancellation($run, 'Der übergeordnete Workflow wurde abgebrochen.', 'run.cancel_requested');
-                    $this->store->enqueue('run.cancel', ['run_id' => $runId]);
-                }
-            }
-        }
-
-        return $this->store->accepted(['resource_type' => 'workflow_instance', 'id' => $instance['id'], 'version' => $instance['version']]);
-    }
-
-    /** @param array<string, mixed> $p @return array<string, mixed> */
-    private function listWorkflowInstances(array $p, Actor $actor): array
-    {
-        $items = $this->store->all('workflow_instances', isset($p['project_id']) ? (string) $p['project_id'] : null);
-        if (isset($p['project_id'])) {
-            $actor->requireProject((string) $p['project_id']);
-        } elseif (!$actor->owner) {
-            $items = array_values(array_filter($items, function (array $instance) use ($actor): bool {
-                try {
-                    $actor->requireProject((string) $instance['project_id']);
-
-                    return true;
-                } catch (Problem) {
-                    return false;
-                }
-            }));
-        }
-        if (isset($p['task_id'])) {
-            $items = array_values(array_filter($items, static fn (array $item): bool => $item['task_id'] === $p['task_id']));
-        }
-        usort($items, static fn (array $a, array $b): int => strcmp((string) $b['created_at'], (string) $a['created_at']));
-
-        return $this->store->page($items, $p);
-    }
-
-    /** @param array<string, mixed> $p @return array<string, mixed> */
-    private function listTriggers(array $p, Actor $actor): array
-    {
-        $items = $this->store->all('triggers', isset($p['project_id']) ? (string) $p['project_id'] : null);
-        if (isset($p['project_id'])) {
-            $actor->requireProject((string) $p['project_id']);
-        } elseif (!$actor->owner) {
-            $items = array_values(array_filter($items, function (array $item) use ($actor): bool {
-                try {
-                    $actor->requireProject((string) $item['project_id']);
-
-                    return true;
-                } catch (Problem) {
-                    return false;
-                }
-            }));
-        }
-        if (isset($p['enabled'])) {
-            $enabled = filter_var($p['enabled'], FILTER_VALIDATE_BOOLEAN);
-            $items = array_values(array_filter($items, static fn (array $item): bool => (bool) $item['enabled'] === $enabled));
-        }
-
-        return $this->store->page($items, $p);
-    }
-
-    /** @return array<string, mixed> */
-    private function getTrigger(string $id, Actor $actor): array
-    {
-        $trigger = $this->record('triggers', $id);
-        $actor->requireProject((string) $trigger['project_id']);
-
-        return $trigger;
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function writeTrigger(?string $id, array $body, Actor $actor): array
-    {
-        $actor->requireOwner();
-        $project = $this->record('projects', (string) $body['project_id']);
-        if (!empty($project['archived']) && !empty($body['enabled'])) {
-            throw new Problem(409, 'project_archived', 'Ein Trigger in einem archivierten Projekt kann nicht aktiviert werden.');
-        }
-        $workflow = $this->record('workflows', (string) $body['workflow_id']);
-        $workflowVersion = (int) ($body['definition_version'] ?? $workflow['definition_version']);
-        $workflow = $this->workflowDefinition((string) $body['workflow_id'], $workflowVersion);
-        if (!$workflow['enabled'] || (null !== $workflow['project_id'] && $workflow['project_id'] !== $project['id'])) {
-            throw new Problem(409, 'workflow_unavailable', 'Der Trigger verweist auf keinen aktiven Workflow dieses Projekts.');
-        }
-        $spec = $body['spec'];
-        if (($spec['type'] ?? null) === 'plugin') {
-            $plugin = $this->store->find('plugins', (string) $spec['plugin_id']);
-            if (null === $plugin || 'enabled' !== $plugin['state']) {
-                throw new Problem(409, 'capability_unavailable', 'Der konfigurierte Plugin-Trigger ist nicht aktiviert.');
-            }
-        }
-        $trigger = null === $id ? [] : $this->record('triggers', $id);
-        if (null !== $id && $trigger['project_id'] !== $body['project_id']) {
-            throw new Problem(409, 'trigger_scope_immutable', 'Der Projektbereich eines Triggers bleibt nach dem Anlegen unverändert.');
-        }
-        $trigger = array_replace($trigger, $body, [
-            'definition_version' => $workflowVersion,
-            'next_due_at' => ($body['enabled'] && ($spec['type'] ?? null) === 'schedule') ? $this->nextDue($spec['schedule']) : null,
-            'last_fired_at' => $trigger['last_fired_at'] ?? null,
-            'last_error' => null,
-            'last_event_id' => (null !== $id && $trigger['enabled'] && $trigger['spec'] === $spec && isset($trigger['last_event_id'])) ? $trigger['last_event_id'] : $this->store->latestEventId(),
-        ]);
-        $saved = $this->store->save('triggers', $trigger, null === $id ? 'workflow.trigger_created' : 'workflow.trigger_updated');
-
-        return $saved;
-    }
-
     private function dispatch(string $runId): void
     {
         $run = $this->record('runs', $runId);
-        if (!in_array($run['state'], ['queued', 'dispatching', 'reconciling', 'result_reported'], true)) {
+        if (($run['_requested_by']['kind'] ?? null) !== 'owner') {
+            return;
+        }
+        $dispatchAllowed = 'queued' === $run['state']
+            || (in_array($run['state'], ['dispatching', 'reconciling', 'result_reported'], true) && !empty($run['_dispatch_retryable']));
+        if (!$dispatchAllowed) {
             return;
         }
         $task = $this->record('tasks', (string) $run['task_id']);
         if ((int) $task['version'] !== (int) $run['snapshot']['task_revision']) {
             $run['state'] = 'failed';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Die Aufgabe wurde nach Annahme des Auftrags geändert. Der eingefrorene Auftrag wurde nicht gestartet.';
             $this->store->save('runs', $run, 'run.dispatch_rejected_stale_task');
-            $this->openAttention($run['task_id'], $run['project_id'], 'task_changed_before_dispatch', 'owner');
 
             return;
         }
@@ -1120,46 +497,46 @@ final class RunHandler implements OperationHandler
             return;
         }
         if (null !== $this->activeRecoveryGate()) {
-            $run['state'] = 'reconciling';
-            $run['status_reason'] = 'Die Wiederherstellungsinventur sperrt neue T3-Starts, bis der externe Ausgang ausdrücklich geklärt ist.';
-            $this->store->save('runs', $run, 'run.recovery_inventory_manual_review_required');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
-            $this->removeObservationSchedule($runId);
+            $this->stopDispatchForOwnerReview(
+                $run,
+                'Die Wiederherstellungsinventur sperrt den T3-Start. Prüfe den Auftrag in T3, bevor du einen neuen Lauf anforderst.',
+                'run.recovery_inventory_manual_review_required',
+            );
 
             return;
         }
         if ($this->maintenanceMode()) {
-            $current = $this->record('runs', $runId);
-            $current['_maintenance_deferred'] = true;
-            $current['status_reason'] = 'Der Wartungsmodus hält neue T3-Starts an. Der gespeicherte Auftrag bleibt für die spätere Fortsetzung erhalten.';
-            $this->store->save('runs', $current, 'run.maintenance_dispatch_deferred');
-            $this->removeObservationSchedule($runId);
+            $this->stopDispatchForOwnerReview(
+                $run,
+                'Der Wartungsmodus hat den T3-Start angehalten. Prüfe den Auftrag in T3, bevor du einen neuen Lauf anforderst.',
+                'run.maintenance_dispatch_blocked',
+            );
 
             return;
         }
         if (!$this->providerEnabledForRun($run, $attempt)) {
-            $current = $this->record('runs', $runId);
-            $current['_provider_deferred'] = true;
-            $current['status_reason'] = 'Der registrierte T3-Provider wird stillgelegt. Der gespeicherte Start wird fortgesetzt, sobald der Provider wieder aktiviert ist.';
-            $this->store->save('runs', $current, 'run.bridge_provider_draining');
-            $this->removeObservationSchedule($runId);
+            $this->stopDispatchForOwnerReview(
+                $run,
+                'Der T3-Provider ist nicht verfügbar. Prüfe den Auftrag in T3, bevor du nach der Behebung einen neuen Lauf anforderst.',
+                'run.bridge_provider_unavailable',
+            );
 
             return;
         }
         $connection = $this->agentCatalog->connection((string) $attempt['connection_id']);
         if ('valid' !== $connection['auth_status']) {
             $run['state'] = 'auth_blocked';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Die T3-Anmeldung fehlt oder ist abgelaufen. Melde dich erneut bei T3 an.';
             $this->store->save('runs', $run, 'run.auth_blocked');
-            $this->openAttention($run['task_id'], $run['project_id'], 'auth_required', 'owner');
 
             return;
         }
         if ((int) ($attempt['auth_epoch'] ?? 0) !== (int) $connection['auth_epoch']) {
             $run['state'] = 'reconciling';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Seit der ungeklärten T3-Annahme wurde eine neue OAuth-Session eingerichtet. Der alte Start darf nicht in einem anderen T3-Namespace wiederholt werden.';
             $this->store->save('runs', $run, 'run.new_auth_namespace_reconciliation_required');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             $this->removeObservationSchedule($runId);
 
             return;
@@ -1180,15 +557,18 @@ final class RunHandler implements OperationHandler
                 try {
                     $reference = $this->bridge->readThread($connection, $this->connectionToken($connection), (string) $target['reference_thread_id']);
                 } catch (T3BridgeException $exception) {
-                    $this->setRunBridgeFailure($run, $exception);
+                    $this->setRunBridgeFailure($run, $exception, true);
+                    if (!$exception->authenticationFailure) {
+                        throw $exception;
+                    }
 
                     return;
                 }
                 if (($reference['projectId'] ?? $reference['project_id'] ?? null) !== $binding['external_project_id']) {
                     $run['state'] = 'auth_blocked';
+                    unset($run['_dispatch_retryable']);
                     $run['status_reason'] = 'Der Referenzthread gehört nicht zum gebundenen T3-Projekt.';
                     $this->store->save('runs', $run, 'run.reference_target_invalid');
-                    $this->openAttention($run['task_id'], $run['project_id'], 'reference_target_invalid', 'owner');
 
                     return;
                 }
@@ -1200,9 +580,9 @@ final class RunHandler implements OperationHandler
                     || '' === trim($modelSelection['model'])
                     || $modelSelection['model'] !== trim($modelSelection['model'])) {
                     $run['state'] = 'auth_blocked';
+                    unset($run['_dispatch_retryable']);
                     $run['status_reason'] = 'T3 liefert für den Referenzthread keine belegten Provider- und Modellreferenzen.';
                     $this->store->save('runs', $run, 'run.reference_target_invalid');
-                    $this->openAttention($run['task_id'], $run['project_id'], 'reference_target_invalid', 'owner');
 
                     return;
                 }
@@ -1268,7 +648,7 @@ final class RunHandler implements OperationHandler
                     if (null === $currentRun) {
                         return;
                     }
-                    $this->setRunBridgeFailure($currentRun, $exception);
+                    $this->setRunBridgeFailure($currentRun, $exception, true);
                     if (!$exception->authenticationFailure) {
                         throw $exception;
                     }
@@ -1330,26 +710,28 @@ final class RunHandler implements OperationHandler
             $run['attempts'] = $attempts;
             $run['_dispatch_request'] = $payload;
             $run['state'] = 'dispatching';
+            $run['_dispatch_retryable'] = true;
             $run['status_reason'] = null;
             $run = $this->store->save('runs', $run, 'run.dispatch_prepared');
         }
         $dispatchRequest = DispatchRequest::fromPayload($payload);
         if (!hash_equals((string) $attempt['request_sha256'], $dispatchRequest->sha256())) {
             $run['state'] = 'reconciling';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Der gespeicherte T3-Dispatch stimmt nicht mehr mit seinem unveränderlichen Requesthash überein.';
             $this->store->save('runs', $run, 'run.dispatch_payload_conflict');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
 
             return;
         }
         $payload = $dispatchRequest->payload;
         $run['state'] = 'dispatching';
+        $run['_dispatch_retryable'] = true;
         $this->store->save('runs', $run, 'run.dispatch_attempted');
 
         try {
             $result = $this->bridge->launch($connection, $this->connectionToken($connection), $payload);
         } catch (T3BridgeException $exception) {
-            $this->setRunBridgeFailure($run, $exception);
+            $this->setRunBridgeFailure($run, $exception, true);
             if (!$exception->authenticationFailure) {
                 throw $exception;
             }
@@ -1359,12 +741,14 @@ final class RunHandler implements OperationHandler
         $threadId = $result['threadId'] ?? $result['thread_id'] ?? null;
         if (!is_string($threadId) || '' === $threadId) {
             $run['state'] = 'reconciling';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'T3 hat die Anfrage ohne gültige Threadreferenz beantwortet.';
             $this->store->save('runs', $run, 'run.launch_response_invalid');
             throw new T3BridgeException('T3 hat keine gültige Thread-ID geliefert.');
         }
         if (($result['projectId'] ?? $result['project_id'] ?? $binding['external_project_id']) !== $binding['external_project_id']) {
             $run['state'] = 'reconciling';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = 'Die T3-Antwort verweist auf ein anderes Projekt als der eingefrorene Dispatch.';
             $this->store->save('runs', $run, 'run.launch_response_mismatch');
             throw new T3BridgeException('Die T3-Antwort stimmt nicht mit dem ProjectBinding überein.');
@@ -1378,10 +762,10 @@ final class RunHandler implements OperationHandler
         $attempts = $current['attempts'];
         $attempts[$currentAttempt['attempt_no'] - 1] = $currentAttempt;
         $current['attempts'] = $attempts;
+        unset($current['_dispatch_retryable']);
         $current['state'] = !empty($current['report_ids']) ? 'result_reported' : 'running';
         $current['status_reason'] = null;
-        $run = $this->store->save('runs', $current, 'run.external_launch_accepted');
-        $this->resolveAttention($run['task_id'], 'auth_required');
+        $this->store->save('runs', $current, 'run.external_launch_accepted');
         $this->scheduleObservation($runId);
         $this->store->enqueue('run.observe', ['run_id' => $runId]);
     }
@@ -1467,6 +851,7 @@ final class RunHandler implements OperationHandler
             }
 
             $run['state'] = 'failed';
+            unset($run['_dispatch_retryable']);
             $run['status_reason'] = $statusReason ?? 'Die gewählte T3-Providerinstanz oder das Modell ist in der gebundenen Verbindung nicht mehr verfügbar. Passe die Agentrolle an und starte einen neuen Auftrag.';
             $attempt = $this->attempt($run, $expectedAttemptNo);
             $attempt['ended_at'] ??= $this->store->now();
@@ -1474,12 +859,22 @@ final class RunHandler implements OperationHandler
             $attempts[$attempt['attempt_no'] - 1] = $attempt;
             $run['attempts'] = $attempts;
             $run = $this->store->save('runs', $run, 'run.dispatch_rejected_provider_selection');
-            $this->openAttention($run['task_id'], $run['project_id'], 'run_failed', 'owner');
             $this->removeObservationSchedule((string) $run['id']);
-            if (null !== $run['workflow_instance_id']) {
-                $this->store->enqueue('workflow.advance', ['instance_id' => $run['workflow_instance_id']]);
-            }
         });
+    }
+
+    /** @param array<string, mixed> $run */
+    private function stopDispatchForOwnerReview(array $run, string $reason, string $event): void
+    {
+        $current = $this->record('runs', (string) $run['id']);
+        $attempt = $this->attempt($current, (int) $current['attempt_no']);
+        $requestMayHaveReachedT3 = is_array($current['_dispatch_request'] ?? null)
+            || null !== ($attempt['external_thread_id'] ?? null);
+        unset($current['_dispatch_retryable']);
+        $current['state'] = $requestMayHaveReachedT3 ? 'reconciling' : 'failed';
+        $current['status_reason'] = $reason;
+        $this->store->save('runs', $current, $event);
+        $this->removeObservationSchedule((string) $current['id']);
     }
 
     private function observe(string $runId): void
@@ -1507,7 +902,7 @@ final class RunHandler implements OperationHandler
             $this->store->atomic(function () use ($runId, $run): void {
                 $current = $this->record('runs', $runId);
                 if ($current['version'] === $run['version']) {
-                    $this->completePhaseIfAllowed($current);
+                    $this->completeRunIfReported($current);
                 }
             });
 
@@ -1520,7 +915,6 @@ final class RunHandler implements OperationHandler
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'Der externe Startausgang ist ungeklärt. Abbruchwirkung wird vor einer Freigabe des Ausführungsplatzes abgeglichen.';
                 $this->store->save('runs', $run, 'run.cancel_reconciliation_required');
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->store->enqueue('run.reconcile', ['run_id' => $runId]);
                 $this->removeObservationSchedule($runId);
 
@@ -1528,7 +922,6 @@ final class RunHandler implements OperationHandler
             }
             if (!empty($run['_cancel_requested_unknown_external'])) {
                 // Replaying a keyed launch could start work the owner already asked to stop.
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->removeObservationSchedule($runId);
 
                 return;
@@ -1541,7 +934,6 @@ final class RunHandler implements OperationHandler
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'Der externe Start besitzt keine bestätigte T3-Threadreferenz. Die Wiederherstellungsinventur benötigt eine ausdrückliche Eigentümerklärung.';
                 $this->store->save('runs', $run, 'run.recovery_inventory_manual_review_required');
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->removeObservationSchedule($runId);
 
                 return;
@@ -1550,12 +942,13 @@ final class RunHandler implements OperationHandler
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'Seit der ungeklärten T3-Annahme wurde eine neue OAuth-Session eingerichtet. Der alte Start darf nicht in einem anderen T3-Namespace wiederholt werden.';
                 $this->store->save('runs', $run, 'run.new_auth_namespace_reconciliation_required');
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 $this->removeObservationSchedule($runId);
 
                 return;
             }
-            $this->store->enqueue('run.dispatch', ['run_id' => $runId]);
+            $run['status_reason'] = 'Der T3-Start hat noch keine bestätigte Threadreferenz. Falkenwarte startet den Auftrag nicht erneut. Prüfe den Ausgang in T3 und gib diesen Lauf danach bei Bedarf auf.';
+            $this->store->save('runs', $run, 'run.dispatch_owner_review_required');
+            $this->removeObservationSchedule($runId);
 
             return;
         }
@@ -1627,14 +1020,6 @@ final class RunHandler implements OperationHandler
                 $pending = $remote['pendingInput'] ?? $remote['pending_input'] ?? null;
                 if (is_array($pending)) {
                     $run['pending_input'] = $this->normalizePendingInput($pending);
-                    $address = $run['pending_input'];
-                    if ('permission' === $address['kind']) {
-                        $this->openAttention($run['task_id'], $run['project_id'], 'run_permission_in_t3', 'owner');
-                    } elseif ('owner' === $address['addressed_to']) {
-                        $this->openAttention($run['task_id'], $run['project_id'], 'run_input_owner', 'owner');
-                    } else {
-                        $this->openAttention($run['task_id'], $run['project_id'], 'agent_question', 'requester');
-                    }
                 }
                 $run['status_reason'] = 'T3 wartet auf eine Eingabe. Berechtigungsanfragen müssen in T3 beantwortet werden.';
             } elseif (in_array($status, ['completed', 'succeeded', 'success'], true)) {
@@ -1644,7 +1029,7 @@ final class RunHandler implements OperationHandler
                 $attempts = $run['attempts'];
                 $attempts[$attempt['attempt_no'] - 1] = $attempt;
                 $run['attempts'] = $attempts;
-                $run['status_reason'] = 'T3 hat den Lauf beendet. Die passende Agentmeldung und die Phasenregeln werden noch abgeglichen.';
+                $run['status_reason'] = 'T3 hat den Lauf beendet. Die passende Agentmeldung wird noch abgeglichen.';
             } elseif (in_array($status, ['failed', 'error'], true)) {
                 unset($run['_cancel_intent']);
                 $run['state'] = 'failed';
@@ -1664,19 +1049,10 @@ final class RunHandler implements OperationHandler
             } else {
                 $run['state'] = 'reconciling';
                 $run['status_reason'] = 'T3 meldet einen unbekannten Zustand. Der Ausführungsplatz bleibt bis zur Klärung belegt.';
-                $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             }
-            if ('waiting_input' !== $run['state']) {
-                foreach (['run_permission_in_t3', 'run_input_owner', 'agent_question'] as $reason) {
-                    $this->resolveAttention($run['task_id'], $reason);
-                }
-            }
-            $this->resolveAttention($run['task_id'], 'auth_required');
             $run = $this->store->save('runs', $run, 'run.state_observed');
             if ('verifying' === $run['state']) {
-                $this->completePhaseIfAllowed($run);
-            } elseif (in_array($run['state'], ['failed', 'cancelled'], true) && null !== $run['workflow_instance_id']) {
-                $this->store->enqueue('workflow.advance', ['instance_id' => $run['workflow_instance_id']]);
+                $this->completeRunIfReported($run);
             }
             $current = $this->store->find('runs', $runId);
             if (null !== $current && in_array($current['state'], self::ACTIVE_RUN_STATES, true)) {
@@ -1708,22 +1084,19 @@ final class RunHandler implements OperationHandler
             $run['state'] = 'reconciling';
             $run['status_reason'] = 'Der externe Startausgang ist ungeklärt. Abbruchwirkung wird vor einer Freigabe des Ausführungsplatzes abgeglichen.';
             $this->store->save('runs', $run, 'run.cancel_reconciliation_required');
-            $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
             $this->store->enqueue('run.reconcile', ['run_id' => $runId]);
 
             return;
         }
         if (null !== $this->activeRecoveryGate()) {
-            $run['_provider_deferred_action'] = 'cancel';
-            $run['status_reason'] = 'Die Wiederherstellungsinventur hält externe Abbrüche an. Der bestätigbare Abbruch wird nach Freigabe fortgesetzt.';
-            $this->store->save('runs', $run, 'run.cancel_deferred_for_recovery');
+            $run['status_reason'] = 'Die Wiederherstellungsinventur hält den T3-Abbruch an. Der Abbruch bleibt offen; fordere ihn nach der Inventur erneut an.';
+            $this->store->save('runs', $run, 'run.cancel_blocked_for_recovery');
 
             return;
         }
         if (!$this->canSendCancellation($run, $attempt)) {
-            $run['_provider_deferred_action'] = 'cancel';
-            $run['status_reason'] = 'Der registrierte T3-Provider wird stillgelegt. Der Abbruch wird fortgesetzt, sobald der Provider wieder aktiviert ist.';
-            $this->store->save('runs', $run, 'run.bridge_cancel_deferred');
+            $run['status_reason'] = 'Der T3-Provider ist nicht verfügbar. Der Abbruch bleibt offen und wurde nicht zugestellt; fordere ihn nach der Behebung erneut an.';
+            $this->store->save('runs', $run, 'run.cancel_provider_unavailable');
 
             return;
         }
@@ -1778,6 +1151,7 @@ final class RunHandler implements OperationHandler
     /** @param array<string, mixed> $run @return array<string, mixed> */
     private function requestCancellation(array $run, string $reason, string $event): array
     {
+        unset($run['_dispatch_retryable']);
         $attemptNo = (int) $run['attempt_no'];
         $intent = $run['_cancel_intent'] ?? null;
         if (!is_array($intent) || (int) ($intent['attempt_no'] ?? 0) !== $attemptNo) {
@@ -1828,11 +1202,21 @@ final class RunHandler implements OperationHandler
         if ($input['run_id'] !== $runId || 'queued' !== $input['status']) {
             return;
         }
+        if (!in_array($run['state'], ['waiting_input', 'running'], true)) {
+            $reason = 'Der Lauf nimmt keine Eingaben mehr an. Die Eingabe wurde nicht zugestellt; prüfe den Lauf und sende sie bei Bedarf erneut.';
+            $run['status_reason'] = $reason;
+            $this->store->save('runs', $run, 'run.input_not_pending');
+            $this->failInputDelivery($run, $input, $reason);
+
+            return;
+        }
         $attempt = $this->attempt($run, (int) $input['attempt_no']);
         if (null === $attempt['external_thread_id']) {
+            $reason = 'Die T3-Threadzuordnung fehlt. Die Antwort wurde nicht zugestellt; kläre zuerst den Lauf und sende sie danach erneut.';
             $run['state'] = 'reconciling';
-            $run['status_reason'] = 'Die T3-Threadzuordnung fehlt. Die Eingabe bleibt dauerhaft gespeichert.';
+            $run['status_reason'] = $reason;
             $this->store->save('runs', $run, 'run.input_reconciliation_required');
+            $this->failInputDelivery($run, $input, $reason);
             $this->store->enqueue('run.reconcile', ['run_id' => $runId]);
             throw new T3BridgeException('Es gibt noch keine bestätigte T3-Threadzuordnung für die Eingabe.');
         }
@@ -1842,8 +1226,10 @@ final class RunHandler implements OperationHandler
             : "Antwort auf die Falkenwarte-Rückfrage:\n".implode("\n", array_map(static fn (array $answer): string => $answer['question_id'].': '.implode('; ', $answer['values']), $body['answers']));
         $connection = $this->agentCatalog->connection((string) $attempt['connection_id']);
         if (!$this->providerEnabledForRun($run, $attempt)) {
-            $input['_provider_deferred'] = true;
-            $this->store->save('run_inputs', $input, 'run.bridge_input_deferred');
+            $reason = 'Der T3-Provider ist nicht verfügbar. Die Eingabe wurde nicht zugestellt und wird nicht automatisch nachgesendet.';
+            $run['status_reason'] = $reason;
+            $this->store->save('runs', $run, 'run.input_provider_unavailable');
+            $this->failInputDelivery($run, $input, $reason);
 
             return;
         }
@@ -1851,13 +1237,16 @@ final class RunHandler implements OperationHandler
             $result = $this->bridge->send($connection, $this->connectionToken($connection), (string) $attempt['external_thread_id'], $message, (string) $input['id']);
         } catch (T3BridgeException $exception) {
             $this->setRunBridgeFailure($run, $exception);
-            if (!$exception->authenticationFailure) {
+            if ($exception->authenticationFailure) {
+                $this->failInputDelivery($run, $input, 'Die T3-Anmeldung fehlt oder ist abgelaufen. Die Eingabe wurde nicht zugestellt; melde dich erneut an und sende sie danach erneut.');
+            } else {
                 throw $exception;
             }
 
             return;
         }
         $input['status'] = 'sent';
+        $input['failure_reason'] = null;
         $input['sent_at'] = $this->store->now();
         $input['external_message_id'] = $result['messageId'] ?? $result['message_id'] ?? null;
         $this->store->save('run_inputs', $input, 'run.input_sent');
@@ -1871,108 +1260,68 @@ final class RunHandler implements OperationHandler
         $run['pending_input'] = null;
         $run['status_reason'] = null;
         $this->store->save('runs', $run, 'run.input_delivered');
-        foreach (['run_permission_in_t3', 'run_input_owner', 'agent_question'] as $reason) {
-            $this->resolveAttention($run['task_id'], $reason);
-        }
         $this->store->enqueue('run.observe', ['run_id' => $runId]);
     }
 
-    private function completePhaseIfAllowed(array $run): void
+    /** @param array<string, mixed> $run @param array<string, mixed> $input */
+    private function failInputDelivery(array $run, array $input, string $reason): void
+    {
+        $input['status'] = 'failed';
+        $input['failure_reason'] = $reason;
+        $this->store->save('run_inputs', $input, 'run.input_failed');
+    }
+
+    private function completeRunIfReported(array $run): void
     {
         $report = $this->currentReport($run, false);
-        $policy = $run['snapshot']['run_completion_policy'] ?? $this->defaultRunPolicy();
-        $task = $this->record('tasks', (string) $run['task_id']);
-        $evidence = array_values(array_filter(
-            $this->store->all('evidence', (string) $run['project_id']),
-            static fn (array $item): bool => $item['run_id'] === $run['id']
-                && (int) $item['attempt_no'] === (int) $run['attempt_no']
-                && (int) $item['task_revision'] === (int) $run['snapshot']['task_revision'],
-        ));
-        $approvals = $this->store->all('approvals', (string) $run['project_id']);
-        $decision = $this->completionEvaluator->evaluate(
-            $policy,
-            true,
-            $report,
-            $evidence,
-            $approvals,
-            array_values($task['criteria'] ?? []),
-            (string) $run['id'],
-            (int) $run['attempt_no'],
-            (int) $run['snapshot']['task_revision'],
-            is_string($run['result_digest'] ?? null) ? $run['result_digest'] : null,
-        );
-
-        if ('failed' === $decision->outcome) {
-            $run['state'] = 'failed';
-            $run['status_reason'] = $decision->reason;
-            $attempt = $this->attempt($run, (int) $run['attempt_no']);
-            $attempt['ended_at'] ??= $this->store->now();
-            $attempts = $run['attempts'];
-            $attempts[$attempt['attempt_no'] - 1] = $attempt;
-            $run['attempts'] = $attempts;
-            $this->store->save('runs', $run, 'run.phase_not_succeeded');
-            if (null !== $run['workflow_instance_id']) {
-                $this->store->enqueue('workflow.advance', ['instance_id' => $run['workflow_instance_id']]);
-            }
+        if (null === $report) {
+            $run['state'] = 'verifying';
+            $run['status_reason'] = 'T3 hat den Lauf beendet. Die Agentmeldung steht noch aus.';
+            $this->store->save('runs', $run, 'run.report_required');
 
             return;
         }
 
-        if (!$decision->isSucceeded()) {
-            if ('verifying' === $run['state'] && ($run['status_reason'] ?? null) === $decision->reason) {
-                return;
-            }
-            $run['state'] = 'verifying';
-            $run['status_reason'] = $decision->reason;
-            $event = match ($decision->outcome) {
-                'report_pending' => 'run.report_required',
-                'external_pending' => 'run.external_result_pending',
-                'evidence_pending' => 'run.phase_evidence_pending',
-                'evidence_review_pending' => 'run.phase_review_pending',
-                'approval_pending' => 'run.phase_decision_pending',
-                'criteria_pending' => 'run.phase_criteria_pending',
-                default => 'run.phase_verification_pending',
+        $attempt = $this->attempt($run, (int) $run['attempt_no']);
+        $attempt['ended_at'] ??= $this->store->now();
+        $attempts = $run['attempts'];
+        $attempts[$attempt['attempt_no'] - 1] = $attempt;
+        $run['attempts'] = $attempts;
+        if (empty($report['accepted_for_reconciliation'])) {
+            $run['state'] = 'failed';
+            $run['status_reason'] = 'Die Agentmeldung bezieht sich auf einen überholten Ticketstand.';
+            $this->store->save('runs', $run, 'run.report_stale');
+
+            return;
+        }
+
+        if ('reported_success' !== ($report['outcome'] ?? null)) {
+            $run['state'] = 'failed';
+            $run['status_reason'] = match ($report['outcome'] ?? null) {
+                'needs_changes' => 'Der Agent meldet, dass weitere Änderungen erforderlich sind.',
+                'blocked' => 'Der Agent meldet, dass die Aufgabe blockiert ist.',
+                default => 'Der Agent meldet, dass die Ausführung fehlgeschlagen ist.',
             };
-            $this->store->save('runs', $run, $event);
-            if (null !== $decision->attentionCode) {
-                $this->openAttention($run['task_id'], $run['project_id'], $decision->attentionCode, 'owner');
-            }
+            $this->store->save('runs', $run, 'run.report_requires_owner_follow_up');
 
             return;
         }
 
         $run['state'] = 'succeeded';
         $run['status_reason'] = null;
-        $attempt = $this->attempt($run, (int) $run['attempt_no']);
-        $attempt['ended_at'] ??= $this->store->now();
-        $attempts = $run['attempts'];
-        $attempts[$attempt['attempt_no'] - 1] = $attempt;
-        $run['attempts'] = $attempts;
-        $run = $this->store->save('runs', $run, 'run.phase_succeeded');
-        foreach ([
-            'phase_evidence_pending',
-            'phase_review_pending',
-            'phase_decision_pending',
-            'phase_criteria_pending',
-            'approval_pending',
-            'reconciliation_required',
-            'run_permission_in_t3',
-            'run_input_owner',
-            'agent_question',
-        ] as $reason) {
-            $this->resolveAttention($run['task_id'], $reason);
-        }
-        if (null !== $run['workflow_instance_id']) {
-            $this->store->enqueue('workflow.advance', ['instance_id' => $run['workflow_instance_id']]);
-        }
+        $this->store->save('runs', $run, 'run.succeeded');
     }
 
-    private function setRunBridgeFailure(array $run, T3BridgeException $exception): void
+    private function setRunBridgeFailure(array $run, T3BridgeException $exception, bool $dispatchRetryable = false): void
     {
         $run['state'] = $exception->authenticationFailure ? 'auth_blocked' : 'reconciling';
+        if ($dispatchRetryable && !$exception->authenticationFailure) {
+            $run['_dispatch_retryable'] = true;
+        } else {
+            unset($run['_dispatch_retryable']);
+        }
         $run['status_reason'] = $exception->getMessage();
         $this->store->save('runs', $run, $exception->authenticationFailure ? 'run.auth_blocked' : 'run.reconciliation_required');
-        $this->openAttention($run['task_id'], $run['project_id'], $exception->authenticationFailure ? 'auth_required' : 'reconciliation_required', 'owner');
         if ($exception->authenticationFailure) {
             $this->removeObservationSchedule((string) $run['id']);
         }
@@ -1983,27 +1332,43 @@ final class RunHandler implements OperationHandler
     {
         $task = $this->record('tasks', $taskId);
         $actor->requireProject((string) $task['project_id']);
-        $projection = $this->taskEvidenceProjection->projectTasks([$task])[$taskId] ?? ['task' => $task, 'evidence' => [], 'reports' => []];
-        $task = $projection['task'];
         $run = isset($p['source_run_id']) ? $this->store->find('runs', (string) $p['source_run_id']) : null;
         if (isset($p['source_run_id']) && (null === $run || $run['task_id'] !== $taskId || $run['project_id'] !== $task['project_id'])) {
             throw new Problem(404, 'resource_not_found', 'Der angeforderte Ausgangslauf gehört nicht zu dieser Aufgabe.');
         }
+        $report = null === $run ? null : $this->currentReport($run, false);
         $evidence = array_values(array_filter(
             $this->store->all('evidence', (string) $task['project_id']),
-            fn (array $item): bool => $item['task_id'] === $taskId
-                && 'rejected' !== ($item['review_status'] ?? null)
-                && $this->taskEvidenceEligibility->isCurrent($item, $task, $projection),
+            static fn (array $item): bool => $item['task_id'] === $taskId
+                && (null === $run || $item['run_id'] === $run['id'])
+                && 'rejected' !== ($item['review_status'] ?? null),
         ));
-        $collections = array_values(array_filter($this->store->all('link_collections', (string) $task['project_id']), static fn (array $collection): bool => $collection['task_id'] === $taskId));
+        $collections = array_values(array_filter(
+            $this->store->all('link_collections', (string) $task['project_id']),
+            static fn (array $collection): bool => $collection['task_id'] === $taskId,
+        ));
+        $taskFields = [
+            'id', 'project_id', 'key', 'title', 'description', 'task_type', 'priority', 'due_at',
+            'status_id', 'status_category', 'criteria', 'depends_on_task_ids', 'blocked', 'blocker_reason',
+            'requested_role', 'agent_profile_id', 'custom_fields', 'link_collection_ids', 'version',
+            'created_at', 'updated_at',
+        ];
+        $publicTask = $this->store->redact(array_intersect_key($task, array_flip($taskFields)));
+        $publicReport = null === $report ? null : [
+            'id' => $report['id'],
+            'outcome' => $report['outcome'],
+            'summary' => $report['summary'],
+            'evidence_ids' => array_values($report['evidence_ids'] ?? []),
+            'open_questions' => array_values($report['_open_questions'] ?? []),
+        ];
 
         return [
-            'task' => $task,
+            'task' => $publicTask,
             'source_run_id' => $run['id'] ?? null,
-            'open_questions' => null === $run ? [] : ($this->currentReport($run, false)['_open_questions'] ?? []),
+            'previous_report' => $publicReport,
             'context_summary' => trim((string) $task['title']."\n\n".(string) $task['description']),
-            'reported_evidence_ids' => array_column($evidence, 'id'),
-            'link_collections' => $collections,
+            'reported_evidence' => array_map($this->store->redact(...), $evidence),
+            'link_collections' => array_map($this->store->redact(...), $collections),
         ];
     }
 
@@ -2048,8 +1413,6 @@ final class RunHandler implements OperationHandler
                 ], 'recovery.known_run_added');
                 if (is_string($attempt['external_thread_id'] ?? null) && '' !== $attempt['external_thread_id']) {
                     $this->store->enqueue('run.reconcile', ['run_id' => $run['id']]);
-                } else {
-                    $this->openAttention($run['task_id'], $run['project_id'], 'reconciliation_required', 'owner');
                 }
             }
             foreach ($this->agentCatalog->activeBindings() as $binding) {
@@ -2148,14 +1511,6 @@ final class RunHandler implements OperationHandler
             $gate['resolved_by'] = $actor->ref();
             $gate['resolution_reason'] = trim((string) $body['reason']);
             $this->store->save('recovery_gates', $gate, 'recovery.inventory_released');
-            foreach ($this->store->all('recovery_entries') as $entry) {
-                if ($entry['gate_id'] === $gate['id'] && 'known_run' === $entry['entry_kind'] && is_string($entry['run_id'] ?? null)) {
-                    $run = $this->store->find('runs', $entry['run_id']);
-                    if (null !== $run) {
-                        $this->resolveAttention((string) $run['task_id'], 'reconciliation_required');
-                    }
-                }
-            }
         }
 
         return $this->getRecoveryInventory($actor);
@@ -2196,333 +1551,6 @@ final class RunHandler implements OperationHandler
         if ('pending' === $entry['status']) {
             $this->scheduleRecoveryObservation($entryId);
         }
-    }
-
-    private function advanceWorkflow(string $instanceId): void
-    {
-        $instance = $this->record('workflow_instances', $instanceId);
-        if ('running' === $instance['state'] && $this->maintenanceMode()) {
-            $instance['state'] = 'paused';
-            $instance['pause_reason'] = 'Der Wartungsmodus hält neue Workflowphasen an. Laufbeobachtung und Wiederherstellung bleiben verfügbar.';
-            $instance['_paused_for_maintenance'] = true;
-            $this->store->save('workflow_instances', $instance, 'workflow.maintenance_paused');
-
-            return;
-        }
-        if ('running' !== $instance['state'] || new \DateTimeImmutable($instance['deadline_at']) <= new \DateTimeImmutable($this->store->now())) {
-            if ('running' === $instance['state']) {
-                $instance['state'] = 'paused';
-                $instance['pause_reason'] = 'Die konfigurierte maximale Workflowdauer wurde erreicht.';
-                $this->store->save('workflow_instances', $instance, 'workflow.duration_limit_reached');
-                $this->openAttention($instance['task_id'], $instance['project_id'], 'workflow_duration_limit', 'owner');
-            }
-
-            return;
-        }
-        $workflow = $instance['definition_snapshot'] ?? $this->workflowDefinition((string) $instance['workflow_id'], (int) $instance['definition_version']);
-        $task = $this->record('tasks', (string) $instance['task_id']);
-        $runs = array_values(array_filter(array_map(fn (string $id): ?array => $this->store->find('runs', $id), $instance['run_ids']), static fn (?array $run): bool => null !== $run));
-        $active = array_filter($runs, static fn (array $run): bool => in_array($run['state'], self::ACTIVE_RUN_STATES, true));
-        if ([] !== $active) {
-            return;
-        }
-        $latest = [] === $runs ? null : $runs[array_key_last($runs)];
-        $stage = $this->stage($workflow, (string) $instance['current_stage_id']);
-        if (null !== $latest && ($instance['_stage_source_run_id'] ?? null) === $latest['id']) {
-            $this->queueWorkflowStageRun($instance, $task, $workflow, $stage, $latest);
-
-            return;
-        }
-        if (null === $latest) {
-            $this->assertConditions($stage['entry_conditions'] ?? [], $task, $instance);
-            if (null === $stage['agent_profile_id']) {
-                $this->pauseWorkflow($instance, 'Für die erste Phase ist kein Agentprofil gesetzt.');
-
-                return;
-            }
-            $this->queueWorkflowStageRun($instance, $task, $workflow, $stage);
-
-            return;
-        }
-        $report = $this->currentReport($latest, false);
-        $outcome = match (true) {
-            'succeeded' === $latest['state'] => 'accepted',
-            null !== $report => (string) $report['outcome'],
-            'failed' === $latest['state'] => 'failed',
-            'cancelled' === $latest['state'] => 'blocked',
-            default => null,
-        };
-        if (null === $outcome) {
-            $this->pauseWorkflow($instance, 'Der letzte Phasenlauf benötigt eine menschliche Klärung.');
-
-            return;
-        }
-        if ('needs_changes' === $outcome) {
-            if ($instance['repair_round'] >= (int) $workflow['limits']['max_repair_rounds']) {
-                $this->pauseWorkflow($instance, 'Die konfigurierte Zahl der Reparaturrunden ist erreicht.');
-                $this->openAttention($task['id'], $task['project_id'], 'workflow_repair_limit', 'owner');
-
-                return;
-            }
-        }
-        $transition = $this->workflowPolicy->selectTransition(
-            $workflow['transitions'],
-            (string) $instance['current_stage_id'],
-            $outcome,
-        );
-        if (null === $transition) {
-            if ('succeeded' === $latest['state']) {
-                $instance['state'] = 'succeeded';
-                $instance['current_stage_id'] = null;
-                $instance['pause_reason'] = null;
-                $this->store->save('workflow_instances', $instance, 'workflow.succeeded');
-                $this->resolveAttention($task['id'], 'workflow_repair_limit');
-
-                return;
-            }
-            $this->pauseWorkflow($instance, 'Für das gemeldete Phasenergebnis ist keine passende Übergangsregel konfiguriert.');
-            $this->openAttention($task['id'], $task['project_id'], 'workflow_transition_required', 'owner');
-
-            return;
-        }
-        if (!$this->conditionsSatisfied($transition['conditions'] ?? [], $task, $instance)) {
-            $this->pauseWorkflow($instance, 'Die Bedingungen für den nächsten Phasenübergang sind offen. Prüfe Nachweise, Kriterien und Freigaben im Ticket und setze den Workflow anschließend fort.');
-            $this->openAttention($task['id'], $task['project_id'], 'workflow_transition_required', 'owner');
-
-            return;
-        }
-        $nextStage = $this->stage($workflow, (string) $transition['to_stage_id']);
-        try {
-            $this->assertConditions($nextStage['entry_conditions'] ?? [], $task, $instance);
-        } catch (Problem $problem) {
-            $this->pauseWorkflow($instance, $problem->getMessage());
-            $this->openAttention($task['id'], $task['project_id'], 'workflow_entry_condition_unmet', 'owner');
-
-            return;
-        }
-        if (null === $nextStage['agent_profile_id']) {
-            $this->pauseWorkflow($instance, 'Die nächste Phase benötigt ein Agentprofil oder eine menschliche Ausführung.');
-
-            return;
-        }
-        if ('needs_changes' === $outcome) {
-            ++$instance['repair_round'];
-        }
-        $historyStatus = $instance['transition_history_status'] ?? null;
-        $selectedTransitions = $instance['selected_transitions'] ?? null;
-        if (!is_array($selectedTransitions)) {
-            $selectedTransitions = [];
-        }
-        if (!in_array($historyStatus, ['complete', 'partial'], true)) {
-            $historyStatus = 'partial';
-        }
-        $selectedTransitions[] = [
-            'from_stage_id' => (string) $instance['current_stage_id'],
-            'to_stage_id' => (string) $transition['to_stage_id'],
-            'outcome' => $outcome,
-            'source_run_id' => (string) $latest['id'],
-            'report_id' => is_string($report['id'] ?? null) ? $report['id'] : null,
-            'selected_at' => $this->store->now(),
-        ];
-        $instance['selected_transitions'] = $selectedTransitions;
-        $instance['transition_history_status'] = $historyStatus;
-        $instance['_stage_source_run_id'] = $latest['id'];
-        $instance['current_stage_id'] = $nextStage['id'];
-        $instance['pause_reason'] = null;
-        $instance = $this->store->save('workflow_instances', $instance, 'workflow.stage_advanced');
-        $this->resolveAttention($task['id'], 'workflow_transition_required');
-        $this->resolveAttention($task['id'], 'workflow_entry_condition_unmet');
-        $this->queueWorkflowStageRun($instance, $task, $workflow, $nextStage, $latest);
-    }
-
-    private function queueWorkflowStageRun(array $instance, array $task, array $workflow, array $stage, ?array $source = null): void
-    {
-        if ($this->maintenanceMode()) {
-            $instance['_paused_for_maintenance'] = true;
-            $this->pauseWorkflow($instance, 'Der Wartungsmodus hält neue Workflowphasen vorübergehend an.');
-
-            return;
-        }
-        if ($this->hasOpenOwnerAttention((string) $task['id'], (string) $task['project_id']) || null !== $this->activeRecoveryGate()) {
-            $this->pauseWorkflow($instance, null !== $this->activeRecoveryGate()
-                ? 'Nach der Wiederherstellung muss die externe T3-Inventur abgeschlossen werden.'
-                : 'Für diese Aufgabe ist noch eine menschliche Entscheidung offen.');
-
-            return;
-        }
-        $profile = $this->agentCatalog->profile((string) $stage['agent_profile_id']);
-        $providerId = $profile['bridge_plugin_id'] ?? null;
-        if (is_string($providerId) && '' !== $providerId && !$this->agentCatalog->providerEnabled($providerId)) {
-            $instance['_paused_for_provider_id'] = $providerId;
-            $this->pauseWorkflow($instance, 'Der registrierte T3-Provider wird stillgelegt. Die Workflowphase wird nach seiner Aktivierung fortgesetzt.');
-
-            return;
-        }
-        if (!$profile['enabled'] || !$profile['configuration_valid']) {
-            $this->pauseWorkflow($instance, 'Das Agentprofil dieser Phase ist nicht startbereit.');
-            $this->openAttention($task['id'], $task['project_id'], 'workflow_profile_unavailable', 'owner');
-
-            return;
-        }
-        $binding = $this->agentCatalog->bindingForProject((string) $task['project_id']);
-        if (null === $binding || $binding['connection_id'] !== $profile['connection_id']) {
-            $this->pauseWorkflow($instance, 'T3-Projektbindung und Agentprofil sind nicht passend konfiguriert.');
-            $this->openAttention($task['id'], $task['project_id'], 'workflow_profile_unavailable', 'owner');
-
-            return;
-        }
-        $connection = $this->agentCatalog->connection((string) $binding['connection_id']);
-        if ('valid' !== $connection['auth_status'] || 'incompatible' === $connection['health']) {
-            $this->pauseWorkflow($instance, 'Die T3-Verbindung dieser Phase ist nicht startbereit.');
-            $this->openAttention($task['id'], $task['project_id'], 'auth_required', 'owner');
-
-            return;
-        }
-        foreach ($this->store->all('runs') as $existing) {
-            if (($existing['snapshot']['project_binding_id'] ?? null) === $binding['id'] && in_array($existing['state'], self::ACTIVE_RUN_STATES, true)) {
-                $this->pauseWorkflow($instance, 'Für dieses T3-Projekt ist ein anderer Lauf aktiv oder ungeklärt.');
-
-                return;
-            }
-        }
-        $runId = $this->store->id();
-        $dispatchId = $this->store->id();
-        $run = $this->store->save('runs', [
-            'id' => $runId, 'project_id' => $task['project_id'], 'task_id' => $task['id'], 'stage' => $stage['id'],
-            'state' => 'queued', 'snapshot' => [
-                'task_revision' => (int) $task['version'], 'title' => (string) $task['title'],
-                'description' => (string) $task['description'], 'criteria' => array_values($task['criteria'] ?? []),
-                'agent_profile_id' => $profile['id'], 'agent_profile_version' => (int) $profile['version'],
-                'project_binding_id' => $binding['id'], 'workflow_version' => (int) $workflow['definition_version'],
-                'prompt_template_version' => (int) $profile['prompt_template_version'],
-                'run_completion_policy' => $stage['run_completion_policy'], 'execution_target' => $profile['execution_target'],
-                'bridge_plugin_id' => $profile['bridge_plugin_id'] ?? null,
-                'delegation_depth' => 0,
-                'classification_id' => $task['classification_id'] ?? null, 'workflow_label_id' => $task['workflow_label_id'] ?? null,
-                'routing_rules_version' => $task['routing_rules_version'] ?? null,
-            ] + (null === $source ? [] : $this->freezeHandoff($source, $task)),
-            'attempt_no' => 1, 'attempts' => [[
-                'attempt_no' => 1, 'dispatch_id' => $dispatchId, 'connection_id' => $connection['id'],
-                'auth_epoch' => max(1, (int) $connection['auth_epoch']), 'external_thread_id' => null,
-                'external_dispatch_run_id' => null, 'external_observed_run_id' => null, 'external_result_run_id' => null,
-                'external_message_id' => null, 'external_url' => null, 'remote_status' => null, 'last_observed_at' => null,
-                'started_at' => null, 'ended_at' => null, 'request_sha256' => hash('sha256', ''),
-            ]],
-            'parent_run_id' => null, 'workflow_instance_id' => $instance['id'], '_requested_by' => ['kind' => 'system', 'id' => 'system'], 'pending_input' => null,
-            'result_digest' => null, 'evidence_ids' => [], 'report_ids' => [], 'last_observed_at' => null,
-            'status_reason' => null, '_dispatch_request' => null, '_prompt_template' => (string) ($profile['prompt_template'] ?? ''),
-        ], 'run.queued');
-        unset($instance['_stage_source_run_id']);
-        $instance['run_ids'][] = $run['id'];
-        $this->store->save('workflow_instances', $instance, 'workflow.run_attached');
-        $this->store->enqueue('run.dispatch', ['run_id' => $run['id']]);
-    }
-
-    /** Freeze the preceding attempt before the new role can begin or the owner can edit its references. */
-    private function freezeHandoff(array $source, array $task): array
-    {
-        if ($source['task_id'] !== $task['id'] || $source['project_id'] !== $task['project_id']) {
-            throw new Problem(409, 'run_context_mismatch', 'Die Phasenübergabe gehört nicht zu dieser Aufgabe.');
-        }
-        $attempt = $this->attempt($source, (int) $source['attempt_no']);
-        $report = $this->currentReport($source, false);
-        $projection = $this->taskEvidenceProjection->projectTasks([$task])[$task['id']] ?? ['evidence' => []];
-        $currentEvidenceIds = [];
-        foreach ($projection['evidence'] as $evidence) {
-            if (($evidence['run_id'] ?? null) === $source['id']
-                && in_array($evidence['id'] ?? null, $report['evidence_ids'] ?? [], true)) {
-                $currentEvidenceIds[] = $evidence['id'];
-            }
-        }
-        $references = [];
-        foreach ($task['link_collection_ids'] ?? [] as $collectionId) {
-            $collection = $this->store->find('link_collections', $collectionId);
-            if (null !== $collection && $collection['task_id'] === $task['id'] && $collection['project_id'] === $task['project_id']) {
-                $references[] = array_intersect_key($collection, array_flip(['id', 'task_id', 'name', 'kind', 'links'])) + ['task_version' => $task['version']];
-            }
-        }
-
-        return [
-            'handoff_source_run_id' => $source['id'],
-            'handoff_snapshot' => [
-                'source_report_id' => $report['id'] ?? null,
-                'source_result_digest' => $report['_digest'] ?? null,
-                'source_attempt_id' => $attempt['dispatch_id'],
-                'source_attempt_no' => $attempt['attempt_no'],
-                'task_revision_id' => $source['snapshot']['task_revision'],
-                'external_thread_id' => $attempt['external_thread_id'],
-                'summary' => $report['summary'] ?? $source['status_reason'] ?? '',
-                'outcome' => $report['outcome'] ?? $source['state'],
-                'context_summary' => mb_substr(trim($task['title']."\n\n".$task['description']), 0, 20000),
-                'open_questions' => $report['_open_questions'] ?? [],
-                'reported_evidence_ids' => array_values(array_unique($currentEvidenceIds)),
-                'link_collections' => $references,
-            ],
-        ];
-    }
-
-    private function pauseWorkflow(array $instance, string $reason): void
-    {
-        $instance['state'] = 'paused';
-        $instance['pause_reason'] = $reason;
-        $this->store->save('workflow_instances', $instance, 'workflow.paused');
-    }
-
-    /** @param array<string, mixed> $payload */
-    private function fireTrigger(string $triggerId, array $payload = []): void
-    {
-        $trigger = $this->record('triggers', $triggerId);
-        if (!$trigger['enabled'] || null !== $this->activeRecoveryGate() || $this->maintenanceMode()) {
-            return;
-        }
-        $project = $this->record('projects', (string) $trigger['project_id']);
-        if ($project['archived']) {
-            $trigger['last_error'] = 'Archiviertes Projekt kann keine neuen automatischen Läufe starten.';
-            $trigger['enabled'] = false;
-            $this->store->save('triggers', $trigger, 'workflow.trigger_disabled_for_archived_project');
-
-            return;
-        }
-        if ('plugin' === $trigger['spec']['type']) {
-            $trigger['last_error'] = 'Plugin-Trigger werden erst ausgeführt, wenn das aktivierte Plugin einen registrierten Trigger-Handler bereitstellt.';
-            $this->store->save('triggers', $trigger, 'workflow.trigger_handler_unavailable');
-
-            return;
-        }
-        $tasks = [];
-        if (null !== $trigger['task_id']) {
-            $task = $this->store->find('tasks', (string) $trigger['task_id']);
-            if (null !== $task) {
-                $tasks[] = $task;
-            }
-        } elseif ('domain_event' === $trigger['spec']['type'] && isset($payload['task_id'])) {
-            $task = $this->store->find('tasks', (string) $payload['task_id']);
-            if (null !== $task && $task['project_id'] === $project['id']) {
-                $tasks[] = $task;
-            }
-        } elseif ('domain_event' === $trigger['spec']['type'] && isset($trigger['spec']['task_status_id'])) {
-            $tasks = array_values(array_filter($this->store->all('tasks', (string) $project['id']), static fn (array $task): bool => $task['status_id'] === $trigger['spec']['task_status_id']));
-        }
-        $started = 0;
-        foreach ($tasks as $task) {
-            if ('domain_event' === $trigger['spec']['type'] && isset($payload['event_type']) && $payload['event_type'] !== $trigger['spec']['event_type']) {
-                continue;
-            }
-            try {
-                $this->startWorkflow($task['id'], [
-                    'workflow_id' => $trigger['workflow_id'], 'definition_version' => $trigger['definition_version'],
-                    'task_revision' => $task['version'],
-                ], new Actor('system', false, [$project['id']], ['automation.start']));
-                ++$started;
-            } catch (Problem $problem) {
-                $trigger['last_error'] = mb_substr($problem->getMessage(), 0, 500);
-            }
-        }
-        if (0 === $started && null === $trigger['last_error'] && 'manual' === $trigger['spec']['type']) {
-            $trigger['last_error'] = 'Der manuelle Trigger benötigt eine konkrete Aufgabe.';
-        }
-        $trigger['last_fired_at'] = $this->store->now();
-        $this->store->save('triggers', $trigger, $started > 0 ? 'workflow.trigger_fired' : 'workflow.trigger_skipped');
     }
 
     private function scheduleObservation(string $runId): void
@@ -2649,7 +1677,7 @@ final class RunHandler implements OperationHandler
     private function assertTaskCanStart(array $task): void
     {
         if ($this->maintenanceMode()) {
-            throw new Problem(409, 'maintenance_mode', 'Der Wartungsmodus hält neue Agentenläufe und Workflows vorübergehend an. Beobachtung und Wiederherstellung bleiben verfügbar.');
+            throw new Problem(409, 'maintenance_mode', 'Der Wartungsmodus hält neue Agentenläufe vorübergehend an. Beobachtung und Wiederherstellung bleiben verfügbar.');
         }
         $project = $this->record('projects', (string) $task['project_id']);
         if (!empty($project['archived'])) {
@@ -2658,16 +1686,8 @@ final class RunHandler implements OperationHandler
         if (!empty($task['blocked'])) {
             throw new Problem(409, 'task_blocked', 'Die Aufgabe ist blockiert und kann nicht gestartet werden.');
         }
-        if (!empty($task['classification_required']) && ($task['intake_outcome'] ?? null) !== 'ready') {
-            throw new Problem(409, 'intake_not_ready', 'Die erforderliche Eingangsklassifikation ist für die aktuelle Aufgabe noch nicht bereit.');
-        }
         if (!in_array($task['status_category'], ['ready', 'active', 'review'], true)) {
             throw new Problem(409, 'task_not_ready', 'Die Aufgabe muss zuerst in einen bearbeitbaren Projektstatus verschoben werden.');
-        }
-        foreach ($this->store->all('attention_reasons', (string) $task['project_id']) as $reason) {
-            if ($reason['task_id'] === $task['id'] && !empty($reason['open']) && ($reason['addressed_to'] ?? null) === 'owner') {
-                throw new Problem(409, 'human_attention_required', 'Für diese Aufgabe ist zuerst eine offene menschliche Entscheidung aufzulösen.');
-            }
         }
         if (null !== $this->activeRecoveryGate()) {
             throw new Problem(409, 'recovery_inventory_required', 'Nach der Wiederherstellung muss zuerst die externe T3-Inventur ausdrücklich abgeschlossen werden.');
@@ -2689,32 +1709,6 @@ final class RunHandler implements OperationHandler
         return $gates[0] ?? null;
     }
 
-    private function workflowDefinition(string $workflowId, int $version): array
-    {
-        $workflow = $this->record('workflows', $workflowId);
-        if ($version === (int) $workflow['definition_version']) {
-            return $workflow;
-        }
-        foreach ($this->store->all('workflow_versions') as $candidate) {
-            if ($candidate['workflow_id'] === $workflowId && (int) $candidate['definition_version'] === $version) {
-                return $candidate;
-            }
-        }
-
-        throw new Problem(409, 'workflow_version_missing', 'Die angeforderte unveränderliche Workflowversion ist nicht vorhanden.');
-    }
-
-    private function stage(array $workflow, string $stageId): array
-    {
-        foreach ($workflow['stages'] as $stage) {
-            if ($stage['id'] === $stageId) {
-                return $stage;
-            }
-        }
-
-        throw new Problem(409, 'workflow_stage_missing', 'Die Workflowphase ist in der gespeicherten Definition nicht vorhanden.');
-    }
-
     /** @return array<string, mixed> */
     private function attempt(array $run, int $number): array
     {
@@ -2731,23 +1725,58 @@ final class RunHandler implements OperationHandler
     {
         $permission = ($pending['kind'] ?? $pending['type'] ?? null) === 'permission';
         $questions = [];
-        foreach (($pending['questions'] ?? []) as $question) {
-            if (!is_array($question) || !isset($question['id'])) {
+        $rawQuestions = $pending['questions'] ?? [];
+        $rawQuestions = is_array($rawQuestions) ? array_values($rawQuestions) : [];
+        foreach (array_slice($rawQuestions, 0, 20) as $question) {
+            if (!is_array($question) || !is_scalar($question['id'] ?? null)) {
                 continue;
             }
+            $questionId = trim((string) $question['id']);
+            if ('' === $questionId) {
+                continue;
+            }
+            $options = [];
+            $rawOptions = $question['options'] ?? [];
+            $rawOptions = is_array($rawOptions) ? array_values($rawOptions) : [];
+            foreach (array_slice($rawOptions, 0, 30) as $option) {
+                if (is_string($option) && '' !== trim($option)) {
+                    $options[] = ['value' => mb_substr($option, 0, 200), 'label' => mb_substr($option, 0, 300)];
+                    continue;
+                }
+                if (!is_array($option)) {
+                    continue;
+                }
+                $value = $option['value'] ?? null;
+                $label = $option['label'] ?? $value;
+                if (!is_string($value) || '' === trim($value) || !is_string($label) || '' === trim($label)) {
+                    continue;
+                }
+                $options[] = ['value' => mb_substr($value, 0, 200), 'label' => mb_substr($label, 0, 300)];
+            }
+            $rawQuestion = $question['question'] ?? $question['prompt'] ?? '';
             $questions[] = [
-                'id' => (string) $question['id'], 'prompt' => (string) ($question['prompt'] ?? $question['question'] ?? ''),
-                'options' => array_values($question['options'] ?? []),
-                'allow_multiple' => (bool) ($question['allowMultiple'] ?? false),
+                'id' => mb_substr($questionId, 0, 128),
+                'question' => mb_substr(is_scalar($rawQuestion) ? (string) $rawQuestion : '', 0, 2000),
+                'options' => $options,
+                'multi_select' => (bool) ($question['multi_select'] ?? $question['multiSelect'] ?? $question['allowMultiple'] ?? false),
+                'allow_custom' => (bool) ($question['allow_custom'] ?? $question['allowCustom'] ?? false),
             ];
         }
 
+        $rawPendingId = $pending['id'] ?? $pending['requestId'] ?? null;
+        $pendingId = is_scalar($rawPendingId) && '' !== trim((string) $rawPendingId) ? (string) $rawPendingId : $this->store->id();
+        $externalUrl = $pending['url'] ?? null;
+        if (!is_string($externalUrl) || false === filter_var($externalUrl, FILTER_VALIDATE_URL)) {
+            $externalUrl = null;
+        }
+        $rawSummary = $pending['summary'] ?? $pending['message'] ?? 'T3 benötigt eine Eingabe.';
+
         return [
-            'id' => (string) ($pending['id'] ?? $pending['requestId'] ?? $this->store->id()),
+            'id' => mb_substr($pendingId, 0, 128),
             'kind' => $permission ? 'permission' : 'question',
-            'summary' => mb_substr((string) ($pending['summary'] ?? $pending['message'] ?? 'T3 benötigt eine Eingabe.'), 0, 2000),
+            'summary' => mb_substr(is_scalar($rawSummary) ? (string) $rawSummary : 'T3 benötigt eine Eingabe.', 0, 2000),
             'questions' => $questions,
-            'external_url' => isset($pending['url']) ? (string) $pending['url'] : null,
+            'external_url' => $externalUrl,
             'answerable_via_api' => !$permission && (bool) ($pending['answerableViaApi'] ?? true),
             'addressed_to' => $permission || ($pending['addressedTo'] ?? null) === 'owner' ? 'owner' : 'requester',
         ];
@@ -2785,167 +1814,16 @@ final class RunHandler implements OperationHandler
         throw new Problem(422, 'resource_not_found', 'Ein gemeldeter Ergebnislink gehört nicht zu diesem Aufgabenkontext.');
     }
 
-    /** @param list<array<string, mixed>> $conditions */
-    private function assertConditions(array $conditions, array $task, ?array $instance): void
-    {
-        if (!$this->conditionsSatisfied($conditions, $task, $instance)) {
-            throw new Problem(409, 'workflow_entry_condition_unmet', 'Die Voraussetzungen für diese Workflowphase sind noch nicht erfüllt.');
-        }
-    }
-
-    /** @param list<array<string, mixed>> $conditions */
-    private function conditionsSatisfied(array $conditions, array $task, ?array $instance): bool
-    {
-        if ([] === $conditions) {
-            return true;
-        }
-        $projection = $this->taskEvidenceProjection->projectTasks([$task])[$task['id']] ?? [
-            'evidence' => [],
-            'reports' => [],
-        ];
-        $compatibleRunIds = [];
-        foreach ($projection['reports'] as $entry) {
-            if (is_string($entry['run']['id'] ?? null)) {
-                $compatibleRunIds[$entry['run']['id']] = true;
-            }
-        }
-        $runs = array_filter(
-            $this->store->all('runs', (string) $task['project_id']),
-            static fn (array $run): bool => $run['task_id'] === $task['id']
-                && ((int) $run['snapshot']['task_revision'] === (int) $task['version'] || isset($compatibleRunIds[$run['id']]))
-                && (null === $instance || $run['workflow_instance_id'] === $instance['id']),
-        );
-        $runsById = array_column($runs, null, 'id');
-        $taskEvidenceById = [];
-        foreach ($this->store->all('evidence', (string) $task['project_id']) as $item) {
-            if ($item['task_id'] === $task['id']
-                && 'rejected' !== ($item['review_status'] ?? null)
-                && $this->taskEvidenceEligibility->isCurrent($item, $task, $projection)) {
-                $taskEvidenceById[$item['id']] = $item;
-            }
-        }
-        $taskEvidence = array_values($taskEvidenceById);
-        $approvals = array_filter($this->store->all('approvals', (string) $task['project_id']), static function (array $approval) use ($runsById): bool {
-            $run = $runsById[$approval['run_id']] ?? null;
-
-            return null !== $run && 'approved' === $approval['status'] && $approval['attempt_no'] === $run['attempt_no']
-                && $approval['task_revision'] === $run['snapshot']['task_revision']
-                && is_string($run['result_digest']) && hash_equals($run['result_digest'], $approval['result_digest']);
-        });
-        $reviewStageIds = array_column(array_filter($instance['definition_snapshot']['stages'] ?? [], static fn (array $stage): bool => 'review' === $stage['kind']), 'id');
-        foreach ($conditions as $condition) {
-            $type = $condition['type'];
-            $satisfied = match ($type) {
-                'all_required_criteria_human_confirmed' => array_reduce(
-                    $task['criteria'] ?? [],
-                    static fn (bool $carry, array $criterion): bool => $carry
-                        && (empty($criterion['is_required']) || 'human_confirmed' === $criterion['state']),
-                    true,
-                ),
-                'required_evidence_reported' => (bool) array_filter(
-                    $taskEvidence,
-                    static fn (array $item): bool => $item['kind'] === ($condition['evidence_kind'] ?? null)
-                        && 'rejected' !== $item['review_status'],
-                ),
-                'required_evidence_human_confirmed' => (bool) array_filter(
-                    $taskEvidence,
-                    static fn (array $item): bool => $item['kind'] === ($condition['evidence_kind'] ?? null)
-                        && 'human_confirmed' === $item['review_status'],
-                ),
-                'human_approval_granted' => [] !== $approvals,
-                'review_report_accepted' => (bool) array_filter(
-                    $runs,
-                    fn (array $run): bool => 'succeeded' === $run['state']
-                        && ('review' === $run['stage'] || in_array($run['stage'], $reviewStageIds, true))
-                        && ($this->currentReport($run, false)['outcome'] ?? null) === 'reported_success',
-                ),
-                'run_succeeded' => (bool) array_filter($runs, static fn (array $run): bool => 'succeeded' === $run['state']),
-                'intake_ready' => ($task['classification_required'] ?? false) ? ($task['intake_outcome'] ?? null) === 'ready' : true,
-                'no_human_attention' => !$this->hasOpenOwnerAttention((string) $task['id'], (string) $task['project_id']),
-                default => false,
-            };
-            if (!$satisfied) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function hasOpenOwnerAttention(string $taskId, string $projectId): bool
-    {
-        foreach ($this->store->all('attention_reasons', $projectId) as $reason) {
-            if ($reason['task_id'] === $taskId && !empty($reason['open']) && ($reason['addressed_to'] ?? null) === 'owner') {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private function openAttention(string $taskId, string $projectId, string $code, string $addressedTo): void
-    {
-        foreach ($this->store->all('attention_reasons', $projectId) as $reason) {
-            if (
-                $reason['task_id'] === $taskId
-                && $reason['code'] === $code
-                && ($reason['source'] ?? null) === 'orchestration'
-                && ($reason['addressed_to'] ?? null) === $addressedTo
-                && !empty($reason['open'])
-            ) {
-                return;
-            }
-        }
-        $this->store->save('attention_reasons', [
-            'task_id' => $taskId, 'project_id' => $projectId, 'code' => $code,
-            'source' => 'orchestration', 'open' => true, 'addressed_to' => $addressedTo,
-            'created_at' => $this->store->now(), 'resolved_at' => null,
-        ], 'attention.reason_opened');
-    }
-
-    private function resolveAttention(string $taskId, string $code): void
-    {
-        $task = $this->store->find('tasks', $taskId);
-        if (null === $task) {
-            return;
-        }
-        foreach ($this->store->all('attention_reasons', (string) $task['project_id']) as $reason) {
-            if ($reason['task_id'] === $taskId && $reason['code'] === $code && ($reason['source'] ?? null) === 'orchestration' && !empty($reason['open'])) {
-                $reason['open'] = false;
-                $reason['resolved_at'] = $this->store->now();
-                $this->store->save('attention_reasons', $reason, 'attention.reason_resolved');
-            }
-        }
-    }
-
-    private function defaultRunPolicy(): array
-    {
-        return [
-            'require_external_settled' => true,
-            'required_evidence_kinds' => [],
-            'required_criterion_ids' => [],
-            'require_human_phase_decision' => false,
-            'require_human_confirmed_evidence' => false,
-        ];
-    }
-
     private function dispatchMessage(array $run, string $taskKey, string $template): string
     {
         $snapshot = $run['snapshot'];
         $template = strtr($template, ['{{task.title}}' => (string) $snapshot['title'], '{{task.description}}' => (string) $snapshot['description']]);
         $criteria = array_map(static fn (array $criterion): string => '- '.$criterion['text'].' (ID: '.$criterion['id'].')', $snapshot['criteria'] ?? []);
-        $workflowVersion = (int) ($snapshot['workflow_version'] ?? 0);
-        $workflowVersionLine = $workflowVersion > 0 ? "Workflowversion: {$workflowVersion}\n" : '';
         $handoffArguments = 'task_id='.(string) $run['task_id'];
-        if (isset($snapshot['handoff_source_run_id'])) {
-            $handoffArguments .= ', source_run_id='.(string) $snapshot['handoff_source_run_id'];
-        }
         $body = "Falkenwarte-Auftrag\n"
             ."Projekt-ID: {$run['project_id']}\n"
             ."Ticket-ID: {$run['task_id']}\n"
             ."Ticket-Key: {$taskKey}\n"
-            ."Phase-ID: {$run['stage']}\n"
-            .$workflowVersionLine
             ."Run-ID: {$run['id']}\n"
             ."Versuch: {$run['attempt_no']}\n"
             ."Aufgabenrevision: {$snapshot['task_revision']}\n\n"
@@ -2953,59 +1831,19 @@ final class RunHandler implements OperationHandler
             .(string) $snapshot['description'];
         if ([] !== $criteria) {
             $body .= "\n\nAkzeptanzkriterien:\n".implode("\n", $criteria);
-            $body .= "\nGib im Ergebnisbericht für jeden Nachweis unter artifacts[].criterion_ids die IDs genau der Kriterien an, die er belegt. Nenne die durchgeführten Prüfungen mit ihren tatsächlichen Ergebnissen.";
+            $body .= "\nOrdne jeden Nachweis unter artifacts[].criterion_ids den Kriterien zu, die er tatsächlich belegt. Nenne ausgeführte Prüfungen mit ihren tatsächlichen Ergebnissen.";
         }
         if ('' !== trim($template)) {
             $body .= "\n\nRollenhinweise:\n".$template;
         }
-        if (isset($snapshot['handoff_snapshot'])) {
-            $handoff = $snapshot['handoff_snapshot'];
-            $body .= "\n\nÜbergabe aus Lauf ".$snapshot['handoff_source_run_id']." (Agentenmeldung)\n";
-            $body .= json_encode($handoff, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        }
         $body .= "\n\nArbeitsbeginn:\n"
             .'Nutze den Skill falkenwarte, falls er in deiner T3-Umgebung verfügbar ist; andernfalls arbeite anhand dieses Auftrags weiter.'
-            ."\nMit `tasks.read`: `task_handoff_get({$handoffArguments})` und den kuratierten Kontext nutzen."
-            .' Mit `runs.read`: `runs_get(run_id='.$run['id'].')` für die aktuelle `expected_version`; mit `runs.report`: `runs_report_result` mit '
-            .'run_id='.$run['id'].', attempt_no='.$run['attempt_no'].', task_revision='.$snapshot['task_revision']
-            .'. Fehlt Freigabe oder Version, frage nach. Falkenwarte prüft keinen Code und lädt keine Links herunter.';
+            ."\nMit tasks.read: task_handoff_get({$handoffArguments}) liest das Ticket und den ausgewählten Kontext."
+            .' Wenn der Auftrag ausdrücklich frühere Arbeit einbezieht, ermittle passende frühere Läufe mit runs_list(task_id='.$run['task_id'].') und lies den vom Auftrag gemeinten Bericht über task_handoff_get(task_id='.$run['task_id'].', source_run_id=<run-id>). Frühere Läufe sind kein automatischer Teil dieses Auftrags.'
+            .' Zum Berichten nutze runs.read: runs_get(run_id='.$run['id'].') für expected_version; sende deinen Ergebnisbericht mit runs.report an '
+            .'runs_report_result mit run_id='.$run['id'].', attempt_no='.$run['attempt_no'].', task_revision='.$snapshot['task_revision']
+            .'. Berichte nur tatsächlich ausgeführte Arbeiten und Prüfungen.';
 
         return $body;
-    }
-
-    private function deadline(int $seconds): string
-    {
-        return (new \DateTimeImmutable($this->store->now()))->modify('+'.$seconds.' seconds')->format(DATE_ATOM);
-    }
-
-    /** @param array<string, mixed> $schedule */
-    private function nextDue(array $schedule, ?\DateTimeImmutable $from = null): ?string
-    {
-        $from ??= new \DateTimeImmutable($this->store->now());
-        $kind = $schedule['kind'] ?? null;
-        if ('once' === $kind) {
-            $due = new \DateTimeImmutable((string) $schedule['run_at']);
-
-            return $due > $from ? $due->format(DATE_ATOM) : null;
-        }
-        if ('interval' === $kind) {
-            return $from->modify('+'.max(60, (int) $schedule['every_seconds']).' seconds')->format(DATE_ATOM);
-        }
-        if ('daily' === $kind) {
-            $timezone = new \DateTimeZone((string) $schedule['timezone']);
-            $candidate = $from->setTimezone($timezone)->setTime((int) substr($schedule['local_time'], 0, 2), (int) substr($schedule['local_time'], 3, 2));
-            if ($candidate <= $from->setTimezone($timezone)) {
-                $candidate = $candidate->modify('+1 day');
-            }
-            $weekdays = $schedule['weekdays'] ?? [];
-            for ($offset = 0; $offset < 7; ++$offset) {
-                if ([] === $weekdays || in_array((int) $candidate->format('N'), $weekdays, true)) {
-                    return $candidate->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);
-                }
-                $candidate = $candidate->modify('+1 day');
-            }
-        }
-
-        return null;
     }
 }

@@ -50,7 +50,7 @@ async function boardTaskOrder(ownerApi, board, columnIndex = 0) {
 }
 
 test('A07 the same tasks have independent order on two manual boards', async ({ ownerApi, ownerPage }) => {
-  test.info().annotations.push({ type: 'acceptance_ids', description: 'A07' });
+  test.info().annotations.push({ type: 'acceptance', description: 'A07' });
   const project = await ownerApi.createProject({ name: 'Board-Reihenfolge A07' });
   const statuses = await ownerApi.get(`/projects/${project.id}/statuses`);
   expect(statuses.response.status(), JSON.stringify(statuses.data)).toBe(200);
@@ -116,7 +116,7 @@ test('A07 the same tasks have independent order on two manual boards', async ({ 
 });
 
 test('A06 restoring a task revision creates a new revision with its reason', async ({ ownerApi, ownerPage }) => {
-  test.info().annotations.push({ type: 'acceptance_ids', description: 'A06' });
+  test.info().annotations.push({ type: 'acceptance', description: 'A06' });
   const project = await ownerApi.createProject({ name: 'Historie und Wiederherstellung A06' });
   await ownerApi.ensureDefaultBoard(project.id);
   const task = await ownerApi.createTask(project.id, { title: 'Ursprünglicher Titel' });
@@ -156,7 +156,7 @@ test('A06 restoring a task revision creates a new revision with its reason', asy
 });
 
 test('A08 simultaneous moves respect project WIP and dependency cycles are rejected', async ({ ownerApi }) => {
-  test.info().annotations.push({ type: 'acceptance_ids', description: 'A08' });
+  test.info().annotations.push({ type: 'acceptance', description: 'A08' });
   const project = await ownerApi.createProject({ name: 'WIP-Grenze A08' });
   const statuses = await ownerApi.get(`/projects/${project.id}/statuses`);
   expect(statuses.response.status(), JSON.stringify(statuses.data)).toBe(200);
@@ -206,7 +206,7 @@ test('A08 simultaneous moves respect project WIP and dependency cycles are rejec
 });
 
 test('A14 a stale Ticket Sheet save reports the conflict and loads the latest server version', async ({ ownerApi, ownerPage }) => {
-  test.info().annotations.push({ type: 'acceptance_ids', description: 'A14' });
+  test.info().annotations.push({ type: 'acceptance', description: 'A14' });
   const project = await ownerApi.createProject({ name: 'Ticketkonflikt A14' });
   await ownerApi.ensureDefaultBoard(project.id);
   const task = await ownerApi.createTask(project.id, {

@@ -7,7 +7,7 @@ Falkenwarte speichert Befehlsannahme, fachliche Änderung, Hintergrundauftrag un
 | Vertrag | Bedeutung | Ablage oder Beispiel |
 |---|---|---|
 | Operation / Kommando | Ein Akteur fordert eine lesende oder mutierende Anwendungshandlung an. | OpenAPI-`operationId`, `OperationHandler`, `commands`-Auftrag für Hintergrundarbeit. |
-| Domain-Ereignis | Ein Datensatz wurde lokal erstellt, geändert oder entfernt. | Umschlag `kind=domain` in `events`. Beispiele sind `task.created`, `run.queued` und `classification.applied`. |
+| Domain-Ereignis | Ein Datensatz wurde lokal erstellt, geändert oder entfernt. | Umschlag `kind=domain` in `events`. Beispiele sind Ticketänderung und manuell gestarteter Run. |
 | Action-Ereignis | Ein Anwendungsaufruf wurde angenommen, gestartet oder abgeschlossen. | `action.accepted`, `action.started`, `action.succeeded` und `action.failed`. |
 | UI-Änderungshinweis | Der Client soll die Ressource erneut laden. | `change_json` mit Ressourcentyp, ID, Projekt, Version und Änderung. |
 
@@ -29,7 +29,7 @@ Der aktuelle Datensatz liegt in `records`. Das Journal ergänzt ihn. `DbalStore`
 
 `Presentation\Gateway` erzeugt für mutierende API-Aufrufe eine Action mit Status `accepted` und `started`. Wenn kein Hintergrundauftrag offen bleibt, setzt der Gateway sie auf `succeeded`.
 
-`Shared\Infrastructure\Consumer` aktualisiert die Action nach Abschluss aller Aufträge auf `succeeded` oder nach dem letzten fehlgeschlagenen Versuch auf `failed`. Intake und Run behalten ihren eigenen Outcome.
+`Shared\Infrastructure\Consumer` aktualisiert die Action nach Abschluss aller Aufträge auf `succeeded` oder nach dem letzten fehlgeschlagenen Versuch auf `failed`. Ein Agentenlauf behält seinen eigenen Zustand.
 
 Der Consumer routet den Auftrag über seinen Präfix, prüft den `inbox`-Marker und wiederholt fehlgeschlagene Aufträge höchstens dreimal. Der Marker verhindert doppelte lokale Verarbeitung desselben Auftrags. Ein externer Provideraufruf kann trotzdem wiederholt werden. T3-Aufträge mit unsicherem Ausgang werden abgeglichen.
 
@@ -47,8 +47,6 @@ Das [UI-Change-Schema v1](../../contracts/schemas/ui-change.schema.json) ist dah
 
 `DbalStore::journal()` schreibt Änderungsart und ausgewählte Zustandsfelder in Ereignisse, nicht den vollständigen Datensatz. `DbalStore::redact()` entfernt Secret-, Passwort- und Tokenfelder aus Revisions-Snapshots.
 
-## Projektionen
+## Dashboard
 
-`MetricsHandler` berechnet Dashboardwerte aus aktuellen Aufgaben, Runs und Journalereignissen und kann gespeicherte Metrikprojektionen neu aufbauen. Ein Rebuild verändert Metrikdatensätze, wiederholt aber keine T3-Ausführung und keine Eigentümerentscheidung.
-
-Workflow-Trigger lesen passende Domain-Ereignisse des Projektjournals ab einem gespeicherten Cursor. Bei einem Treffer erzeugen sie einen separaten `workflow.trigger`-Auftrag.
+`MetricsHandler` bildet eine kompakte Übersicht aus zugänglichen Projekten, offenen Tickets und gespeicherten Runs. Er liest weder Journalereignisse für einen Metrik-Rebuild noch startet er Agentenaufträge.

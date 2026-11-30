@@ -40,8 +40,6 @@ Lege Secretdateien in `secrets/` ab und setze die zugehörige `*_FILE`-Variable 
 
 Der Entrypoint erzeugt fehlende Werte für `APP_SECRET`, `MERCURE_PUBLISHER_SECRET` und `MERCURE_SUBSCRIBER_SECRET` im geschützten Verzeichnis `/data/.secrets`. Das automatisch erzeugte Eigentümer-Setup-Token liegt separat unter `/data/setup-token`.
 
-`DECISIONS_API_KEY` wird nicht automatisch erzeugt. Richte den Zugang für OpenAI Decisions unter **Einstellungen** ein oder stelle den Schlüssel über eine Secretdatei beziehungsweise geschützte Laufzeitkonfiguration bereit. Ohne diesen Schlüssel sind OpenAI-gestützte Einordnungen nicht verfügbar.
-
 Bei einem Wechsel der Secretdateien müssen der bisherige Verschlüsselungsschlüssel und die für die Wiederanmeldung benötigten Zugänge erhalten bleiben. Ein Datenbankbackup enthält keine Secretwerte. Bewahre benötigte Schlüssel getrennt und geschützt auf.
 
 ## HTTPS und Updates
@@ -52,4 +50,4 @@ Für ein Update setzt du `FALKENWARTE_IMAGE` auf den neuen Release-Digest und st
 
 Beim Start führt der Entrypoint Datenbankmigrationen aus, bevor HTTP, Worker und Maintenance starten. Ein älteres Image ist nur dann ein sicherer Rollback, wenn es das bereits migrierte Schema unterstützt. Automatische Down-Migrationen sind kein Rollback-Verfahren.
 
-Bei SIGTERM beendet der Entrypoint seine Kindprozesse geordnet. Einen kurzzeitigen lokalen Prozessausfall versucht er erneut zu starten. Wiederholte Prozessabbrüche lassen den Container für die Compose-Restartpolicy fehlschlagen. Ein T3- oder OpenAI-Ausfall allein löst keine Neustartschleife aus.
+Bei SIGTERM beendet der Entrypoint seine Kindprozesse geordnet. Einen kurzzeitigen lokalen Prozessausfall versucht er erneut zu starten. Wiederholte Prozessabbrüche lassen den Container für die Compose-Restartpolicy fehlschlagen. Ein T3-Ausfall allein löst keine Neustartschleife aus.

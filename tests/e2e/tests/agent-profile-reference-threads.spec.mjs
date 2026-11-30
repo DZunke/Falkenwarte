@@ -66,10 +66,10 @@ async function selectRoleConnectionAndProject(ownerPage, connectionName, project
   await ownerPage.getByLabel(projectName, { exact: true }).check();
 }
 
-async function createRoleFromForm(ownerPage, name) {
-  await ownerPage.getByLabel('Name').fill(name);
+async function submitRole(ownerPage, name) {
   await ownerPage.getByRole('button', { name: 'Rolle anlegen', exact: true }).click();
-  await expect(ownerPage.getByText('Rolle angelegt', { exact: true })).toBeVisible();
+  await expect(ownerPage.getByRole('article').filter({ hasText: name })).toBeVisible();
+  await expect(ownerPage.getByText('Rolle angelegt', { exact: true }).last()).toBeVisible();
 }
 
 async function roleByName(ownerApi, name) {
@@ -157,7 +157,8 @@ test('Agentrolle kann einen echten Referenzthread aus dem gebundenen T3-Projekt 
   await expect(ownerPage.getByLabel('Provider')).toHaveCount(0);
 
   const roleName = 'Morgenwacht Redaktionsrolle';
-  await createRoleFromForm(ownerPage, roleName);
+  await ownerPage.getByLabel('Name').fill(roleName);
+  await submitRole(ownerPage, roleName);
   const profile = await roleByName(ownerApi, roleName);
   expect(profile).toBeTruthy();
   expect(profile.execution_target).toEqual({ mode: 't3_reference_thread', reference_thread_id: thread.thread_id });
@@ -237,48 +238,95 @@ test('Agentrollen können zwei Providerinstanzen desselben T3-Treibers samt Mode
   await ownerPage.getByRole('option', { name: 'T3-Providerinstanz', exact: true }).click();
   await visibleProviderOptions(ownerPage);
 
+  const roleSuffix = randomUUID().slice(0, 6);
   const targets = [
-    { label: 'Codex Allgemein · codex_general', providerInstanceId: 'codex_general', model: 'qa-general-model', modelOption: 'QA General Model · qa-general-model', roleName: 'Codex Allgemein Rolle', reasoningOptions: ['T3-Standard', 'low', 'medium'], reasoning: 'T3-Standard' },
-    { label: 'Codex Review · codex_review', providerInstanceId: 'codex_review', model: 'qa-review-model', modelOption: 'QA Review Model · qa-review-model', roleName: 'Codex Review Rolle', reasoningOptions: ['T3-Standard', 'low', 'medium', 'high'], reasoning: 'high' },
+    { label: 'Codex Allgemein · codex_general', providerInstanceId: 'codex_general', model: 'qa-general-model', modelOption: 'QA General Model · qa-general-model', roleName: `Codex Allgemein Rolle ${roleSuffix}`, reasoningOptions: ['T3-Standard', 'low', 'medium'], reasoning: 'T3-Standard' },
+    { label: 'Codex Review · codex_review', providerInstanceId: 'codex_review', model: 'qa-review-model', modelOption: 'QA Review Model · qa-review-model', roleName: `Codex Review Rolle ${roleSuffix}`, reasoningOptions: ['T3-Standard', 'low', 'medium', 'high'], reasoning: 'high' },
   ];
 
-  for (const target of targets) {
-    const providerPicker = ownerPage.getByLabel('Providerinstanz aus T3');
-    await expect(providerPicker).toBeVisible();
-    await providerPicker.click();
-    const providerOption = ownerPage.getByRole('option', { name: target.label, exact: true });
-    await expect(providerOption).toBeVisible();
-    await providerOption.click();
-    const modelPicker = ownerPage.getByLabel('Modell aus T3');
-    await expect(modelPicker).toBeVisible();
-    await expect(modelPicker).toContainText('Modell wählen');
-    await ownerPage.getByLabel('Name').fill(target.roleName);
-    await ownerPage.getByLabel(project.name, { exact: true }).check();
-    const createButton = ownerPage.getByRole('button', { name: 'Rolle anlegen', exact: true });
-    await expect(createButton).toBeDisabled();
-    await modelPicker.click();
-    await ownerPage.getByRole('option', { name: target.modelOption, exact: true }).click();
-    await expect(modelPicker).toContainText(target.model);
-    const reasoningPicker = ownerPage.getByTestId('provider-reasoning-picker');
-    await expect(reasoningPicker).toBeVisible();
-    await expect(ownerPage.getByText(new RegExp(`Gemeldeter T3-Standard: ${target.providerInstanceId === 'codex_general' ? 'low' : 'medium'}\\.`))).toBeVisible();
-    await reasoningPicker.click();
-    await expect(ownerPage.getByRole('option')).toHaveText(target.reasoningOptions);
-    await ownerPage.getByRole('option', { name: target.reasoning, exact: true }).click();
-    await expect(createButton).toBeEnabled();
-    await createButton.click();
-    await expect(ownerPage.getByText('Rolle angelegt', { exact: true })).toBeVisible();
-    const profile = await roleByName(ownerApi, target.roleName);
-    expect(profile).toBeTruthy();
-    const expectedTarget = {
-      mode: 't3_provider_instance',
-      provider_instance_id: target.providerInstanceId,
-      model: target.model,
-      ...(target.reasoning === 'T3-Standard' ? {} : { reasoning: { option_id: 'reasoningEffort', value: target.reasoning } }),
-    };
-    expect(profile.execution_target).toEqual(expectedTarget);
-    await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Providerinstanz ${target.providerInstanceId} · Modell ${target.model}`);
-    await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Reasoning-Level ${target.reasoning}`);
+  let holdProviderRefresh = false;
+  let providerRefreshStarted = false;
+  let releaseProviderRefresh = () => {};
+  const providerRefreshGate = new Promise((resolve) => { releaseProviderRefresh = resolve; });
+  const providerInventoryPath = `${apiPrefix}/connections/${connection.id}/providers`;
+  const matchesProviderInventory = (url) => url.pathname === providerInventoryPath;
+  const gateProviderInventoryRefresh = async (route) => {
+    if (holdProviderRefresh && route.request().method() === 'GET') {
+      providerRefreshStarted = true;
+      const response = await route.fetch();
+      await providerRefreshGate;
+      try {
+        await route.fulfill({ response });
+      } catch (error) {
+        if (!route.request().failure() && !String(error).includes('Route is already handled')) throw error;
+      }
+
+      return;
+    }
+    await route.continue();
+  };
+
+  await ownerPage.route(matchesProviderInventory, gateProviderInventoryRefresh);
+  try {
+    for (const target of targets) {
+      const providerPicker = ownerPage.getByLabel('Providerinstanz aus T3');
+      if (target.providerInstanceId === 'codex_review') {
+        await expect(ownerPage.getByLabel('Name')).toHaveValue('');
+        await expect(ownerPage.getByLabel(project.name, { exact: true })).not.toBeChecked();
+        await expect.poll(() => providerRefreshStarted).toBe(true);
+        await expect(providerPicker).toBeEnabled();
+      }
+
+      await expect(providerPicker).toBeVisible();
+      await providerPicker.click();
+      const providerOption = ownerPage.getByRole('option', { name: target.label, exact: true });
+      await expect(providerOption).toBeVisible();
+      await providerOption.click();
+      const modelPicker = ownerPage.getByLabel('Modell aus T3');
+      await expect(modelPicker).toBeVisible();
+      await expect(modelPicker).toContainText('Modell wählen');
+      await ownerPage.getByLabel('Name').fill(target.roleName);
+      await ownerPage.getByLabel(project.name, { exact: true }).check();
+      const createButton = ownerPage.getByRole('button', { name: 'Rolle anlegen', exact: true });
+      await expect(createButton).toBeDisabled();
+      await modelPicker.click();
+      await ownerPage.getByRole('option', { name: target.modelOption, exact: true }).click();
+      await expect(modelPicker).toContainText(target.model);
+      const reasoningPicker = ownerPage.getByTestId('provider-reasoning-picker');
+      await expect(reasoningPicker).toBeVisible();
+      await expect(ownerPage.getByText(new RegExp(`Gemeldeter T3-Standard: ${target.providerInstanceId === 'codex_general' ? 'low' : 'medium'}\\.`))).toBeVisible();
+      await reasoningPicker.click();
+      await expect(ownerPage.getByRole('option')).toHaveText(target.reasoningOptions);
+      await ownerPage.getByRole('option', { name: target.reasoning, exact: true }).click();
+
+      if (target.providerInstanceId === 'codex_review') {
+        await expect(createButton).toBeDisabled();
+        const refreshResponse = ownerPage.waitForResponse((response) => response.request().method() === 'GET'
+          && new URL(response.url()).pathname === providerInventoryPath);
+        holdProviderRefresh = false;
+        releaseProviderRefresh();
+        const refreshedInventory = await refreshResponse;
+        expect(refreshedInventory.status()).toBe(200);
+      }
+
+      await expect(createButton).toBeEnabled();
+      if (target.providerInstanceId === 'codex_general') holdProviderRefresh = true;
+      await submitRole(ownerPage, target.roleName);
+      const profile = await roleByName(ownerApi, target.roleName);
+      expect(profile).toBeTruthy();
+      const expectedTarget = {
+        mode: 't3_provider_instance',
+        provider_instance_id: target.providerInstanceId,
+        model: target.model,
+        ...(target.reasoning === 'T3-Standard' ? {} : { reasoning: { option_id: 'reasoningEffort', value: target.reasoning } }),
+      };
+      expect(profile.execution_target).toEqual(expectedTarget);
+      await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Providerinstanz ${target.providerInstanceId} · Modell ${target.model}`);
+      await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Reasoning-Level ${target.reasoning}`);
+    }
+  } finally {
+    releaseProviderRefresh();
+    await ownerPage.unroute(matchesProviderInventory, gateProviderInventoryRefresh);
   }
 
   const inactiveModelSearch = await ownerApi.get(`/connections/${connection.id}/providers?search=qa-disabled-model`);
@@ -310,7 +358,7 @@ test('Agentrollen können zwei Providerinstanzen desselben T3-Treibers samt Mode
 
   const generalProfile = await roleByName(ownerApi, targets[0].roleName);
   expect(generalProfile).toBeTruthy();
-  const preservedFields = ['id', 'name', 'icon_key', 'role', 'connection_id', 'allowed_project_ids', 'max_parallel_runs', 'prompt_template', 'enabled', 'default_run_completion_policy'];
+  const preservedFields = ['id', 'name', 'icon_key', 'role', 'connection_id', 'allowed_project_ids', 'max_parallel_runs', 'prompt_template', 'enabled'];
   const originalValues = Object.fromEntries(preservedFields.map((field) => [field, generalProfile[field]]));
   const generalArticle = ownerPage.getByRole('article').filter({ hasText: targets[0].roleName });
   await generalArticle.getByRole('button', { name: 'Ausführungsziel ändern', exact: true }).click();
@@ -442,8 +490,7 @@ test('gekürzte T3-Modelllisten lassen sich gezielt durchsuchen, bevor eine Roll
   await modelPicker.click();
   await ownerPage.getByRole('option', { name: 'QA Review Model · qa-review-model', exact: true }).click();
   await expect(createButton).toBeEnabled();
-  await createButton.click();
-  await expect(ownerPage.getByText('Rolle angelegt', { exact: true })).toBeVisible();
+  await submitRole(ownerPage, roleName);
   const profile = await roleByName(ownerApi, roleName);
   expect(profile.execution_target).toEqual({ mode: 't3_provider_instance', provider_instance_id: 'codex_review', model: 'qa-review-model' });
 
@@ -460,54 +507,6 @@ test('gekürzte T3-Modelllisten lassen sich gezielt durchsuchen, bevor eine Roll
   recordEvidence(
     'Bei einem gekürzten T3-Modellkatalog wählt Falkenwarte kein möglicherweise falsches Modell automatisch aus; eine gezielte Suche kann die gewünschte Modell-ID laden.',
     'Die Browseransicht zeigte qa-review-featured zunächst als gekürzte Modellliste mit ausgelassenen Treffern, ließ das Speichern ohne Auswahl gesperrt und lud nach Suche nach qa-review-model den gezielten Treffer. Das Modell wurde ausdrücklich im Auswahlfeld gewählt; die Agentrollen-API speicherte codex_review und qa-review-model. Der T3-Mock protokollierte den weitergereichten Suchbegriff und den Treffer.',
-    { t3 },
-  );
-});
-
-test('ältere T3-Server behalten Projektstandard und bekannte manuelle Referenz-ID', async ({ ownerApi, ownerPage, baseURL, qaMocks }) => {
-  test.setTimeout(150_000);
-  const { project, connection } = await configureBoundT3Project(ownerApi, ownerPage, baseURL, qaMocks, {
-    name: 'Legacy-Threadpicker',
-    scenario: 'without_thread_list',
-  });
-  const knownThreadId = 'qa-known-legacy-reference-thread';
-  await qaMocks.createExternalT3Activity({
-    threadId: knownThreadId,
-    runId: 'qa-known-legacy-reference-run',
-    externalProjectId: 'qa-t3-project-1',
-    title: 'Bekannter älterer T3-Thread',
-  });
-
-  await openRoles(ownerPage);
-  await selectRoleConnectionAndProject(ownerPage, connection.name, project.name);
-  const defaultRoleName = 'Legacy T3 Projektstandard';
-  await createRoleFromForm(ownerPage, defaultRoleName);
-  const defaultProfile = await roleByName(ownerApi, defaultRoleName);
-  expect(defaultProfile.execution_target).toEqual({ mode: 't3_project_default' });
-
-  await ownerPage.getByLabel(project.name, { exact: true }).check();
-  await ownerPage.getByLabel('Ausführungsziel in T3').click();
-  await ownerPage.getByRole('option', { name: 'Vorhandener Referenzthread', exact: true }).click();
-  await expect(ownerPage.getByRole('alert')).toContainText('Diese T3-Version stellt keine Threadliste bereit. Wähle den T3-Projektstandard oder gib eine bekannte Referenzthread-ID ein.');
-  await ownerPage.getByRole('button', { name: 'ID manuell eingeben', exact: true }).click();
-  const manualReference = ownerPage.getByLabel('T3-Referenzthread-ID');
-  await expect(manualReference).toBeVisible();
-  await manualReference.fill(knownThreadId);
-  const manualRoleName = 'Legacy T3 manuelle Referenz';
-  await createRoleFromForm(ownerPage, manualRoleName);
-  const manualProfile = await roleByName(ownerApi, manualRoleName);
-  expect(manualProfile.execution_target).toEqual({ mode: 't3_reference_thread', reference_thread_id: knownThreadId });
-
-  const t3 = await qaMocks.t3Journal();
-  const legacyRequests = t3.journal.filter((entry) => entry.scenario === 'without_thread_list');
-  const advertisedTools = legacyRequests.find((entry) => entry.method === 'tools/list' && entry.tool_names);
-  expect(advertisedTools, 'Der Mock muss die tatsächlich angefragte Legacy-Werkzeugliste belegen.').toBeTruthy();
-  expect(advertisedTools.tool_names).not.toContain('t3_thread_list');
-  expect(legacyRequests.some((entry) => entry.tool === 't3_thread_list')).toBe(false);
-  expect(t3.unexpected).toEqual([]);
-  recordEvidence(
-    'Bei älteren T3-Servern bleibt der Projektstandard ohne Threadlistenaufruf verfügbar; eine bekannte Referenzthread-ID lässt sich weiterhin manuell hinterlegen.',
-    `Der Server bewarb t3_thread_list nicht. Die Projektstandard-Rolle wurde gespeichert, und die bekannte ID ${knownThreadId} wurde als Referenzziel gespeichert, nachdem die Oberfläche den manuellen Fallback angezeigt hatte.`,
     { t3 },
   );
 });

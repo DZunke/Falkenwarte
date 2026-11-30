@@ -1,14 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createAgentSimulator, expect, recordEvidence, test } from '../support/fixtures.mjs';
 
-const defaultPolicy = {
-  require_external_settled: true,
-  required_evidence_kinds: [],
-  required_criterion_ids: [],
-  require_human_phase_decision: false,
-  require_human_confirmed_evidence: false,
-};
-
 async function readUntil(ownerApi, route, matches, description, timeout = 45_000) {
   let current;
   await expect.poll(async () => {
@@ -74,7 +66,6 @@ test('A12 MCP rejects a wrong attempt and deduplicates the same result report', 
     max_parallel_runs: 1,
     prompt_template: 'Melde ausschließlich den Ergebnisstand des Auftrags.',
     enabled: true,
-    default_run_completion_policy: defaultPolicy,
     execution_target: { mode: 't3_project_default' },
   });
   expect(profileResult.response.status(), JSON.stringify(profileResult.data)).toBe(201);
@@ -88,7 +79,6 @@ test('A12 MCP rejects a wrong attempt and deduplicates the same result report', 
   const task = (await ownerApi.get(`/tasks/${taskResult.id}`)).data;
   const started = await ownerApi.post(`/tasks/${task.id}/runs`, {
     agent_profile_id: profileResult.data.id,
-    stage: 'implementation',
     task_revision: task.version,
   }, { version: task.version });
   expect(started.response.status(), JSON.stringify(started.data)).toBe(202);
@@ -134,40 +124,23 @@ test('A12 MCP rejects a wrong attempt and deduplicates the same result report', 
     expect(finalRun.report_ids).toEqual([reportId]);
     expect(finalRun.evidence_ids).toHaveLength(1);
 
-    const taskFlowPage = await ownerApi.get(`/tasks/${task.id}/flow?limit=1`);
-    expect(taskFlowPage.response.status(), JSON.stringify(taskFlowPage.data)).toBe(200);
-    expect(taskFlowPage.data).toMatchObject({
-      task_id: task.id,
-      has_more: false,
-      next_cursor: null,
-    });
-    expect(taskFlowPage.data.items).toHaveLength(1);
-    const flowItem = taskFlowPage.data.items[0];
-    expect(flowItem.kind).toBe('run');
-    expect(flowItem).not.toHaveProperty('id');
-    expect(flowItem.run).toMatchObject({
+    const listedRuns = await ownerApi.get('/runs?task_id=' + task.id + '&limit=10');
+    expect(listedRuns.response.status(), JSON.stringify(listedRuns.data)).toBe(200);
+    expect(listedRuns.data.items).toHaveLength(1);
+    expect(listedRuns.data.items[0]).toMatchObject({
       id: runId,
       state: finalRun.state,
       attempt_no: finalRun.attempt_no,
+      report_ids: [reportId],
     });
-    expect(flowItem.run.attempts).toEqual([
-      expect.objectContaining({ attempt_no: finalRun.attempt_no }),
-    ]);
-    expect(flowItem.run.reports).toHaveLength(1);
-    expect(flowItem.run.reports[0]).toMatchObject({
-      id: reportId,
-      attempt_no: finalRun.attempt_no,
-      task_revision: task.version,
-      accepted_for_reconciliation: true,
-    });
-    expect(flowItem.run).not.toHaveProperty('workflow_id');
-    expect(flowItem.run).not.toHaveProperty('phases');
+    expect(listedRuns.data.items[0]).not.toHaveProperty('workflow_id');
+    expect(listedRuns.data.items[0]).not.toHaveProperty('stage');
 
     const t3 = await qaMocks.t3Journal();
     expect(t3.unexpected).toEqual([]);
     recordEvidence(
       'A12: Falscher Attempt wird an der MCP-Grenze abgewiesen; eine wiederholte Report-ID legt keinen zweiten Bericht oder Evidenzeintrag an.',
-      `Der Agentbericht für Attempt ${run.attempt_no + 1} wurde mit JSON-RPC HTTP 200 und isError:true abgewiesen, ohne Report anzulegen oder Run ${runId} zu verändern. Der gültige Bericht ${reportId} wurde mit einer neuen MCP-Anfrage-ID erneut gesendet; Falkenwarte lieferte denselben Bericht mit genau einem Evidence-Eintrag und report_ids blieb ein Element. Die Ticketablaufseite lieferte genau einen Einzellauf (${runId}) mit Zustand ${finalRun.state}, Versuch ${finalRun.attempt_no} und genau diesem Bericht, ohne Workflowphase.`,
+      `Der Agentbericht für Attempt ${run.attempt_no + 1} wurde mit JSON-RPC HTTP 200 und isError:true abgewiesen, ohne Report anzulegen oder Run ${runId} zu verändern. Der gültige Bericht ${reportId} wurde mit einer neuen MCP-Anfrage-ID erneut gesendet; Falkenwarte lieferte denselben Bericht mit genau einem Evidence-Eintrag und report_ids blieb ein Element. Die Auftragshistorie lieferte genau einen Lauf (${runId}) mit Zustand ${finalRun.state}, Versuch ${finalRun.attempt_no} und genau diesem Bericht, ohne zusätzliche Workflowmetadaten.`,
       { t3 },
     );
   } finally {

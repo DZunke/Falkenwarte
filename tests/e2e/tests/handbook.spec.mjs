@@ -2,6 +2,7 @@ import { text } from 'node:stream/consumers';
 import { test, expect, recordEvidence } from '../support/fixtures.mjs';
 
 test('A23 A32 handbook navigation, repository links and anchors work in the static and in-app readers', async ({ ownerPage }) => {
+  test.info().annotations.push({ type: 'scenario', description: 'E28' });
   const manifestResponse = await ownerPage.request.get('/docs/index.json');
   expect(manifestResponse.status()).toBe(200);
   const manifest = await manifestResponse.json();
@@ -11,6 +12,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   expect(documentPaths).toContain('ARCHITECTURE.md');
   expect(documentPaths).toContain('adr/0001.md');
   expect(documentPaths).toContain('user/PROJECTS_AND_TICKETS.md');
+  expect(documentPaths).toContain('user/FIRST_AGENT_TASK.md');
   expect(documentPaths).toContain('operations/DEPLOYMENT_AND_CONFIGURATION.md');
   expect(documentPaths).not.toContain('PRODUCT_CONCEPT.md');
   expect(documentPaths).not.toContain('MOCKUPS.md');
@@ -41,6 +43,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   expect(staticPageHrefs).toContain('/docs/API.html');
   expect(staticPageHrefs).toContain('/docs/adr/0001.html');
   expect(staticPageHrefs).toContain('/docs/user/PROJECTS_AND_TICKETS.html');
+  expect(staticPageHrefs).toContain('/docs/user/FIRST_AGENT_TASK.html');
   expect(staticPageHrefs).toContain('/docs/operations/DEPLOYMENT_AND_CONFIGURATION.html');
   const pageResponses = await Promise.all(staticPageHrefs.map((href) => ownerPage.request.get(href)));
   expect(pageResponses.every((response) => response.status() === 200)).toBe(true);
@@ -57,7 +60,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   const sourceHref = await ownerPage.locator('main article').getByRole('link', { name: 'Build-Skript' }).getAttribute('href');
   expect(sourceHref).toBe(`https://github.com/DZunke/Falkenwarte/blob/${manifest.revision}/scripts/build-docs.php`);
   await ownerPage.goto('/docs/ARCHITECTURE.html');
-  const sourceDirectoryHref = await ownerPage.locator('main article').getByRole('link', { name: 'Fachmodule im Quellbaum' }).getAttribute('href');
+  const sourceDirectoryHref = await ownerPage.locator('main article').getByRole('link', { name: 'Fachmodule', exact: true }).getAttribute('href');
   expect(sourceDirectoryHref).toBe(`https://github.com/DZunke/Falkenwarte/tree/${manifest.revision}/src`);
 
   await ownerPage.goto('/docs/API.html');
@@ -67,12 +70,6 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   const schemaResponse = await ownerPage.request.get(schemaHref);
   expect(schemaResponse.status()).toBe(200);
   expect((await schemaResponse.json()).$id).toMatch(/v[1-9][0-9]*$/);
-
-  await ownerPage.goto('/docs/ARCHITECTURE.html');
-  const intakeImage = ownerPage.locator('main article img[src$="/media/ticket-intake.svg"]');
-  const imageHref = await intakeImage.getAttribute('src');
-  expect(imageHref).toBe('/docs/content/media/ticket-intake.svg');
-  expect((await ownerPage.request.get(imageHref)).status()).toBe(200);
 
   await ownerPage.goto('/docs/USER_GUIDE.html');
   const operationsLink = ownerPage.locator('main article a[href^="/docs/OPERATIONS.html#"]');
@@ -110,6 +107,13 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   await firstSection.click();
   await expect(appArticle.locator(`[id="${sectionId}"]`)).toBeVisible();
 
+  await ownerPage.goto('/#/docs/user/FIRST_AGENT_TASK.md');
+  const firstTaskGuide = ownerPage.locator('main article');
+  await expect(firstTaskGuide.getByRole('heading', { level: 1, name: 'Von der Einrichtung zum ersten T3-Auftrag' })).toBeVisible();
+  await expect(firstTaskGuide).toContainText('Du löst den Start selbst im Ticket aus.');
+  await expect(firstTaskGuide).toContainText('Den Agenten manuell starten');
+  await expect(firstTaskGuide).not.toContainText(/Workflowverwaltung|Labelverwaltung|automatisch starten/i);
+
   await ownerPage.goto('/#/docs/USER_GUIDE.md');
   const appOperationsLink = appArticle.getByRole('link', { name: 'Anleitung zur Statusprüfung' });
   await expect(appOperationsLink).toHaveCount(1);
@@ -127,8 +131,8 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   await apiHandbookLink.click();
   await expect(ownerPage).toHaveURL(/\/#\/docs\/API\.md$/);
 
-  const mcpSection = ownerPage.getByRole('heading', { name: 'MCP-Tools verwenden', level: 2 });
-  await expect(mcpSection).toHaveAttribute('id', 'mcp-tools-verwenden');
+  const mcpSection = ownerPage.getByRole('heading', { name: 'MCP-Werkzeuge', level: 2 });
+  await expect(mcpSection).toHaveAttribute('id', 'mcp-werkzeuge');
   await expect(mcpSection).toBeInViewport();
   await (await mcpSection.elementHandle()).waitForElementState('stable');
   const headerBox = await ownerPage.locator('header.sticky').boundingBox();
@@ -139,7 +143,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   expect(await ownerPage.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 
   const apiToolsScroller = ownerPage.locator('main article .handbook-table').filter({
-    has: ownerPage.getByRole('columnheader', { name: 'MCP-Tool', exact: true }),
+    has: ownerPage.getByRole('columnheader', { name: 'Werkzeuge', exact: true }),
   });
   await expect(apiToolsScroller).toHaveCount(1);
   const article = ownerPage.locator('main article');

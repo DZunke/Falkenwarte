@@ -13,7 +13,7 @@ Der Eigentümer arbeitet mit einer Browsersitzung. Ein Agent verwendet ein techn
 
 Wähle unter **Technische Principals** beim betreffenden Zugang **Widerrufen**. Ab diesem Zeitpunkt akzeptiert Falkenwarte das Token bei der nächsten Anfrage nicht mehr. Für einen geplanten Wechsel kannst du ein neues Token ausstellen, im Client einsetzen und anschließend das bisherige widerrufen. Bei unzureichenden Rechten prüfst du neben der gewählten Berechtigung auch, ob die angesprochene Ressource zum freigegebenen Projekt gehört.
 
-Das Token gewährt einem Agenten Rechte in Falkenwarte. Den Zugang von Falkenwarte zu T3 richtest du an der T3-Verbindung ein. [T3-Verbindungen und Agentrollen](../user/AGENTS_AND_WORKFLOWS.md)
+Das Token gewährt einem Agenten Rechte in Falkenwarte. Den Zugang von Falkenwarte zu T3 richtest du an der T3-Verbindung ein. [T3-Verbindungen und Agentrollen](../user/FIRST_AGENT_TASK.md)
 
 Für eine Reviewrolle kannst du zusätzlich **Nachweise lesen** (`evidence.read`) auswählen. Damit kann sie die einzelnen Nachweise zu den IDs aus ihrer Übergabe über `evidence_get` lesen. **Nachweise melden** (`evidence.report`) erlaubt eigenständige Nachweismeldungen. Für die Belege innerhalb eines gewöhnlichen Ergebnisberichts reicht `runs.report`. [Agent-Skill und MCP-Zugang einrichten](../user/AGENT_SKILL.md)
 

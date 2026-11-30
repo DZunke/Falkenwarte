@@ -142,9 +142,6 @@ foreach ($requirementsList as $requirement) {
     if (isset($requirement['specification']) && (!is_string($requirement['specification']) || '' === trim($requirement['specification']))) {
         throw new RuntimeException(sprintf('Requirement %s has an invalid optional specification reference.', $requirement['id']));
     }
-    if (isset($requirement['milestone']) && (!is_string($requirement['milestone']) || '' === trim($requirement['milestone']))) {
-        throw new RuntimeException(sprintf('Requirement %s has an invalid optional milestone reference.', $requirement['id']));
-    }
     $requirementIds[$requirement['id']] = true;
 
     foreach ($requirement['acceptance'] as $caseId) {
@@ -256,7 +253,6 @@ foreach (['normal_pr' => 'Normaler PR', 'docs_quality' => 'Dokumentationsjob', '
         $sourceLink($check['source_url'] ?? null, 'GitHub-Quelle'),
     );
 }
-$evidenceRows[] = '| M6 · Fork-Prüfung | Zurückgestellt | — | — | — | Ausdrückliche Nutzerentscheidung |';
 
 $rows = ['| ID | Anforderung | Umsetzung | Dokumentation | Abnahme und Laufquellen | Nachweisstatus |', '|---|---|---|---|---|---|'];
 foreach ($requirements['requirements'] as $requirement) {
@@ -301,60 +297,10 @@ foreach ($requirements['requirements'] as $requirement) {
     );
 }
 
-$gates = $requirements['milestone_gates'] ?? [];
-if (!is_array($gates) || [] === $gates) {
-    throw new RuntimeException('requirements.json must define at least one milestone gate.');
-}
-$gateRows = ['| Meilenstein | Konzept-Gate | Abnahmen mit Laufbeleg | Sichtbare Ausnahme |', '|---|---|---|---|'];
-foreach ($gates as $milestone => $gate) {
-    if (!is_string($milestone) || !preg_match('/^M\d+$/', $milestone) || !is_array($gate)) {
-        throw new RuntimeException(sprintf('Invalid milestone gate %s.', (string) $milestone));
-    }
-    $requiredCases = $gate['acceptance'] ?? null;
-    if (!is_array($requiredCases) || [] === $requiredCases) {
-        throw new RuntimeException(sprintf('Milestone %s has no acceptance gate.', (string) $milestone));
-    }
-    foreach ($requiredCases as $caseId) {
-        if (!is_string($caseId) || !isset($acceptanceAnchors[$caseId])) {
-            throw new RuntimeException(sprintf('Milestone %s references unknown acceptance case %s.', (string) $milestone, (string) $caseId));
-        }
-    }
-    if (isset($gate['required_scenarios']) && (!is_array($gate['required_scenarios']) || $gate['required_scenarios'] !== array_filter($gate['required_scenarios'], 'is_string'))) {
-        throw new RuntimeException(sprintf('Milestone %s has invalid required scenario identifiers.', $milestone));
-    }
-
-    $passedCount = count(array_filter($requiredCases, static fn (string $caseId): bool => isset($cases[$caseId])));
-    $description = implode(', ', $requiredCases);
-    if (is_string($gate['scenario_description'] ?? null)) {
-        $description .= ', '.$gate['scenario_description'];
-    }
-    $proof = sprintf('%d/%d Abnahmen mit Laufbeleg', $passedCount, count($requiredCases));
-    $requiredScenarios = $gate['required_scenarios'] ?? [];
-    if ([] !== $requiredScenarios) {
-        $scenarios = $verifiedPrimary && is_array($results['cases'] ?? null)
-            ? array_column(array_filter($results['cases'], static fn (mixed $case): bool => is_array($case) && 'passed' === ($case['status'] ?? null) && !empty($case['observed_outcome'])), 'scenario_id')
-            : [];
-        $scenarioResult = [] === array_diff($requiredScenarios, $scenarios)
-            ? ($gate['scenario_passed'] ?? 'Szenarien belegt')
-            : ($gate['scenario_open'] ?? 'Browserbeleg der erforderlichen Szenarien offen');
-        $proof .= ', '.$scenarioResult;
-    }
-    $gateException = $gate['exception'] ?? '—';
-    if (!is_string($gateException)) {
-        throw new RuntimeException(sprintf('Milestone %s has an invalid exception description.', $milestone));
-    }
-    $gateRows[] = sprintf('| %s | %s | %s | %s |', $milestone, $description, $proof, $gateException);
-}
 $report = implode("\n", [
     '# Anforderungszuordnung und Abnahmebelege',
     '',
     sprintf('Generiert am %s aus dem lokalen Abnahmestand und optionalen redigierten CI-Belegen.', gmdate(DATE_ATOM)),
-    '',
-    'Fehlende Laufbelege bleiben offen. Die Prüfung eines Pull Requests aus einem Fork bleibt auf ausdrückliche Nutzerentscheidung zurückgestellt.',
-    '',
-    '## Konzept-Gates',
-    '',
-    ...$gateRows,
     '',
     '## Laufbelege',
     '',
@@ -364,7 +310,7 @@ $report = implode("\n", [
     '',
     ...$rows,
     '',
-    sprintf('Der aktuelle Abnahmeplan steht in [qa/acceptance/ACCEPTANCE.md](%sqa/acceptance/ACCEPTANCE.md); historische Release-Nachweise stehen unter [qa/evidence/](%sqa/evidence/README.md).', $repositoryPrefix, $repositoryPrefix),
+    sprintf('Der aktuelle Abnahmeplan steht in [qa/acceptance/ACCEPTANCE.md](%sqa/acceptance/ACCEPTANCE.md). Historische Release-Nachweise stehen unter [qa/evidence/](%sqa/evidence/README.md).', $repositoryPrefix, $repositoryPrefix),
     '',
 ]);
 if (false === file_put_contents($reportPath, $report)) {

@@ -525,7 +525,7 @@ final class PluginHandler implements OperationHandler
     private function createLinkNote(string $taskId, array $body, Actor $actor): array
     {
         $task = $this->task($taskId, $actor);
-        $this->requireLinkNotesEnabled($task);
+        $this->requireLinkNotesEnabled();
         $linkId = $body['link_id'] ?? null;
         $noteText = trim((string) ($body['note'] ?? ''));
 
@@ -539,7 +539,7 @@ final class PluginHandler implements OperationHandler
     private function updateLinkNote(string $taskId, string $noteId, array $body, Actor $actor): array
     {
         $task = $this->task($taskId, $actor);
-        $this->requireLinkNotesEnabled($task);
+        $this->requireLinkNotesEnabled();
         $note = $this->linkNotes->find($noteId);
         if (null === $note || ($note['task_id'] ?? null) !== $taskId || ($note['project_id'] ?? null) !== $task['project_id'] || ($note['deleted_at'] ?? null) !== null) {
             throw new Problem(404, 'resource_not_found', 'The requested link note does not exist.');
@@ -556,7 +556,7 @@ final class PluginHandler implements OperationHandler
     private function removeLinkNote(string $taskId, string $noteId, Actor $actor): array
     {
         $task = $this->task($taskId, $actor);
-        $this->requireLinkNotesEnabled($task);
+        $this->requireLinkNotesEnabled();
         $note = $this->linkNotes->find($noteId);
         if (null === $note || ($note['task_id'] ?? null) !== $taskId || ($note['project_id'] ?? null) !== $task['project_id'] || ($note['deleted_at'] ?? null) !== null) {
             throw new Problem(404, 'resource_not_found', 'The requested link note does not exist.');
@@ -608,21 +608,10 @@ final class PluginHandler implements OperationHandler
         return false;
     }
 
-    private function requireLinkNotesEnabled(array $task): void
+    private function requireLinkNotesEnabled(): void
     {
         if (!$this->registry->enabled(self::LINK_NOTES_ID) || !$this->registry->supports(self::LINK_NOTES_ID, 'links.notes')) {
             throw new Problem(409, 'capability_unavailable', 'Linknotizen sind derzeit nicht aktiviert.');
-        }
-
-        $configuration = $this->storedConfiguration(self::LINK_NOTES_ID);
-        $enabledLabels = $configuration['values']['enabled_labels'] ?? [];
-        if ([] === $enabledLabels) {
-            return;
-        }
-
-        $taskLabels = $task['label_ids'] ?? [];
-        if ([] === array_intersect($enabledLabels, $taskLabels)) {
-            throw new Problem(409, 'capability_unavailable', 'Linknotizen sind für die Labels dieses Tickets nicht freigegeben.');
         }
     }
 

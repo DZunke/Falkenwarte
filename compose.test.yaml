@@ -20,11 +20,7 @@ services:
       MERCURE_SUBSCRIBER_SECRET: falkenwarte-e2e-subscriber-secret-do-not-use-in-production
       MERCURE_SUBSCRIBER_SECRET_FILE: ""
       MERCURE_SUBSCRIBER_TTL: "60"
-      DECISIONS_API_KEY: ""
-      DECISIONS_API_KEY_FILE: ""
-      DECISIONS_TEST_ENDPOINT: http://decisions-mock:4310
       T3_MOCK_URL: http://t3-mock:4311
-      DECISIONS_MOCK_BEARER: qa-decisions-token
       T3_MOCK_BEARER: qa-t3-token-A
     volumes:
       - falkenwarte-test-data:/data
@@ -36,30 +32,6 @@ services:
       app:
         aliases:
           - falkenwarte.test
-
-  decisions-mock:
-    image: ${FALKENWARTE_MOCKS_IMAGE:-falkenwarte-mocks:local}
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: qa-mocks
-    profiles: [test]
-    command: ["node", "qa/mocks/decisions.mjs"]
-    environment:
-      PORT: "4310"
-      DECISIONS_MOCK_BEARER: qa-decisions-token
-    networks:
-      - app
-    healthcheck:
-      test:
-        - CMD
-        - node
-        - --input-type=module
-        - -e
-        - fetch('http://127.0.0.1:4310/__qa/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
-      interval: 2s
-      timeout: 2s
-      retries: 20
 
   t3-mock:
     image: ${FALKENWARTE_MOCKS_IMAGE:-falkenwarte-mocks:local}
@@ -101,8 +73,6 @@ services:
     depends_on:
       app:
         condition: service_healthy
-      decisions-mock:
-        condition: service_healthy
       t3-mock:
         condition: service_healthy
     environment:
@@ -116,7 +86,6 @@ services:
       FALKENWARTE_QA_RESULTS_DIR: /qa-results
       FALKENWARTE_PRIVATE_DIR: /run/falkenwarte-private
       FALKENWARTE_TEST_CLOCK_FILE: /qa-clock/business-time.json
-      QA_DECISIONS_MOCK_URL: http://decisions-mock:4310
       QA_T3_MOCK_URL: http://t3-mock:4311
     volumes:
       - ${QA_RESULTS_DIR:-./qa/results}:/qa-results

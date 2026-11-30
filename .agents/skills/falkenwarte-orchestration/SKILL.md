@@ -1,28 +1,30 @@
 ---
 name: falkenwarte-orchestration
-description: Diagnostiziere oder ändere den Falkenwarte-Code für Decisions-Intake, T3-Dispatch, Workflowphasen, eingefrorene Übergaben und den Ticketablauf.
+description: Diagnostiziere und ändere den Weg von einem ausdrücklich gestarteten Ticketauftrag über T3 bis zum Agentenergebnis.
 ---
 
-# Einen Ticketablauf untersuchen
+# Einen manuellen T3-Auftrag untersuchen
 
-## Ein technischer Eingang wartet
+## Ein Auftrag startet nicht oder erscheint doppelt
 
-Verfolge Intake-ID und Generation vom gespeicherten Eingang bis zum Hintergrundauftrag `intake.classify`. Vergleiche vor der Übernahme einer Decisions-Antwort die fixierte Ticketrevision und die Versionen von Taxonomie, Policy und Routing. Prüfe am Intake, ob Angaben des Melders fehlen, ein Eigentümer entscheiden muss oder der Provider nicht erreichbar war. Ein Workflowlabel wählt die Route. Startfreigaben werden gesondert geprüft. [IntakeHandler](../../../src/Classification/Application/IntakeHandler.php) · [Decisions-Ablauf](../../../docs/AI_DECISIONS.md) · [Intake-Browserfälle](../../../tests/e2e/tests/decisions-intake.spec.mjs)
+Verfolge Ticket-ID, Run-ID und Versuch durch den gespeicherten Dispatchauftrag. Vergleiche den Idempotenzschlüssel, den Snapshot und die OAuth-Generation `auth_epoch` mit dem T3-Journal. Wenn eine Antwort verloren ging, muss derselbe Startauftrag dieselbe Request-ID wiederverwenden. Bei einer geänderten OAuth-Generation muss Falkenwarte den alten Ausgang mit T3 abgleichen, statt einen neuen Start daraus abzuleiten. [RunHandler](../../../src/Orchestration/Application/RunHandler.php) · [T3-Bridge](../../../src/Orchestration/Infrastructure/T3McpBridge.php)
 
-## Ein Start fehlt oder erscheint doppelt
+## Eine Agentrolle verwendet ein anderes Ausführungsziel
 
-Lies den gespeicherten Dispatch-Request für den betroffenen Versuch. Vergleiche seine ID, den gespeicherten Payload und die OAuth-Generation `auth_epoch` mit dem T3-Journal. Wenn eine Antwort verloren ging, muss derselbe Versuch dieselbe Anfrage wiederverwenden. Ist der externe Ausgang nach einem OAuth-Wechsel unklar, muss der Abgleich ihn klären. Prüfe die tatsächlich gesendete Startnachricht auf Projekt-ID, Ticket-ID, Phase, Run-ID, Versuch und eingefrorene Ticketrevision. [RunHandler](../../../src/Orchestration/Application/RunHandler.php) · [T3-Bridge](../../../src/Orchestration/Infrastructure/T3McpBridge.php) · [Dispatch-Browsertests](../../../tests/e2e/tests/t3-orchestration.spec.mjs)
+Lies im Snapshot des Runs die gewählte Agentrolle, Providerinstanz und Modell-ID. Vergleiche Instanz-Slug und Modell mit der Auswahlliste aus derselben T3-Verbindung. Beim Projektstandard sendet Falkenwarte keine `modelSelection`. T3-Modelle und Providerparameter bleiben in T3 verwaltet. [T3-Integration](../../../docs/T3_INTEGRATION.md) · [Providerwahl](../../../docs/adr/0016.md)
 
-## Ein Auftrag verwendet eine andere Providerinstanz als erwartet
+## Ein Ergebnisbericht oder eine Nachweisübergabe fehlt
 
-Lies das Ausführungsziel im Snapshot des betroffenen Laufs. Beim Projektstandard lässt Falkenwarte `modelSelection` beim ersten Start weg. Bei einer direkten Instanzwahl müssen `instanceId` und `model` im gesendeten Request exakt dem T3-Slug und der Modell-ID aus der Rolle entsprechen. Vergleiche beide innerhalb derselben Verbindung. Beim Referenzthread stammen die Werte aus dem Feld `thread` der T3-Leseantwort. Der Browserfall mit zwei Instanzen desselben Treibers prüft die tatsächlich gesendeten Werte im Mockjournal. [Entscheidung zur Instanzwahl](../../../docs/adr/0016.md) · [Dispatch-Browsertests](../../../tests/e2e/tests/t3-orchestration.spec.mjs)
+Vergleiche T3-Threadstatus, Versuch, Aufgabenrevision und aktuellen Run-Bericht. Ein Agent liest Ticket, Kriterien und Links über `task_handoff_get`, prüft den aktuellen Run über `runs_get` und meldet das tatsächliche Ergebnis mit `runs_report_result`. Beim erneuten Versuch derselben MCP-Meldung bleiben Payload und Idempotenzschlüssel gleich.
 
-## Eine Übergabe fehlt oder ein Abschluss wirkt falsch
+Kriterienbestätigung, Runabschluss und Ticketstatus sind getrennte Änderungen. Der Agentenbericht ist keine vom Eigentümer bestätigte Prüfung. [MCP-Vertrag](../../../contracts/mcp-tools.json) · [Skill für Agents](../../../skills/falkenwarte/SKILL.md)
 
-Lies beim empfangenden Lauf dessen eingefrorenen Snapshot samt Quelllauf und Quellbericht. Für den externen Agenten liefert `task_handoff_get` mit `tasks.read` den Ticketkontext und mit `source_run_id` auch die übernommenen offenen Fragen. Zum Berichten liest der Agent die aktuelle Run-Version mit `runs_get` (`runs.read`) und reicht sie zusammen mit Versuch, Aufgabenrevision und Idempotenzschlüssel bei `runs_report_result` (`runs.report`) ein. Ein angenommener Bericht, der bestätigte Phasenabschluss und der Abschluss des Tickets sind getrennte Schritte. [MCP-Vertrag](../../../contracts/mcp-tools.json) · [Skill für den Agenten im Zielprojekt](../../../skills/falkenwarte/SKILL.md)
+## Ein Agent kann keinen Auftrag starten
 
-Die Eigentümeransicht nutzt `GET /api/v1/tasks/{task_id}/flow` (`task_flow_get`). Vergleiche die beim Start fixierte Workflowversion mit den gespeicherten `selected_transitions`. `branch_history_status` zeigt die Vollständigkeit der Aufzeichnung. Bei `not_recorded` und `selected_transitions: null` ist die damalige Auswahl unbekannt. Zeige weiterhin belegte Runs, Berichte und Übergaben. Eine mögliche Kante in der Definition belegt keinen tatsächlichen Übergang. [OpenAPI](../../../contracts/openapi.yaml) · [TaskFlowHandler](../../../src/Orchestration/Application/TaskFlowHandler.php)
+Das ist beabsichtigt. Nur der Eigentümer kann aus dem Ticket einen T3-Auftrag starten. Für einen Agentenaccess-Token gibt es keine MCP-Berechtigung zum Dispatch. Prüfe die Owner-Session, CSRF-Antwort, Rolle, Projektbindung und T3-Verbindung der Startoperation. [OpenAPI](../../../contracts/openapi.yaml)
 
-Reproduziere Phasenwechsel, Reparaturlimit und Review-Übergabe über die öffentlichen Schnittstellen. Die vorhandenen Playwright-Fälle verwenden einen zustandsbehafteten T3-Mock und melden Ergebnisse an Falkenwartes echten MCP-Einstieg. Für den isolierten Lauf verwende `make e2e`. [Übergabe-Browsertests](../../../tests/e2e/tests/workflow-handoff.spec.mjs)
+## Ein Lauf bleibt nach einer Wiederherstellung ungeklärt
 
-Bei vermutetem Datenverlust nach einem Upgrade lege den Fall mit der betroffenen Vorversion über die öffentliche API in einem eigenen QA-Projekt an. Sichere Run-IDs, Report-IDs und die eingefrorene Übergabe. Starte das neue Image auf demselben Datenvolume ohne Fixture-Reset und vergleiche diese Daten im Ticketablauf. So lässt sich ein verlorener Bericht von einer früher nie gespeicherten Übergangsauswahl unterscheiden.
+Vergleiche die wiederhergestellten Run-IDs und Versuche mit dem externen T3-Inventar. SQLite kann den Zustand eines externen Threads nicht ändern. Sperre bei einem unklaren Startausgang einen möglichen parallelen Start, bis die Eigentümerprüfung den Zustand klärt.
+
+Reproduziere den beobachtbaren Auftrag über Browser und HTTP/MCP mit einem zustandsbehafteten T3-Mock. Für isolierte Fälle verwende `make e2e`. [T3-Lauf-Browsertests](../../../tests/e2e/tests/t3-orchestration.spec.mjs) · [QA-Skill](../falkenwarte-qa/SKILL.md)

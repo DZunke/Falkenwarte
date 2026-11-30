@@ -1,519 +1,1148 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Play, RefreshCw, Send, ShieldCheck, Square, Workflow as WorkflowIcon } from 'lucide-react'
+import { ExternalLink, Play, RefreshCw, Send, Square, UserRound } from 'lucide-react'
 import type { components } from '@/generated/api'
 import { api, formatError, mutationParams, request, type Project, type Task } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 
 type Run = components['schemas']['Run']
-type RunAttempt = components['schemas']['RunAttempt']
-type RunState = components['schemas']['RunState']
-type Workflow = components['schemas']['Workflow']
-type WorkflowInstance = components['schemas']['WorkflowInstance']
-type Approval = components['schemas']['Approval']
-type RunResultReport = components['schemas']['RunResultReport']
+type Report = components['schemas']['RunResultReport']
+type AgentProfile = components['schemas']['AgentProfile']
 
-const activeRunStates = new Set<RunState>(['queued', 'dispatching', 'running', 'waiting_input', 'auth_blocked', 'reconciling', 'cancel_requested', 'result_reported', 'verifying'])
-const terminalRunStates = new Set<RunState>(['succeeded', 'failed', 'cancelled', 'abandoned'])
-const activeWorkflowStates = new Set<WorkflowInstance['state']>(['queued', 'running', 'paused'])
+type TaskExecutionProps = {
+  task: Task
+  project: Project
+  onChanged: () => Promise<void>
+}
 
-const runStateNames: Record<RunState, string> = {
-  queued: 'Warteschlange',
-  dispatching: 'Start wird übertragen',
+const activeStates = new Set([
+  'queued',
+  'dispatching',
+  'running',
+  'waiting_input',
+  'auth_blocked',
+  'reconciling',
+  'cancel_requested',
+  'result_reported',
+  'verifying',
+])
+
+const cancellableStates = new Set([
+  'queued',
+  'dispatching',
+  'running',
+  'waiting_input',
+  'auth_blocked',
+  'reconciling',
+  'cancel_requested',
+])
+
+const stateNames: Record<string, string> = {
+  queued: 'Wartet auf Start',
+  dispatching: 'Wird an T3 übertragen',
   running: 'Läuft in T3',
-  waiting_input: 'Wartet auf eine Antwort',
-  auth_blocked: 'T3-Anmeldung fehlt',
+  waiting_input: 'Wartet auf Antwort',
+  auth_blocked: 'T3-Zugang benötigt',
   reconciling: 'T3-Status wird abgeglichen',
   cancel_requested: 'Abbruch angefordert',
   result_reported: 'Ergebnis gemeldet',
-  verifying: 'Phasenabschluss wird geprüft',
-  succeeded: 'Phase abgeschlossen',
-  failed: 'Fehlgeschlagen',
-  cancelled: 'Abgebrochen',
-  abandoned: 'Lokal aufgegeben',
-}
-
-const workflowStateNames: Record<WorkflowInstance['state'], string> = {
-  queued: 'Wartet auf Start',
-  running: 'Läuft',
-  paused: 'Pausiert',
+  verifying: 'Agentenbericht wird abgeglichen',
   succeeded: 'Abgeschlossen',
   failed: 'Fehlgeschlagen',
   cancelled: 'Abgebrochen',
+  abandoned: 'Aufgegeben',
 }
 
-const reportOutcomeNames: Record<RunResultReport['outcome'], string> = {
+const outcomeNames: Record<Report['outcome'], string> = {
   reported_success: 'Erfolg gemeldet',
   needs_changes: 'Änderungen nötig',
   blocked: 'Blockiert',
   failed: 'Fehlgeschlagen',
 }
 
-function runIsActive(run: Run): boolean {
-  return activeRunStates.has(run.state)
+const statusNames: Record<string, string> = {
+  backlog: 'Backlog',
+  ready: 'Bereit',
+  active: 'In Arbeit',
+  review: 'Review',
+  done: 'Erledigt',
+  cancelled: 'Abgebrochen',
 }
 
-function runSource(target: Run['snapshot']['execution_target']): string {
-  switch (target.mode) {
-    case 't3_provider_instance':
-      return `T3-Providerinstanz ${target.provider_instance_id} · ${target.model}`
-    case 't3_reference_thread':
-      return `T3-Referenzthread ${target.reference_thread_id}`
-    case 't3_project_default':
-      return 'T3-Projektstandard'
-  }
-}
-
-function attemptReference(label: string, value: string | null) {
-  if (!value) return null
-  return <p key={label} className="break-all text-xs text-muted-foreground">{label}: {value}</p>
-}
-
-export default function TaskExecution({ task, project, onChanged, onOpenDecisions }: { task: Task; project: Project; onChanged: () => Promise<void>; onOpenDecisions: () => void }) {
+export default function TaskExecution({ task, project, onChanged }: TaskExecutionProps) {
   const queryClient = useQueryClient()
-  const [selectedProfileId, setSelectedProfileId] = useState('')
-  const [selectedStageId, setSelectedStageId] = useState('task')
-  const [selectedWorkflowKey, setSelectedWorkflowKey] = useState('')
+  const [selectedProfileId, setSelectedProfileId] = useState(task.agent_profile_id ?? '')
   const [selectedRunId, setSelectedRunId] = useState('')
-  const [selectedInstanceId, setSelectedInstanceId] = useState('')
+  const [actionError, setActionError] = useState('')
   const [actionReason, setActionReason] = useState('')
   const [message, setMessage] = useState('')
   const [answerValues, setAnswerValues] = useState<Record<string, string[]>>({})
   const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({})
-  const [approvalKind, setApprovalKind] = useState<'review' | 'completion'>('review')
-  const [approvalRequestReason, setApprovalRequestReason] = useState('')
-  const [actionError, setActionError] = useState('')
 
   const runsQuery = useQuery({
     queryKey: ['task-runs', project.id, task.id],
-    queryFn: () => request(api.GET('/runs', { params: { query: { project_id: project.id, task_id: task.id, limit: 100 } } })),
-    refetchInterval: (query) => query.state.data?.items.some(runIsActive) ? 3000 : false,
+    queryFn: () =>
+      request(
+        api.GET('/runs', {
+          params: { query: { project_id: project.id, task_id: task.id, limit: 100 } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((run) => activeStates.has(run.state)) ? 4000 : false,
   })
+
+  const projectRunsQuery = useQuery({
+    queryKey: ['project-runs', project.id],
+    queryFn: () =>
+      request(
+        api.GET('/runs', {
+          params: { query: { project_id: project.id, limit: 100 } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data?.items.some((run) => activeStates.has(run.state)) ? 4000 : false,
+  })
+
   const profilesQuery = useQuery({
     queryKey: ['execution-profiles', project.id],
-    queryFn: () => request(api.GET('/agent-profiles', { params: { query: { project_id: project.id, limit: 100 } } })),
+    queryFn: () =>
+      request(
+        api.GET('/agent-profiles', {
+          params: { query: { project_id: project.id, limit: 100 } },
+        }),
+      ),
   })
-  const projectBindingQuery = useQuery({
+
+  const bindingQuery = useQuery({
     queryKey: ['project-binding', project.id],
     queryFn: async () => {
-      const response = await api.GET('/projects/{project_id}/binding', { params: { path: { project_id: project.id } } })
+      const response = await api.GET('/projects/{project_id}/binding', {
+        params: { path: { project_id: project.id } },
+      })
       if (response.response.status === 404) return null
       return request(Promise.resolve(response))
     },
   })
-  const workflowsQuery = useQuery({
-    queryKey: ['execution-workflows', project.id],
-    queryFn: () => request(api.GET('/workflows', { params: { query: { project_id: project.id, enabled: true, limit: 100 } } })),
-  })
-  const routingQuery = useQuery({
-    queryKey: ['execution-routing', project.id],
-    queryFn: () => request(api.GET('/projects/{project_id}/routing-rules', { params: { path: { project_id: project.id } } })),
-  })
-  const workflowInstancesQuery = useQuery({
-    queryKey: ['task-workflow-instances', project.id, task.id],
-    queryFn: () => request(api.GET('/workflow-instances', { params: { query: { project_id: project.id, task_id: task.id, limit: 100 } } })),
-    refetchInterval: (query) => query.state.data?.items.some((instance) => activeWorkflowStates.has(instance.state)) ? 3000 : false,
-  })
 
-  const profileCandidates = profilesQuery.data?.items ?? []
-  const projectProfiles = profileCandidates.filter((profile) => profile.all_projects === true || profile.allowed_project_ids.includes(project.id))
-  const projectBinding = projectBindingQuery.data?.active ? projectBindingQuery.data : null
-  const profiles = projectBinding
-    ? projectProfiles.filter((profile) => profile.connection_id === projectBinding.connection_id)
-    : []
-  const hasConnectionMismatch = Boolean(projectBinding && projectProfiles.some((profile) => profile.connection_id !== projectBinding.connection_id))
-  const workflows = useMemo<Workflow[]>(
-    () => workflowsQuery.data?.items.filter((workflow) => workflow.enabled && (workflow.project_id === null || workflow.project_id === project.id)) ?? [],
-    [project.id, workflowsQuery.data],
+  useEffect(() => {
+    setSelectedProfileId(task.agent_profile_id ?? '')
+  }, [task.agent_profile_id])
+
+  const binding = bindingQuery.data?.active ? bindingQuery.data : null
+  const profiles = (profilesQuery.data?.items ?? []).filter(
+    (profile) =>
+      (profile.all_projects || profile.allowed_project_ids.includes(project.id)) &&
+      (!binding || profile.connection_id === binding.connection_id),
   )
-  const route = task.workflow_label_id
-    ? routingQuery.data?.rules.find((rule) => rule.workflow_label_id === task.workflow_label_id)
-    : undefined
-  const routedWorkflowRequired = Boolean(task.workflow_label_id)
-  const routingUnavailable = routedWorkflowRequired && !routingQuery.isSuccess
-  const routedWorkflowMissing = routedWorkflowRequired && routingQuery.isSuccess && !route
-  const routedWorkflowQuery = useQuery({
-    queryKey: ['routed-workflow', route?.workflow_id, route?.workflow_definition_version],
-    enabled: Boolean(route),
-    queryFn: () => request(api.GET('/workflows/{workflow_id}/versions/{definition_version}', {
-      params: { path: { workflow_id: route!.workflow_id, definition_version: route!.workflow_definition_version } },
-    })),
+  const assignedProfile = profiles.find((profile) => profile.id === task.agent_profile_id)
+  const selectedProfile = profiles.find((profile) => profile.id === selectedProfileId)
+
+  const targetInventoryQuery = useQuery({
+    queryKey: ['execution-provider-inventory', selectedProfile?.connection_id],
+    enabled: selectedProfile?.execution_target.mode === 't3_provider_instance',
+    queryFn: () =>
+      request(
+        api.GET('/connections/{connection_id}/providers', {
+          params: { path: { connection_id: selectedProfile!.connection_id }, query: {} },
+        }),
+      ),
   })
-  const workflowOptions = useMemo(() => {
-    const options = [...workflows]
-    const routed = routedWorkflowQuery.data
-    if (routed && !options.some((item) => item.id === routed.id && item.definition_version === routed.definition_version)) {
-      options.push(routed)
-    }
-    return options
-  }, [routedWorkflowQuery.data, workflows])
 
-  useEffect(() => {
-    if (route) {
-      setSelectedWorkflowKey(`${route.workflow_id}:${route.workflow_definition_version}`)
-      return
-    }
-    if (!selectedWorkflowKey && workflowOptions.length > 0) {
-      const first = workflowOptions[0]
-      setSelectedWorkflowKey(`${first.id}:${first.definition_version}`)
-    }
-  }, [route, selectedWorkflowKey, workflowOptions])
-
-  const selectedWorkflow = workflowOptions.find((workflow) => `${workflow.id}:${workflow.definition_version}` === selectedWorkflowKey)
-  const workflowHasUnavailableProfile = Boolean(selectedWorkflow?.stages.some((stage) => stage.agent_profile_id && !profiles.some((profile) => profile.id === stage.agent_profile_id)))
-  const selectedStage = selectedWorkflow?.stages.find((stage) => stage.id === selectedStageId)
-  const profilesForStage = selectedStage?.agent_profile_id
-    ? profiles.filter((profile) => profile.id === selectedStage.agent_profile_id)
-    : profiles
-  const selectedProfile = profilesForStage.find((profile) => profile.id === selectedProfileId)
-
-  useEffect(() => {
-    if (selectedStage?.agent_profile_id) {
-      setSelectedProfileId(selectedStage.agent_profile_id)
-      return
-    }
-    if (selectedProfileId && profiles.some((profile) => profile.id === selectedProfileId)) return
-    const preferred = profiles.find((profile) => profile.id === task.agent_profile_id && profile.enabled)
-      ?? profiles.find((profile) => profile.enabled && profile.configuration_valid)
-    if (preferred) setSelectedProfileId(preferred.id)
-  }, [profiles, selectedProfileId, selectedStage?.agent_profile_id, task.agent_profile_id])
-
-  useEffect(() => {
-    if (!selectedWorkflow || selectedWorkflow.stages.length === 0) return
-    if (!selectedWorkflow.stages.some((stage) => stage.id === selectedStageId)) {
-      setSelectedStageId(selectedWorkflow.stages[0].id)
-    }
-  }, [selectedStageId, selectedWorkflow])
-
+  const canAssign = Boolean(
+    selectedProfile && selectedProfile.enabled && selectedProfile.configuration_valid,
+  )
+  const canStartProfile = Boolean(
+    assignedProfile && assignedProfile.enabled && assignedProfile.configuration_valid,
+  )
+  const assignmentIsSaved = selectedProfileId === (task.agent_profile_id ?? '')
+  const statusAllowsStart = ['ready', 'active', 'review'].includes(task.status_category)
   const runs = runsQuery.data?.items ?? []
+  const activeTicketRun = runs.find((run) => activeStates.has(run.state))
+  const activeProjectRun =
+    projectRunsQuery.data?.items.find((run) => activeStates.has(run.state)) ?? activeTicketRun
+  const hasConnectionMismatch = Boolean(
+    binding &&
+      profilesQuery.data?.items.some(
+        (profile) =>
+          (profile.all_projects || profile.allowed_project_ids.includes(project.id)) &&
+          profile.connection_id !== binding.connection_id,
+      ),
+  )
+
   useEffect(() => {
-    if (!selectedRunId && runs.length > 0) setSelectedRunId(runs[0].id)
+    if (runs.length > 0 && (!selectedRunId || !runs.some((run) => run.id === selectedRunId))) {
+      setSelectedRunId(runs[0].id)
+    }
   }, [runs, selectedRunId])
-  const selectedRunSummary = runs.find((run) => run.id === selectedRunId) ?? runs[0]
+
+  const selectedSummary = runs.find((run) => run.id === selectedRunId)
   const runQuery = useQuery({
-    queryKey: ['run', selectedRunSummary?.id],
-    enabled: Boolean(selectedRunSummary?.id),
-    queryFn: () => request(api.GET('/runs/{run_id}', { params: { path: { run_id: selectedRunSummary!.id } } })),
-    refetchInterval: (query) => query.state.data && runIsActive(query.state.data) ? 3000 : false,
+    queryKey: ['run', selectedSummary?.id],
+    enabled: Boolean(selectedSummary),
+    queryFn: () =>
+      request(
+        api.GET('/runs/{run_id}', {
+          params: { path: { run_id: selectedSummary!.id } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data && activeStates.has(query.state.data.state) ? 3000 : false,
   })
-  const selectedRun = runQuery.data ?? selectedRunSummary
+
+  const selectedRun = runQuery.data ?? selectedSummary
   const reportQueries = useQueries({
-    queries: selectedRun ? selectedRun.report_ids.map((reportId) => ({
-      queryKey: ['run-report', selectedRun.id, reportId],
-      queryFn: () => request(api.GET('/runs/{run_id}/result-reports/{report_id}', {
-        params: { path: { run_id: selectedRun.id, report_id: reportId } },
-      })),
-    })) : [],
+    queries: selectedRun
+      ? selectedRun.report_ids.map((reportId) => ({
+          queryKey: ['run-report', selectedRun.id, reportId],
+          queryFn: () =>
+            request(
+              api.GET('/runs/{run_id}/result-reports/{report_id}', {
+                params: { path: { run_id: selectedRun.id, report_id: reportId } },
+              }),
+            ),
+        }))
+      : [],
   })
-  const reports = reportQueries.flatMap((query) => query.data ? [query.data] : [])
-  const approvalsQuery = useQuery({
-    queryKey: ['run-approvals', project.id, selectedRun?.id],
-    enabled: Boolean(selectedRun?.id),
-    queryFn: () => request(api.GET('/approvals', { params: { query: { project_id: project.id, run_id: selectedRun!.id, limit: 100 } } })),
-  })
-  const approvals = approvalsQuery.data?.items ?? []
-
-  const instances = workflowInstancesQuery.data?.items ?? []
-  useEffect(() => {
-    if (!selectedInstanceId && instances.length > 0) setSelectedInstanceId(instances[0].id)
-  }, [instances, selectedInstanceId])
-  const selectedInstanceSummary = instances.find((instance) => instance.id === selectedInstanceId) ?? instances[0]
-  const instanceQuery = useQuery({
-    queryKey: ['workflow-instance', selectedInstanceSummary?.id],
-    enabled: Boolean(selectedInstanceSummary?.id),
-    queryFn: () => request(api.GET('/workflow-instances/{instance_id}', { params: { path: { instance_id: selectedInstanceSummary!.id } } })),
-    refetchInterval: (query) => query.state.data && activeWorkflowStates.has(query.state.data.state) ? 3000 : false,
-  })
-  const selectedInstance = instanceQuery.data ?? selectedInstanceSummary
-
-  const constraints = [
-    ...(project.archived ? ['Das Projekt ist archiviert; neue Aufträge sind gesperrt.'] : []),
-    ...(task.blocked ? [`Die Aufgabe ist blockiert${task.blocker_reason ? `: ${task.blocker_reason}` : '.'}`] : []),
-    ...(task.human_attention.required ? [`Eine menschliche Entscheidung ist offen: ${task.human_attention.reasons.join(', ')}.`] : []),
-    ...(task.classification_required && task.intake_outcome !== 'ready' ? ['Die Eingangsklassifikation ist für diese Ticketrevision noch nicht bereit.'] : []),
-    ...(!['ready', 'active', 'review'].includes(task.status_category) ? ['Verschiebe das Ticket zuerst in einen bearbeitbaren Status.'] : []),
-  ]
-  const stageProfileMismatch = Boolean(selectedStage?.agent_profile_id && selectedProfileId !== selectedStage.agent_profile_id)
-  const startBlocked = constraints.length > 0
-  const canRequestRun = !startBlocked && Boolean(selectedProfile?.enabled && selectedProfile.configuration_valid) && !stageProfileMismatch && Boolean(selectedStageId.trim())
-  const routedWorkflowMismatch = Boolean(route && selectedWorkflow && (selectedWorkflow.id !== route.workflow_id || selectedWorkflow.definition_version !== route.workflow_definition_version))
-  const workflowCanStart = !startBlocked
-    && !routingUnavailable
-    && !routedWorkflowMissing
-    && !workflowHasUnavailableProfile
-    && (!route || routedWorkflowQuery.isSuccess)
-    && Boolean(selectedWorkflow?.enabled && selectedWorkflow.stages.length > 0)
-    && !routedWorkflowMismatch
+  const reports = reportQueries.flatMap((query) => (query.data ? [query.data] : []))
 
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['task-runs', project.id, task.id] }),
+      queryClient.invalidateQueries({ queryKey: ['project-runs', project.id] }),
       queryClient.invalidateQueries({ queryKey: ['run'] }),
       queryClient.invalidateQueries({ queryKey: ['run-report'] }),
-      queryClient.invalidateQueries({ queryKey: ['run-approvals', project.id] }),
-      queryClient.invalidateQueries({ queryKey: ['task-approvals', task.id] }),
-      queryClient.invalidateQueries({ queryKey: ['task-workflow-instances', project.id, task.id] }),
-      queryClient.invalidateQueries({ queryKey: ['workflow-instance'] }),
+      queryClient.invalidateQueries({ queryKey: ['task', task.id] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
     ])
     await onChanged()
   }
-  const fail = async (error: unknown) => {
+
+  const failed = async (error: unknown) => {
     setActionError(formatError(error))
     await refresh()
   }
 
-  const startRun = useMutation({
-    mutationFn: async () => {
-      if (!selectedProfile || !canRequestRun) throw new Error('Wähle ein startbereites Rollenprofil und löse die angezeigten Einschränkungen auf.')
-      return request(api.POST('/tasks/{task_id}/runs', {
-        params: { path: { task_id: task.id }, ...mutationParams(task.version) },
-        body: { agent_profile_id: selectedProfile.id, stage: selectedStageId.trim(), task_revision: task.version },
-      }))
+  const assignProfile = useMutation({
+    mutationFn: () => {
+      if (!selectedProfile || !canAssign) {
+        throw new Error('Wähle eine startbereite Agentrolle für dieses Projekt aus.')
+      }
+      return request(
+        api.POST('/tasks/{task_id}/assignment', {
+          params: { path: { task_id: task.id }, ...mutationParams(task.version) },
+          body: { agent_profile_id: selectedProfile.id, requested_role: null },
+        }),
+      )
     },
-    onSuccess: async (accepted) => {
+    onSuccess: async () => {
       setActionError('')
-      if (accepted.run_id) setSelectedRunId(accepted.run_id)
       await refresh()
     },
-    onError: fail,
+    onError: failed,
   })
-  const startWorkflow = useMutation({
-    mutationFn: async () => {
-      if (!selectedWorkflow || !workflowCanStart) throw new Error('Wähle einen aktiven Workflow, der für dieses Projekt freigegeben ist.')
-      return request(api.POST('/tasks/{task_id}/workflow-instances', {
-        params: { path: { task_id: task.id }, ...mutationParams(task.version) },
-        body: { workflow_id: selectedWorkflow.id, definition_version: selectedWorkflow.definition_version, task_revision: task.version },
-      }))
+
+  const startRun = useMutation({
+    mutationFn: () => {
+      if (
+        !canStartProfile ||
+        !assignmentIsSaved ||
+        !assignedProfile ||
+        !binding ||
+        project.archived ||
+        task.blocked ||
+        !statusAllowsStart ||
+        activeProjectRun ||
+        projectRunsQuery.isPending ||
+        projectRunsQuery.isError ||
+        runsQuery.isPending
+      ) {
+        throw new Error(
+          'Speichere die Zuordnung, prüfe Projektbindung und Ticketstatus und warte, bis kein anderer T3-Auftrag im Projekt läuft.',
+        )
+      }
+      return request(
+        api.POST('/tasks/{task_id}/runs', {
+          params: { path: { task_id: task.id }, ...mutationParams(task.version) },
+          body: { agent_profile_id: assignedProfile.id, task_revision: task.version },
+        }),
+      )
     },
-    onSuccess: async (accepted) => {
+    onSuccess: async () => {
       setActionError('')
-      if (accepted.resource?.resource_type === 'workflow_instance') setSelectedInstanceId(accepted.resource.id)
+      setSelectedRunId('')
       await refresh()
     },
-    onError: fail,
+    onError: failed,
   })
 
   const cancelRun = useMutation({
-    mutationFn: async () => {
-      if (!selectedRun || !actionReason.trim()) throw new Error('Gib einen Grund für den Abbruch an.')
-      return request(api.POST('/runs/{run_id}/cancel', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: { reason: actionReason.trim(), scope: 'run' },
-      }))
+    mutationFn: () => {
+      if (!selectedRun || !actionReason.trim()) {
+        throw new Error('Gib einen Grund für den Abbruch an.')
+      }
+      return request(
+        api.POST('/runs/{run_id}/cancel', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body: { reason: actionReason.trim(), scope: 'run' },
+        }),
+      )
     },
-    onSuccess: async () => { setActionError(''); await refresh() },
-    onError: fail,
+    onSuccess: async () => {
+      setActionError('')
+      await refresh()
+    },
+    onError: failed,
   })
+
   const reconcileRun = useMutation({
-    mutationFn: async () => {
-      if (!selectedRun) throw new Error('Wähle zuerst einen Lauf aus.')
-      return request(api.POST('/runs/{run_id}/reconcile', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: actionReason.trim() ? { reason: actionReason.trim() } : {},
-      }))
+    mutationFn: () => {
+      if (!selectedRun) throw new Error('Wähle zuerst einen Auftrag aus.')
+      return request(
+        api.POST('/runs/{run_id}/reconcile', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body: actionReason.trim() ? { reason: actionReason.trim() } : {},
+        }),
+      )
     },
-    onSuccess: async () => { setActionError(''); await refresh() },
-    onError: fail,
+    onSuccess: async () => {
+      setActionError('')
+      await refresh()
+    },
+    onError: failed,
   })
+
   const abandonRun = useMutation({
-    mutationFn: async () => {
-      if (!selectedRun || !actionReason.trim()) throw new Error('Gib einen Grund für das lokale Aufgeben an.')
-      return request(api.POST('/runs/{run_id}/abandon', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: { reason: actionReason.trim() },
-      }))
+    mutationFn: () => {
+      if (!selectedRun || !actionReason.trim()) {
+        throw new Error('Gib einen Grund für das lokale Aufgeben an.')
+      }
+      return request(
+        api.POST('/runs/{run_id}/abandon', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body: { reason: actionReason.trim() },
+        }),
+      )
     },
-    onSuccess: async () => { setActionError(''); await refresh() },
-    onError: fail,
+    onSuccess: async () => {
+      setActionError('')
+      await refresh()
+    },
+    onError: failed,
   })
+
   const submitInput = useMutation({
-    mutationFn: async () => {
-      if (!selectedRun) throw new Error('Wähle zuerst einen Lauf aus.')
+    mutationFn: () => {
+      if (!selectedRun) throw new Error('Wähle zuerst einen Auftrag aus.')
+
       const pending = selectedRun.pending_input
       let body: components['schemas']['RunInput']
+
       if (pending?.kind === 'question' && pending.answerable_via_api) {
         body = {
           type: 'answer_question',
           request_id: pending.id,
           answers: pending.questions.map((question) => ({
             question_id: question.id,
-            values: [...(answerValues[question.id] ?? []), ...(customAnswers[question.id]?.trim() ? [customAnswers[question.id].trim()] : [])],
+            values: [
+              ...(answerValues[question.id] ?? []),
+              ...(customAnswers[question.id]?.trim() ? [customAnswers[question.id].trim()] : []),
+            ],
           })),
         }
-        if (pending.questions.some((question) => !(answerValues[question.id]?.length || customAnswers[question.id]?.trim()))) {
+
+        if (
+          pending.questions.some(
+            (question) =>
+              !(answerValues[question.id]?.length || customAnswers[question.id]?.trim()),
+          )
+        ) {
           throw new Error('Beantworte jede offene Frage, bevor du sie sendest.')
         }
       } else {
         if (!message.trim()) throw new Error('Gib eine Nachricht ein, bevor du sie sendest.')
         body = { type: 'message', message: message.trim() }
       }
-      return request(api.POST('/runs/{run_id}/input', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body,
-      }))
+
+      return request(
+        api.POST('/runs/{run_id}/input', {
+          params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
+          body,
+        }),
+      )
     },
-    onSuccess: async () => { setActionError(''); setMessage(''); setAnswerValues({}); setCustomAnswers({}); await refresh() },
-    onError: fail,
-  })
-  const controlWorkflow = useMutation({
-    mutationFn: async (action: 'pause' | 'resume' | 'cancel') => {
-      if (!selectedInstance) throw new Error('Wähle zuerst einen Workflow aus.')
-      if (!actionReason.trim()) throw new Error('Gib eine Begründung für die Workflowsteuerung an.')
-      return request(api.POST('/workflow-instances/{instance_id}/control', {
-        params: { path: { instance_id: selectedInstance.id }, ...mutationParams(selectedInstance.version) },
-        body: { action, reason: actionReason.trim() },
-      }))
+    onSuccess: async () => {
+      setActionError('')
+      setMessage('')
+      setAnswerValues({})
+      setCustomAnswers({})
+      await refresh()
     },
-    onSuccess: async () => { setActionError(''); await refresh() },
-    onError: fail,
+    onError: failed,
   })
-  const requestApproval = useMutation({
-    mutationFn: async () => {
-      if (!selectedRun?.result_digest || !canRequestApproval) throw new Error('Für die aktuelle Aufgabenrevision liegt kein passender Ergebnisbericht vor.')
-      return request(api.POST('/runs/{run_id}/approvals', {
-        params: { path: { run_id: selectedRun.id }, ...mutationParams(selectedRun.version) },
-        body: { kind: approvalKind, result_digest: selectedRun.result_digest, ...(approvalRequestReason.trim() ? { reason: approvalRequestReason.trim() } : {}) },
-      }))
-    },
-    onSuccess: async () => { setActionError(''); setApprovalRequestReason(''); await refresh() },
-    onError: fail,
-  })
+
+  const profileStatus = (profile: AgentProfile) => {
+    if (!profile.enabled) return 'Deaktiviert'
+    if (!profile.configuration_valid) return 'Nicht startbereit'
+    return 'Startbereit'
+  }
+
+  const selectedTarget = selectedProfile?.execution_target
+  const provider =
+    selectedTarget?.mode === 't3_provider_instance'
+      ? targetInventoryQuery.data?.providers.find(
+          (item) => item.provider_instance_id === selectedTarget.provider_instance_id,
+        )
+      : undefined
+
+  let targetSummary = ''
+  if (selectedTarget?.mode === 't3_project_default') {
+    targetSummary = 'T3-Projektstandard'
+  } else if (selectedTarget?.mode === 't3_reference_thread') {
+    targetSummary = `Referenzthread ${selectedTarget.reference_thread_id}`
+  } else if (selectedTarget?.mode === 't3_provider_instance') {
+    const providerName = provider?.display_name?.trim() || selectedTarget.provider_instance_id
+    const reasoning = selectedTarget.reasoning?.value ?? 'T3-Standard'
+    targetSummary = `${providerName} · ${selectedTarget.model} · Reasoning ${reasoning}`
+  }
+
   const pendingInput = selectedRun?.pending_input
   const isQuestionAnswer = pendingInput?.kind === 'question' && pendingInput.answerable_via_api
   const canSendInput = Boolean(
-    selectedRun
-      && ['waiting_input', 'running'].includes(selectedRun.state)
-      && pendingInput?.kind !== 'permission'
-      && pendingInput?.kind !== 'workflow_decision'
-      && !(pendingInput?.kind === 'question' && !pendingInput.answerable_via_api),
+    selectedRun &&
+      ['waiting_input', 'running'].includes(selectedRun.state) &&
+      pendingInput?.kind !== 'permission' &&
+      !(pendingInput?.kind === 'question' && !pendingInput.answerable_via_api),
   )
-  const reportsForCurrentAttempt = reports.filter((report) => selectedRun && report.attempt_no === selectedRun.attempt_no)
-  const currentReport = reportsForCurrentAttempt.find((report) => report.accepted_for_reconciliation && report.task_revision === task.version)
-  const approvalAlreadyOpen = approvals.some((approval) => approval.status === 'pending' && approval.kind === approvalKind && approval.result_digest === selectedRun?.result_digest)
-  const canRequestApproval = Boolean(selectedRun?.result_digest && currentReport && ['result_reported', 'verifying', 'succeeded'].includes(selectedRun.state) && !approvalAlreadyOpen)
-  const hasPendingApproval = task.human_attention.reasons.includes('approval_pending') || approvals.some((approval) => approval.status === 'pending')
+  const inputDelivery = selectedRun?.latest_input_delivery
+  const inputDeliveryFailed = inputDelivery?.status === 'failed'
+  const needsT3Reconcile = Boolean(
+    selectedRun &&
+      ['auth_blocked', 'reconciling', 'cancel_requested', 'dispatching'].includes(
+        selectedRun.state,
+      ),
+  )
+  const canCancelRun = Boolean(selectedRun && cancellableStates.has(selectedRun.state))
+  const hasCurrentReport = Boolean(
+    selectedRun &&
+      reports.some(
+        (report) =>
+          report.attempt_no === selectedRun.attempt_no && report.task_revision === task.version,
+      ),
+  )
+  const lastAttempt = selectedRun?.attempts.at(-1)
+  const canAbandonTerminalRun = Boolean(
+    selectedRun &&
+      ['result_reported', 'verifying'].includes(selectedRun.state) &&
+      lastAttempt?.ended_at &&
+      !hasCurrentReport &&
+      reportQueries.every((query) => query.isSuccess),
+  )
+  const canAbandonRun = needsT3Reconcile || canAbandonTerminalRun
 
-  const profileStatus = (profile: components['schemas']['AgentProfile']) => !profile.enabled ? 'Deaktiviert' : !profile.configuration_valid ? 'Nicht startbereit' : 'Startbereit'
-  const selectedWorkflowStage = selectedWorkflow?.stages.find((stage) => stage.id === selectedStageId)
+  const profileNameForRun = (run: Run) =>
+    profilesQuery.data?.items.find((profile) => profile.id === run.snapshot.agent_profile_id)
+      ?.name ?? run.snapshot.agent_profile_id
+
+  const reportsLoading = runQuery.isPending || reportQueries.some((query) => query.isPending)
 
   return (
     <div className="space-y-5 pb-6">
-      {actionError && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{actionError}</div>}
-      {(runsQuery.isError || profilesQuery.isError || projectBindingQuery.isError || workflowsQuery.isError || routingQuery.isError || workflowInstancesQuery.isError) && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{formatError(runsQuery.error ?? profilesQuery.error ?? projectBindingQuery.error ?? workflowsQuery.error ?? routingQuery.error ?? workflowInstancesQuery.error)}</div>}
+      {actionError && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          {actionError}
+        </p>
+      )}
 
-      <section className="space-y-3 rounded-lg border p-4">
-        <div><h3 className="text-sm font-semibold">Startbedingungen</h3><p className="mt-1 text-xs text-muted-foreground">Falkenwarte prüft Ticketstand, Rolle, T3-Verbindung und freien Ausführungsplatz erneut beim Start.</p></div>
-        {constraints.length > 0 ? <ul className="list-disc space-y-1 pl-5 text-sm text-amber-900">{constraints.map((constraint) => <li key={constraint}>{constraint}</li>)}</ul> : <p className="text-sm text-muted-foreground">Für Ticket und Projekt sind keine bekannten Startblockaden offen.</p>}
-        {hasPendingApproval && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-amber-50 p-3"><p className="text-sm text-amber-950">Eine Ergebnismeldung wartet auf deine fachliche Entscheidung.</p><Button size="sm" variant="outline" onClick={onOpenDecisions}><ShieldCheck />Entscheidung öffnen</Button></div>}
-        <p className="text-xs text-muted-foreground">Ein Phasenlauf schließt das Ticket nicht automatisch ab. Berichte bleiben Agentenmeldungen; Ticketkriterien und Projektabschlussregeln gelten unabhängig davon.</p>
+      {(profilesQuery.isError || bindingQuery.isError || runsQuery.isError) && (
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+        >
+          {formatError(profilesQuery.error ?? bindingQuery.error ?? runsQuery.error)}
+        </p>
+      )}
+
+      <section className="space-y-4 rounded-lg border p-4">
+        <header>
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <UserRound className="size-4 text-primary" />
+            Agent für dieses Ticket
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Wähle eine Agentrolle aus. Die Zuordnung startet keinen Auftrag.
+          </p>
+        </header>
+
+        {!binding && !bindingQuery.isPending && (
+          <p className="text-sm text-muted-foreground">
+            Verbinde dieses Projekt zuerst mit T3 unter{' '}
+            <a className="underline underline-offset-4" href="#/agents">
+              Agents &amp; T3
+            </a>
+            .
+          </p>
+        )}
+
+        {profilesQuery.isPending || bindingQuery.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Agentrollen und T3-Verbindung werden geladen…
+          </p>
+        ) : profiles.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {hasConnectionMismatch
+              ? 'Die Agentrollen nutzen eine andere T3-Verbindung als dieses Projekt.'
+              : 'Für dieses Projekt ist noch keine Agentrolle freigegeben. Lege sie unter Agentrollen an.'}
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className="grid gap-2">
+              <Label htmlFor="execution-profile">Agentrolle</Label>
+              <Select value={selectedProfileId} onValueChange={setSelectedProfileId}>
+                <SelectTrigger id="execution-profile">
+                  <SelectValue placeholder="Agentrolle auswählen" />
+                </SelectTrigger>
+                <SelectContent>
+                  {profiles.map((profile) => (
+                    <SelectItem
+                      key={profile.id}
+                      value={profile.id}
+                      disabled={!profile.enabled || !profile.configuration_valid}
+                    >
+                      {profile.name} · {profileStatus(profile)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selectedProfile?.configuration_error && (
+                <p className="text-xs text-amber-900">{selectedProfile.configuration_error}</p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => assignProfile.mutate()}
+                disabled={!canAssign || assignmentIsSaved || assignProfile.isPending || !binding}
+              >
+                {assignProfile.isPending
+                  ? 'Wird zugeordnet…'
+                  : task.agent_profile_id
+                    ? 'Agent ändern'
+                    : 'Agent zuordnen'}
+              </Button>
+              {!assignmentIsSaved && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setSelectedProfileId(task.agent_profile_id ?? '')}
+                >
+                  Auswahl verwerfen
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {task.agent_profile_id && !assignedProfile && !profilesQuery.isPending && (
+          <p role="status" className="text-sm text-amber-900">
+            Die gespeicherte Agentrolle ist für dieses Projekt oder dessen T3-Verbindung nicht mehr
+            verfügbar. Wähle eine andere Agentrolle aus.
+          </p>
+        )}
+
+        {assignedProfile && !canStartProfile && (
+          <p role="status" className="text-sm text-amber-900">
+            Die zugeordnete Agentrolle ist deaktiviert oder nicht startbereit. Wähle eine verfügbare
+            Rolle und speichere die Zuordnung.
+          </p>
+        )}
+
+        {selectedProfile && (
+          <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+            <p>
+              {selectedProfile.id === task.agent_profile_id
+                ? 'Zugeordnet'
+                : 'Ausgewählt, noch nicht zugeordnet'}
+              : <span className="font-medium">{selectedProfile.name}</span> ·{' '}
+              {profileStatus(selectedProfile)}
+            </p>
+            <p className="mt-1 break-words text-xs text-muted-foreground">
+              T3-Ziel: {targetSummary}
+              {targetInventoryQuery.isFetching ? ' · Lade Providerdetails…' : ''}
+            </p>
+            {targetInventoryQuery.isError && (
+              <p className="mt-1 text-xs text-amber-900">
+                Providerdetails konnten nicht geladen werden. Das gespeicherte T3-Ziel wird
+                angezeigt.
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
-      <section className="space-y-3 rounded-lg border p-4">
-        <div className="flex items-center gap-2"><Play className="size-4 text-primary" /><h3 className="text-sm font-semibold">Einzellauf anfordern</h3></div>
-        {profilesQuery.isPending || projectBindingQuery.isPending ? <p role="status" className="text-sm text-muted-foreground">Projektbindung und Rollenprofile werden geladen…</p>
-          : projectBindingQuery.isError ? <p role="alert" className="text-sm text-destructive">Die aktive T3-Projektbindung konnte nicht geprüft werden.</p>
-            : !projectBinding ? <p className="text-sm text-muted-foreground">Binde dieses Projekt unter <a className="underline underline-offset-4" href="#/agents">Agents &amp; T3</a> an eine T3-Verbindung, bevor du einen Auftrag startest.</p>
-              : profiles.length === 0 && hasConnectionMismatch ? <p className="text-sm text-muted-foreground">Rollenprofile für andere T3-Verbindungen sind ausgeblendet. Starten ist nur mit derselben aktiven T3-Verbindung wie die Projektbindung möglich.</p>
-                : profiles.length === 0 ? <p className="text-sm text-muted-foreground">Für dieses Projekt ist kein Rollenprofil freigegeben.</p> : <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-2"><Label htmlFor="execution-profile">Rollenprofil</Label><Select value={selectedProfileId} onValueChange={setSelectedProfileId} disabled={Boolean(selectedStage?.agent_profile_id)}><SelectTrigger id="execution-profile"><SelectValue placeholder="Rolle auswählen" /></SelectTrigger><SelectContent>{profilesForStage.map((profile) => <SelectItem key={profile.id} value={profile.id} disabled={!profile.enabled || !profile.configuration_valid}>{profile.name} · {profileStatus(profile)}</SelectItem>)}</SelectContent></Select>{selectedProfile?.configuration_error && <p className="text-xs text-amber-900">{selectedProfile.configuration_error}</p>}{selectedStage?.agent_profile_id && <p className="text-xs text-muted-foreground">Diese Workflowphase ist an das angezeigte Rollenprofil gebunden.</p>}</div>
-          <div className="grid gap-2"><Label htmlFor="execution-stage">Phase</Label>{selectedWorkflow?.stages.length ? <Select value={selectedStageId} onValueChange={setSelectedStageId}><SelectTrigger id="execution-stage"><SelectValue placeholder="Phase auswählen" /></SelectTrigger><SelectContent>{selectedWorkflow.stages.map((stage) => <SelectItem key={stage.id} value={stage.id}>{stage.name} · {stage.id}</SelectItem>)}</SelectContent></Select> : <Input id="execution-stage" value={selectedStageId} onChange={(event) => setSelectedStageId(event.target.value)} maxLength={100} />}{selectedStage?.agent_profile_id && !profilesForStage.some((profile) => profile.id === selectedStage.agent_profile_id && profile.configuration_valid && profile.enabled) && <p className="text-xs text-amber-900">Das festgelegte Rollenprofil dieser Phase ist nicht startbereit.</p>}</div>
-        </div>}
-        <div className="flex justify-end"><Button onClick={() => startRun.mutate()} disabled={!canRequestRun || startRun.isPending || profilesQuery.isPending || projectBindingQuery.isPending}><Play />{startRun.isPending ? 'Wird angefordert…' : 'Einzellauf anfordern'}</Button></div>
-      </section>
+      <section className="space-y-4 rounded-lg border p-4">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <Play className="size-4 text-primary" />
+              Auftrag starten
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Falkenwarte übergibt Ticket, Beschreibung und Erfolgskriterien an die zugeordnete
+              Rolle.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void refresh()}>
+            <RefreshCw />
+            Aktualisieren
+          </Button>
+        </header>
 
-      <section className="space-y-3 rounded-lg border p-4">
-        <div className="flex items-center gap-2"><WorkflowIcon className="size-4 text-primary" /><h3 className="text-sm font-semibold">Workflow starten</h3></div>
-        {route && <p className="text-xs text-muted-foreground">Das Workflowlabel fixiert Version {route.workflow_definition_version} des zugeordneten Workflows.</p>}
-        {workflowsQuery.isPending ? <p className="text-sm text-muted-foreground">Workflows werden geladen…</p> : workflowOptions.length === 0 ? <p className="text-sm text-muted-foreground">Für dieses Projekt ist kein aktiver Workflow verfügbar.</p> : <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-          <div className="grid gap-2"><Label htmlFor="execution-workflow">Workflow</Label><Select value={selectedWorkflowKey} onValueChange={setSelectedWorkflowKey} disabled={routedWorkflowRequired}><SelectTrigger id="execution-workflow"><SelectValue placeholder="Workflow auswählen" /></SelectTrigger><SelectContent>{workflowOptions.map((workflow) => <SelectItem key={`${workflow.id}:${workflow.definition_version}`} value={`${workflow.id}:${workflow.definition_version}`}>{workflow.name} · Version {workflow.definition_version}</SelectItem>)}</SelectContent></Select>{selectedWorkflow && <p className="text-xs text-muted-foreground">{selectedWorkflow.stages.length} Phasen · Version {selectedWorkflow.definition_version}</p>}</div>
-          <Button onClick={() => startWorkflow.mutate()} disabled={!workflowCanStart || startWorkflow.isPending}><WorkflowIcon />{startWorkflow.isPending ? 'Wird gestartet…' : 'Workflow starten'}</Button>
-        </div>}
-        {workflowHasUnavailableProfile && <p role="alert" className="text-xs text-amber-900">Ein Rollenprofil dieser Workflowphase ist für dieses Projekt oder dessen aktive T3-Verbindung nicht freigegeben. Der Workflowstart bleibt gesperrt.</p>}
-        {selectedWorkflowStage?.agent_profile_id === null && <p className="text-xs text-amber-900">Die ausgewählte Phase hat kein automatisches Rollenprofil und kann auf menschliche Bearbeitung warten.</p>}
-        {routedWorkflowRequired && routingQuery.isPending && <p className="text-xs text-muted-foreground">Die Aufgabenroute wird geladen. Ein anderer Workflow kann bis dahin nicht gestartet werden.</p>}
-        {routedWorkflowRequired && routingQuery.isError && <p role="alert" className="text-xs text-destructive">Die versionierte Aufgabenroute konnte nicht geladen werden: {formatError(routingQuery.error)}</p>}
-        {routedWorkflowMissing && <p role="alert" className="text-xs text-destructive">Für das Workflowlabel dieser Aufgabe wurde keine versionierte Route gefunden. Der Workflowstart ist gesperrt.</p>}
-        {route && routedWorkflowQuery.isPending && <p className="text-xs text-muted-foreground">Die eingefrorene Workflowversion wird geladen. Der Start bleibt bis dahin gesperrt.</p>}
-        {route && !routedWorkflowQuery.data && routedWorkflowQuery.isError && <p role="alert" className="text-xs text-destructive">Die eingefrorene Workflowversion konnte nicht geladen werden: {formatError(routedWorkflowQuery.error)}</p>}
+        {project.archived && (
+          <p role="status" className="text-sm text-amber-900">
+            Das Projekt ist archiviert. Neue Aufträge sind gesperrt.
+          </p>
+        )}
+        {task.blocked && (
+          <p role="status" className="text-sm text-amber-900">
+            Dieses Ticket ist blockiert{task.blocker_reason ? `: ${task.blocker_reason}` : '.'}
+          </p>
+        )}
+        {!statusAllowsStart && (
+          <p role="status" className="text-sm text-amber-900">
+            Ticketstatus „{statusNames[task.status_category] ?? task.status_category}“ erlaubt
+            keinen Start. Setze den Status auf Bereit, In Arbeit oder Review.
+          </p>
+        )}
+        {!assignmentIsSaved && (
+          <p role="status" className="text-sm text-amber-900">
+            Die neue Agentrolle ist noch nicht gespeichert. Speichere die Zuordnung oder verwirf die
+            Auswahl, bevor du startest.
+          </p>
+        )}
+
+        {projectRunsQuery.isPending || runsQuery.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Projektbelegung wird geprüft…
+          </p>
+        ) : (
+          projectRunsQuery.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Die Projektbelegung konnte nicht geprüft werden. Klicke auf „Aktualisieren“, bevor du
+              startest.
+            </p>
+          )
+        )}
+
+        {activeProjectRun && (
+          <p role="status" className="text-sm text-amber-900">
+            Der Projektplatz ist belegt: „{activeProjectRun.snapshot.title}“ läuft bereits. Warte,
+            bis dieser Auftrag beendet ist.
+          </p>
+        )}
+        {!project.archived && !task.blocked && !canStartProfile && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Ordne zuerst eine startbereite Agentrolle zu.
+          </p>
+        )}
+
+        <div className="flex justify-end">
+          <Button
+            onClick={() => startRun.mutate()}
+            disabled={
+              !canStartProfile ||
+              !assignmentIsSaved ||
+              !binding ||
+              project.archived ||
+              task.blocked ||
+              !statusAllowsStart ||
+              Boolean(activeProjectRun) ||
+              projectRunsQuery.isPending ||
+              projectRunsQuery.isError ||
+              runsQuery.isPending ||
+              startRun.isPending ||
+              bindingQuery.isPending
+            }
+          >
+            <Play />
+            {startRun.isPending ? 'Wird gestartet…' : 'Auftrag starten'}
+          </Button>
+        </div>
       </section>
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-semibold">Ausführungen</h3><p className="mt-1 text-xs text-muted-foreground">Jeder Versuch behält seine T3-Referenzen und Beobachtungen.</p></div><Button size="sm" variant="outline" onClick={() => { void refresh() }}><RefreshCw />Aktualisieren</Button></div>
-        {runsQuery.isPending ? <p className="text-sm text-muted-foreground">Ausführungen werden geladen…</p> : runs.length === 0 ? <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Für dieses Ticket wurden noch keine T3-Ausführungen angefordert.</div> : <div className="grid gap-2">{runs.map((run) => <button key={run.id} type="button" onClick={() => setSelectedRunId(run.id)} className={`flex items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 ${run.id === selectedRun?.id ? 'border-primary bg-accent/50' : ''}`}><span className="min-w-0"><span className="block truncate text-sm font-medium">{run.stage} · Versuch {run.attempt_no}</span><span className="mt-1 block text-xs text-muted-foreground">{new Date(run.created_at).toLocaleString('de-DE')}</span></span><Badge variant={run.state === 'failed' ? 'destructive' : run.state === 'succeeded' ? 'secondary' : 'outline'}>{runStateNames[run.state]}</Badge></button>)}</div>}
-      </section>
+        <header>
+          <h3 className="text-sm font-semibold">Aufträge dieses Tickets</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Berichte und T3-Links findest du beim jeweiligen Auftrag.
+          </p>
+        </header>
 
-      {selectedRun && <section className="space-y-4 rounded-lg border p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-sm font-semibold">{selectedRun.stage} · Versuch {selectedRun.attempt_no}</h3><p className="mt-1 text-xs text-muted-foreground">Aufgabenrevision {selectedRun.snapshot.task_revision} · Rollenprofilversion {selectedRun.snapshot.agent_profile_version} · {runSource(selectedRun.snapshot.execution_target)}</p></div><Badge variant={selectedRun.state === 'failed' ? 'destructive' : selectedRun.state === 'succeeded' ? 'secondary' : 'outline'}>{runStateNames[selectedRun.state]}</Badge></div>
-        {selectedRun.snapshot.handoff_snapshot && selectedRun.snapshot.handoff_source_run_id && (
-          <details className="rounded-md border p-3 text-sm">
-            <summary className="cursor-pointer font-medium">Übergabe aus der vorigen Phase</summary>
-            <div className="mt-3 space-y-3">
-              <p className="text-xs text-muted-foreground">Agentenmeldung · Ticketrevision {selectedRun.snapshot.handoff_snapshot.task_revision_id} · Versuch {selectedRun.snapshot.handoff_snapshot.source_attempt_no}</p>
-              <p className="whitespace-pre-wrap break-words">{selectedRun.snapshot.handoff_snapshot.summary}</p>
-              {selectedRun.snapshot.handoff_snapshot.open_questions.length > 0 && (
-                <div><h4 className="font-medium">Offene Fragen</h4><ul className="list-disc space-y-1 pl-5">{selectedRun.snapshot.handoff_snapshot.open_questions.map((question, index) => <li key={index}>{question}</li>)}</ul></div>
-              )}
-              {selectedRun.snapshot.handoff_snapshot.link_collections.filter((collection) => collection.links.length > 0).map((collection) => (
-                <div key={collection.id}><h4 className="font-medium">{collection.name}</h4><ul className="list-disc space-y-1 pl-5">
-                  {collection.links.map((link) => <li key={link.id}><a className="break-words text-primary underline" href={link.url} target="_blank" rel="noreferrer">{link.title}</a></li>)}
-                </ul></div>
-              ))}
-              <Button variant="outline" size="sm" onClick={() => setSelectedRunId(selectedRun.snapshot.handoff_source_run_id!)}>Ausgangslauf und Nachweise ansehen</Button>
-            </div>
-          </details>
+        {runsQuery.isPending ? (
+          <p className="text-sm text-muted-foreground">Aufträge werden geladen…</p>
+        ) : runs.length === 0 ? (
+          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+            Noch kein Agent wurde gestartet.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {runs.map((run) => (
+              <RunCard
+                key={run.id}
+                run={run}
+                profileName={profileNameForRun(run)}
+                active={run.id === selectedRun?.id}
+                onSelect={() => setSelectedRunId(run.id)}
+              />
+            ))}
+          </div>
         )}
-        {selectedRun.status_reason && <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{selectedRun.status_reason}</div>}
-        {runQuery.isError && <p role="alert" className="text-sm text-destructive">{formatError(runQuery.error)}</p>}
-        <div className="grid gap-2 rounded-md bg-muted/40 p-3 text-xs sm:grid-cols-2"><p>Rollenprofil: {profiles.find((profile) => profile.id === selectedRun.snapshot.agent_profile_id)?.name ?? selectedRun.snapshot.agent_profile_id}</p><p>Projektbindung: {selectedRun.snapshot.project_binding_id}</p><p>Workflowversion: {selectedRun.snapshot.workflow_version ?? 'Kein versionierter Workflow'}</p><p>Routingversion: {selectedRun.snapshot.routing_rules_version ?? 'Keine Workflowroute'}</p><p>Startrevision: {selectedRun.snapshot.task_revision}</p><p>Letzte Beobachtung: {selectedRun.last_observed_at ? new Date(selectedRun.last_observed_at).toLocaleString('de-DE') : 'Noch keine T3-Beobachtung'}</p>{selectedRun.snapshot.execution_target.mode === 't3_reference_thread' && <p>Referenzthread: {selectedRun.snapshot.execution_target.reference_thread_id}</p>}</div>
 
-        <div className="space-y-2"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Versuchsverlauf</h4>{selectedRun.attempts.map((attempt) => <AttemptCard key={`${selectedRun.id}:${attempt.attempt_no}`} attempt={attempt} current={attempt.attempt_no === selectedRun.attempt_no} />)}</div>
+        {selectedRun && (
+          <SelectedRun
+            run={selectedRun}
+            profileName={profileNameForRun(selectedRun)}
+            reports={reports}
+            loading={reportsLoading}
+          />
+        )}
 
-        <div className="space-y-2"><h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ergebnisberichte</h4>{reportQueries.some((query) => query.isPending) && <p className="text-xs text-muted-foreground">Berichte werden geladen…</p>}{reportsForCurrentAttempt.length === 0 ? <p className="text-xs text-muted-foreground">Für diesen Versuch liegt noch kein gespeicherter Ergebnisbericht vor.</p> : reportsForCurrentAttempt.map((report) => <div key={report.id} className="rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">{reportOutcomeNames[report.outcome]}</span><Badge variant={report.accepted_for_reconciliation ? 'secondary' : 'outline'}>{report.accepted_for_reconciliation ? 'Für Abgleich angenommen' : 'Noch nicht angenommen'}</Badge></div><p className="mt-2 whitespace-pre-wrap text-sm">{report.summary}</p><p className="mt-1 text-xs text-muted-foreground">Versuch {report.attempt_no} · Aufgabenrevision {report.task_revision} · {new Date(report.received_at).toLocaleString('de-DE')}</p>{report.rejection_reason && <p className="mt-2 text-xs text-destructive">{report.rejection_reason}</p>}</div>)}</div>
+        {inputDelivery && (!inputDeliveryFailed || pendingInput) && (
+          <p
+            role="status"
+            className={`text-xs ${inputDeliveryFailed ? 'text-destructive' : 'text-muted-foreground'}`}
+          >
+            <span>
+              Letzte Nachricht:{' '}
+              {inputDelivery.status === 'queued'
+                ? 'Wird an T3 übertragen'
+                : inputDelivery.status === 'sent'
+                  ? 'An T3 übergeben'
+                  : 'Nicht zugestellt'}
+            </span>
+            {(inputDelivery.sent_at || inputDelivery.created_at) && (
+              <>
+                {' '}
+                ·{' '}
+                {new Date(inputDelivery.sent_at ?? inputDelivery.created_at!).toLocaleString(
+                  'de-DE',
+                )}
+              </>
+            )}
+            {inputDelivery.failure_reason && ` · ${inputDelivery.failure_reason}`}
+          </p>
+        )}
 
-        <div className="space-y-3 rounded-md border p-3"><div><h4 className="text-sm font-semibold">Ergebnisentscheidung</h4><p className="mt-1 text-xs text-muted-foreground">Eine Freigabe bezieht sich auf Versuch, Ticketrevision und Ergebnisdigest. Sie bestätigt eine Phasenmeldung, nicht den Abschluss des Tickets.</p></div>{selectedRun.result_digest ? <p className="break-all font-mono text-[11px] text-muted-foreground">Ergebnisdigest: {selectedRun.result_digest}</p> : <p className="text-xs text-muted-foreground">Noch kein aktueller Ergebnisdigest.</p>}
-          {approvalsQuery.isError && <p role="alert" className="text-xs text-destructive">{formatError(approvalsQuery.error)}</p>}
-          {approvals.length > 0 && <div className="space-y-2">{approvals.map((approval) => <ApprovalCard key={approval.id} approval={approval} currentRun={selectedRun} task={task} />)}</div>}
-          {approvals.some((approval) => approval.status === 'pending' && approval.attempt_no === selectedRun.attempt_no && approval.task_revision === task.version && approval.result_digest === selectedRun.result_digest) && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">Eine Freigabe dieses Versuchs wartet auf deine fachliche Entscheidung im Tab „Entscheidungen“.</p>}
-          {selectedRun.result_digest && <div className="grid gap-2 border-t pt-3 sm:grid-cols-[140px_1fr_auto] sm:items-end"><div className="grid gap-2"><Label htmlFor="approval-kind">Entscheidungstyp</Label><Select value={approvalKind} onValueChange={(value) => setApprovalKind(value as typeof approvalKind)}><SelectTrigger id="approval-kind"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="review">Phasenreview</SelectItem><SelectItem value="completion">Phasenabschluss</SelectItem></SelectContent></Select></div><div className="grid gap-2"><Label htmlFor="approval-request-reason">Hinweis (optional)</Label><Input id="approval-request-reason" value={approvalRequestReason} onChange={(event) => setApprovalRequestReason(event.target.value)} maxLength={2000} /></div><Button variant="outline" onClick={() => requestApproval.mutate()} disabled={!canRequestApproval || requestApproval.isPending || approvalsQuery.isPending}>{requestApproval.isPending ? 'Wird angefordert…' : 'Freigabe anfordern'}</Button></div>}
-          {selectedRun.result_digest && !currentReport && <p className="text-xs text-amber-900">Der aktuelle Versuch enthält keinen zur aktuellen Ticketrevision passenden angenommenen Bericht; eine Freigabe ist deshalb gesperrt.</p>}
-        </div>
+        {selectedRun && pendingInput && (
+          <section className="space-y-3 rounded-lg border p-4">
+            <div>
+              <h4 className="text-sm font-semibold">Rückfrage zu diesem Auftrag</h4>
+              <p className="mt-1 text-sm">{pendingInput.summary}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Adressat: {pendingInput.addressed_to === 'owner' ? 'du' : 'meldender Agent'}
+              </p>
+            </div>
 
-        {pendingInput && <div className="space-y-3 rounded-md border p-3"><h4 className="text-sm font-semibold">Eingabe an den laufenden Auftrag</h4><p className="text-sm">{pendingInput.summary}</p><p className="text-xs text-muted-foreground">Adressat: {pendingInput.addressed_to === 'owner' ? 'Eigentümer' : 'meldender Agent'} · {pendingInput.answerable_via_api ? 'Antwort über Falkenwarte möglich' : 'Antwort in T3 erforderlich'}</p>{pendingInput.external_url && <a className="inline-flex items-center gap-1 text-xs text-primary underline" href={pendingInput.external_url} target="_blank" rel="noreferrer">In T3 öffnen <ExternalLink className="size-3" /></a>}
-          {pendingInput.kind === 'permission' && <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-950">Berechtigungen werden in T3 erteilt. Eine Nachricht in Falkenwarte kann diese Freigabe nicht ersetzen.</p>}
-          {pendingInput.kind === 'workflow_decision' && <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-950">Diese Workflowentscheidung wird nicht als allgemeine Agentenantwort behandelt.</p>}
-          {canSendInput && isQuestionAnswer && pendingInput.questions.map((question) => <div key={question.id} className="grid gap-2 rounded-md bg-muted/30 p-3"><p className="text-sm font-medium">{question.question}</p>{question.options.length > 0 && (question.multi_select ? <div className="grid gap-2">{question.options.map((option) => <label key={option.value} className="flex items-center gap-2 text-sm"><Checkbox checked={(answerValues[question.id] ?? []).includes(option.value)} onCheckedChange={(checked) => setAnswerValues((current) => ({ ...current, [question.id]: checked === true ? [...new Set([...(current[question.id] ?? []), option.value])] : (current[question.id] ?? []).filter((value) => value !== option.value) }))} /><span>{option.label}</span></label>)}</div> : <Select value={(answerValues[question.id] ?? [])[0] ?? ''} onValueChange={(value) => setAnswerValues((current) => ({ ...current, [question.id]: [value] }))}><SelectTrigger aria-label={question.question}><SelectValue placeholder="Antwort auswählen" /></SelectTrigger><SelectContent>{question.options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select>)}{question.allow_custom && <Input aria-label={`Eigene Antwort: ${question.question}`} value={customAnswers[question.id] ?? ''} onChange={(event) => setCustomAnswers((current) => ({ ...current, [question.id]: event.target.value }))} maxLength={4000} placeholder="Eigene Antwort" />}</div>)}
-          {canSendInput && !isQuestionAnswer && <div className="grid gap-2"><Label htmlFor="run-message">Nachricht</Label><Textarea id="run-message" value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={30000} placeholder="Zusätzlichen Kontext an den laufenden Auftrag senden" /></div>}
-          {canSendInput && <div className="flex justify-end"><Button size="sm" onClick={() => submitInput.mutate()} disabled={submitInput.isPending || (!isQuestionAnswer && !message.trim()) || (isQuestionAnswer && pendingInput.questions.some((question) => !(answerValues[question.id]?.length || customAnswers[question.id]?.trim())))}><Send />{submitInput.isPending ? 'Wird gesendet…' : isQuestionAnswer ? 'Antwort senden' : 'Nachricht senden'}</Button></div>}
-        </div>}
+            {pendingInput.external_url && (
+              <a
+                className="inline-flex items-center gap-1 text-sm text-primary underline"
+                href={pendingInput.external_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                In T3 öffnen <ExternalLink className="size-3" />
+              </a>
+            )}
 
-        <div className="space-y-3 border-t pt-3"><h4 className="text-sm font-semibold">Auftrag steuern</h4><div className="grid gap-2"><Label htmlFor="execution-action-reason">Begründung für Abbruch oder Klärung</Label><Textarea id="execution-action-reason" value={actionReason} onChange={(event) => setActionReason(event.target.value)} rows={2} maxLength={2000} placeholder="Warum ist diese Aktion erforderlich?" /></div><div className="flex flex-wrap justify-end gap-2">{runIsActive(selectedRun) && <Button size="sm" variant="outline" onClick={() => cancelRun.mutate()} disabled={!actionReason.trim() || cancelRun.isPending}><Square />Abbruch anfordern</Button>}{!terminalRunStates.has(selectedRun.state) && ['auth_blocked', 'reconciling', 'cancel_requested', 'dispatching'].includes(selectedRun.state) && <Button size="sm" variant="outline" onClick={() => reconcileRun.mutate()} disabled={reconcileRun.isPending}><RefreshCw />T3-Status abgleichen</Button>}{['auth_blocked', 'reconciling', 'cancel_requested', 'dispatching'].includes(selectedRun.state) && <Button size="sm" variant="destructive" onClick={() => abandonRun.mutate()} disabled={!actionReason.trim() || abandonRun.isPending}>Lokal aufgeben</Button>}</div><p className="text-xs text-muted-foreground">„Lokal aufgeben“ beendet keine möglicherweise noch laufende externe T3-Arbeit.</p></div>
-      </section>}
+            {pendingInput.kind === 'permission' && (
+              <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-950">
+                Diese Berechtigung musst du in T3 bestätigen. Falkenwarte kann sie nicht
+                stellvertretend erteilen.
+              </p>
+            )}
+            {pendingInput.kind === 'question' && !pendingInput.answerable_via_api && (
+              <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-950">
+                Diese Rückfrage muss in T3 beantwortet werden.
+              </p>
+            )}
 
-      <section className="space-y-3 rounded-lg border p-4">
-        <div><h3 className="text-sm font-semibold">Workflowverlauf</h3><p className="mt-1 text-xs text-muted-foreground">Workflowphasen besitzen eigene Runs und Abschlussregeln. Ein Workflowstatus ersetzt nicht den Ticketabschluss.</p></div>
-        {workflowInstancesQuery.isPending ? <p className="text-sm text-muted-foreground">Workflowverläufe werden geladen…</p> : instances.length === 0 ? <p className="text-sm text-muted-foreground">Für dieses Ticket wurde noch kein Workflow gestartet.</p> : <div className="space-y-2">{instances.map((instance) => {
-          const workflow = workflowOptions.find((candidate) => candidate.id === instance.workflow_id && candidate.definition_version === instance.definition_version)
-          return <button key={instance.id} type="button" onClick={() => setSelectedInstanceId(instance.id)} className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left hover:bg-muted/50 ${instance.id === selectedInstance?.id ? 'border-primary bg-accent/50' : ''}`}><span className="min-w-0"><span className="block truncate text-sm font-medium">{workflow?.name ?? 'Workflow'} · Version {instance.definition_version}</span><span className="mt-1 block text-xs text-muted-foreground">{instance.current_stage_id ? `Phase ${instance.current_stage_id}` : 'Keine aktive Phase'} · Reparaturrunde ${instance.repair_round}</span></span><Badge variant={instance.state === 'failed' ? 'destructive' : instance.state === 'succeeded' ? 'secondary' : 'outline'}>{workflowStateNames[instance.state]}</Badge></button>
-        })}</div>}
-        {selectedInstance && <div className="space-y-3 rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Aktuelle Phase: {selectedInstance.current_stage_id ?? 'keine'}</p><Badge variant="outline">{workflowStateNames[selectedInstance.state]}</Badge></div>{selectedInstance.pause_reason && <p role="status" className="rounded-md bg-amber-50 p-2 text-sm text-amber-950">{selectedInstance.pause_reason}</p>}<p className="text-xs text-muted-foreground">{selectedInstance.run_ids.length} Phasenlauf/-läufe · Version {selectedInstance.definition_version}</p><div className="grid gap-2"><Label htmlFor="workflow-action-reason">Begründung für die Workflowsteuerung</Label><Input id="workflow-action-reason" value={actionReason} onChange={(event) => setActionReason(event.target.value)} maxLength={2000} /></div><div className="flex flex-wrap justify-end gap-2">{selectedInstance.state === 'running' && <Button size="sm" variant="outline" onClick={() => controlWorkflow.mutate('pause')} disabled={!actionReason.trim() || controlWorkflow.isPending}>Pausieren</Button>}{selectedInstance.state === 'paused' && <Button size="sm" variant="outline" onClick={() => controlWorkflow.mutate('resume')} disabled={!actionReason.trim() || controlWorkflow.isPending}>Fortsetzen</Button>}{activeWorkflowStates.has(selectedInstance.state) && <Button size="sm" variant="destructive" onClick={() => controlWorkflow.mutate('cancel')} disabled={!actionReason.trim() || controlWorkflow.isPending}>Workflow abbrechen</Button>}</div><p className="text-xs text-muted-foreground">Ein Workflowabbruch fordert auch den Abbruch aktiver Phasenläufe an. Ob T3 sie beendet hat, bleibt im jeweiligen Laufstatus sichtbar.</p></div>}
+            {canSendInput &&
+              isQuestionAnswer &&
+              pendingInput.questions.map((question) => (
+                <div key={question.id} className="grid gap-2 rounded-md bg-muted/30 p-3">
+                  <p className="text-sm font-medium">{question.question}</p>
+
+                  {question.options.length > 0 &&
+                    (question.multi_select ? (
+                      <div className="grid gap-2">
+                        {question.options.map((option) => (
+                          <label key={option.value} className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                              checked={(answerValues[question.id] ?? []).includes(option.value)}
+                              onCheckedChange={(checked) =>
+                                setAnswerValues((current) => ({
+                                  ...current,
+                                  [question.id]:
+                                    checked === true
+                                      ? [
+                                          ...new Set([
+                                            ...(current[question.id] ?? []),
+                                            option.value,
+                                          ]),
+                                        ]
+                                      : (current[question.id] ?? []).filter(
+                                          (value) => value !== option.value,
+                                        ),
+                                }))
+                              }
+                            />
+                            <span>{option.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    ) : (
+                      <Select
+                        value={(answerValues[question.id] ?? [])[0] ?? ''}
+                        onValueChange={(value) =>
+                          setAnswerValues((current) => ({
+                            ...current,
+                            [question.id]: [value],
+                          }))
+                        }
+                      >
+                        <SelectTrigger aria-label={question.question}>
+                          <SelectValue placeholder="Antwort auswählen" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {question.options.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ))}
+
+                  {question.allow_custom && (
+                    <Textarea
+                      aria-label={`Eigene Antwort: ${question.question}`}
+                      value={customAnswers[question.id] ?? ''}
+                      onChange={(event) =>
+                        setCustomAnswers((current) => ({
+                          ...current,
+                          [question.id]: event.target.value,
+                        }))
+                      }
+                      rows={2}
+                      maxLength={4000}
+                      placeholder="Eigene Antwort"
+                    />
+                  )}
+                </div>
+              ))}
+
+            {canSendInput && !isQuestionAnswer && (
+              <div className="grid gap-2">
+                <Label htmlFor="run-message">Nachricht an den Agenten</Label>
+                <Textarea
+                  id="run-message"
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  rows={3}
+                  maxLength={30000}
+                  placeholder="Zusätzlichen Kontext an den laufenden Auftrag senden"
+                />
+              </div>
+            )}
+
+            {canSendInput && (
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={() => submitInput.mutate()}
+                  disabled={
+                    submitInput.isPending ||
+                    (!isQuestionAnswer && !message.trim()) ||
+                    (isQuestionAnswer &&
+                      pendingInput.questions.some(
+                        (question) =>
+                          !(
+                            answerValues[question.id]?.length || customAnswers[question.id]?.trim()
+                          ),
+                      ))
+                  }
+                >
+                  <Send />
+                  {submitInput.isPending
+                    ? 'Wird gesendet…'
+                    : isQuestionAnswer
+                      ? inputDeliveryFailed
+                        ? 'Antwort erneut senden'
+                        : 'Antwort senden'
+                      : inputDeliveryFailed
+                        ? 'Nachricht erneut senden'
+                        : 'Nachricht senden'}
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {selectedRun && inputDeliveryFailed && !pendingInput && (
+          <section className="space-y-3 rounded-lg border border-destructive/30 p-4">
+            <div>
+              <h4 className="text-sm font-semibold">Nachricht nicht zugestellt</h4>
+              <p className="mt-1 text-sm text-destructive">
+                {inputDelivery?.failure_reason || 'T3 hat die letzte Nachricht nicht angenommen.'}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Behebe zuerst das T3-Problem und formuliere dann eine neue Nachricht. Falkenwarte
+                speichert den vorherigen Nachrichtentext nicht.
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="run-message-retry">Neue Nachricht an den Agenten</Label>
+              <Textarea
+                id="run-message-retry"
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+                rows={3}
+                maxLength={30000}
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                onClick={() => submitInput.mutate()}
+                disabled={!message.trim() || submitInput.isPending}
+              >
+                <Send />
+                {submitInput.isPending ? 'Wird gesendet…' : 'Nachricht erneut senden'}
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {selectedRun && (canCancelRun || needsT3Reconcile || canAbandonTerminalRun) && (
+          <section className="space-y-3 rounded-lg border p-4">
+            <div>
+              <h4 className="text-sm font-semibold">Auftrag steuern</h4>
+              {selectedRun.state === 'auth_blocked' && (
+                <p className="mt-1 text-sm text-amber-900">
+                  T3 benötigt eine Anmeldung oder Freigabe. Öffne den T3-Thread, erledige sie dort
+                  und gleiche danach den Status ab.
+                </p>
+              )}
+              {selectedRun.state === 'cancel_requested' && (
+                <p className="mt-1 text-sm text-amber-900">
+                  Der Abbruch ist angefragt, aber von T3 noch nicht bestätigt. Du kannst ihn erneut
+                  anfragen oder den Auftrag lokal aufgeben.
+                </p>
+              )}
+              {canAbandonTerminalRun && (
+                <p className="mt-1 text-sm text-amber-900">
+                  T3 hat den Auftrag beendet, aber für die aktuelle Ticketversion liegt noch kein
+                  Ergebnisbericht vor. Du kannst den lokalen Lauf mit Begründung aufgeben.
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="execution-action-reason">
+                Begründung für Abbruch oder lokales Aufgeben
+              </Label>
+              <Textarea
+                id="execution-action-reason"
+                value={actionReason}
+                onChange={(event) => setActionReason(event.target.value)}
+                rows={2}
+                maxLength={2000}
+                placeholder="Warum ist diese Aktion erforderlich?"
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              {canCancelRun && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => cancelRun.mutate()}
+                  disabled={!actionReason.trim() || cancelRun.isPending}
+                >
+                  <Square />
+                  {selectedRun.state === 'cancel_requested'
+                    ? 'Abbruch erneut anfragen'
+                    : 'Abbruch anfordern'}
+                </Button>
+              )}
+              {needsT3Reconcile && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => reconcileRun.mutate()}
+                  disabled={reconcileRun.isPending}
+                >
+                  <RefreshCw />
+                  T3-Status abgleichen
+                </Button>
+              )}
+              {canAbandonRun && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => abandonRun.mutate()}
+                  disabled={!actionReason.trim() || abandonRun.isPending}
+                >
+                  Lokal aufgeben
+                </Button>
+              )}
+            </div>
+
+            {needsT3Reconcile && (
+              <p className="text-xs text-muted-foreground">
+                „Lokal aufgeben“ beendet keine möglicherweise noch laufende externe T3-Arbeit.
+              </p>
+            )}
+          </section>
+        )}
       </section>
     </div>
   )
 }
 
-function AttemptCard({ attempt, current }: { attempt: RunAttempt; current: boolean }) {
-  return <div className={`space-y-1 rounded-md border p-3 ${current ? 'border-primary/60' : ''}`}><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium">Versuch {attempt.attempt_no}{current ? ' · aktuell' : ''}</span><Badge variant="outline">{attempt.remote_status ?? (attempt.ended_at ? 'Beendet' : attempt.started_at ? 'Gestartet' : 'Noch nicht angenommen')}</Badge></div><div className="grid gap-1 text-xs sm:grid-cols-2"><p>Gestartet: {attempt.started_at ? new Date(attempt.started_at).toLocaleString('de-DE') : 'Noch nicht bestätigt'}</p><p>Letzte Beobachtung: {attempt.last_observed_at ? new Date(attempt.last_observed_at).toLocaleString('de-DE') : 'Keine'}</p><p>Verbindung: {attempt.connection_id}</p><p>Autorisierungsgeneration: {attempt.auth_epoch}</p></div>{attemptReference('Externer Thread', attempt.external_thread_id)}{attemptReference('T3-Run', attempt.external_observed_run_id ?? attempt.external_dispatch_run_id ?? attempt.external_result_run_id)}{attempt.external_url && <a className="inline-flex items-center gap-1 text-xs text-primary underline" href={attempt.external_url} target="_blank" rel="noreferrer">In T3 öffnen <ExternalLink className="size-3" /></a>}{attempt.ended_at && <p className="text-xs text-muted-foreground">Beendet: {new Date(attempt.ended_at).toLocaleString('de-DE')}</p>}</div>
+function RunCard({
+  run,
+  profileName,
+  active,
+  onSelect,
+}: {
+  run: Run
+  profileName: string
+  active: boolean
+  onSelect: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 ${active ? 'border-primary bg-accent/50' : ''}`}
+    >
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium">{profileName}</span>
+        <span className="mt-1 block text-xs text-muted-foreground">
+          {new Date(run.created_at).toLocaleString('de-DE')} · Versuch {run.attempt_no}
+        </span>
+      </span>
+      <Badge
+        variant={
+          run.state === 'failed'
+            ? 'destructive'
+            : run.state === 'succeeded'
+              ? 'secondary'
+              : 'outline'
+        }
+      >
+        {stateNames[run.state] ?? run.state}
+      </Badge>
+    </button>
+  )
 }
 
-function ApprovalCard({ approval, currentRun, task }: { approval: Approval; currentRun: Run; task: Task }) {
-  const fresh = approval.attempt_no === currentRun.attempt_no && approval.task_revision === task.version && approval.result_digest === currentRun.result_digest
-  const kind = approval.kind === 'completion' ? 'Phasenabschluss' : 'Phasenreview'
-  const state = approval.status === 'pending' ? 'Wartet auf Entscheidung' : approval.status === 'approved' ? 'Angenommen' : approval.status === 'rejected' ? 'Zurückgewiesen' : 'Veraltet'
-  return <div className="rounded-md border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">{kind} · Versuch {approval.attempt_no}</p><Badge variant={approval.status === 'rejected' || approval.status === 'invalidated' ? 'destructive' : approval.status === 'approved' ? 'secondary' : 'outline'}>{state}</Badge></div><p className="mt-1 text-xs text-muted-foreground">Ticketrevision {approval.task_revision} · {fresh ? 'Bezieht sich auf den aktuellen Stand' : 'Bezieht sich nicht mehr auf den aktuellen Stand'}</p>{approval.reason && <p className="mt-2 whitespace-pre-wrap text-xs">{approval.reason}</p>}{approval.status === 'pending' && !fresh && <p className="mt-2 text-xs text-amber-900">Diese Freigabe kann den geänderten Ticket- oder Ergebnisstand nicht bestätigen.</p>}</div>
+function SelectedRun({
+  run,
+  profileName,
+  reports,
+  loading,
+}: {
+  run: Run
+  profileName: string
+  reports: Report[]
+  loading: boolean
+}) {
+  const attempt = run.attempts.at(-1)
+
+  return (
+    <article className="space-y-3 rounded-lg border p-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="font-medium">Auftragsergebnis</h4>
+          <p className="text-xs text-muted-foreground">
+            {profileName} · Versuch {run.attempt_no}
+          </p>
+        </div>
+        <Badge
+          variant={
+            run.state === 'failed'
+              ? 'destructive'
+              : run.state === 'succeeded'
+                ? 'secondary'
+                : 'outline'
+          }
+        >
+          {stateNames[run.state] ?? run.state}
+        </Badge>
+      </header>
+
+      {attempt?.external_url && (
+        <a
+          className="inline-flex items-center gap-1 text-sm text-primary underline"
+          href={attempt.external_url}
+          target="_blank"
+          rel="noreferrer"
+        >
+          In T3 öffnen <ExternalLink className="size-3" />
+        </a>
+      )}
+
+      {run.status_reason && (
+        <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
+          {run.status_reason}
+        </p>
+      )}
+
+      {loading ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Bericht wird geladen…
+        </p>
+      ) : reports.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Für diesen Auftrag liegt noch kein Ergebnisbericht vor.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {reports.map((report) => (
+            <section key={report.id} className="rounded-md bg-muted/40 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h5 className="text-sm font-medium">{outcomeNames[report.outcome]}</h5>
+                <time className="text-xs text-muted-foreground">
+                  {new Date(report.received_at).toLocaleString('de-DE')}
+                </time>
+              </div>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{report.summary}</p>
+              {report.rejection_reason && (
+                <p role="alert" className="mt-2 text-sm text-destructive">
+                  {report.rejection_reason}
+                </p>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+    </article>
+  )
 }

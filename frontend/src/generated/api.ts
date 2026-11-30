@@ -156,7 +156,7 @@ export interface paths {
         put?: never;
         /**
          * Projekt archivieren oder reaktivieren
-         * @description Archivierung sperrt neue automatische Starts; bestehende Runs werden nicht still abgebrochen.
+         * @description Die Archivierung verhindert neue manuell angeforderte T3-Aufträge. Bereits laufende Aufträge bleiben bestehen.
          */
         post: operations["projects_archive"];
         delete?: never;
@@ -383,8 +383,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ticket dauerhaft anlegen und technischen Eingang klassifizieren
-         * @description Owner-UI/JSON kann standardmäßig händisch anlegen; ein Projekt kann Klassifikation für manuelle Tickets aktivieren. tasks_create über MCP und jede Anlage mit technischem API-Principal werden zwingend klassifiziert; source/manual sind keine beschreibbaren Eingabefelder. Technische Ticketanlagen werden dauerhaft gespeichert und als accepted Receipt mit 202 quittiert. Der endgültige Intake-Ausgang wird über GET /api/v1/tasks/{task_id}/intake gelesen. prefer_wait_ms wird aus Kompatibilitätsgründen akzeptiert, der aktuelle Server wartet damit aber nicht innerhalb des Requests. Bei needs_information bleibt dasselbe Ticket bestehen.
+         * Ticket direkt anlegen
+         * @description Ein Ticket wird direkt im Standardstatus oder im ausdrücklich gewählten Projektstatus angelegt. Der Vorgang startet keinen Agenten. Tickets im Status Erledigt können nur Eigentümer anlegen.
          */
         post: operations["tasks_create"];
         delete?: never;
@@ -425,8 +425,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Status und Boardposition ändern
-         * @description CompletionPolicy, WIP und Projektzugehörigkeit serverseitig prüfen. Kein freies Status-PATCH.
+         * Ticketstatus ändern
+         * @description Prüft Projektzugehörigkeit und Board-WIP. Nur der Eigentümer darf ein Ticket auf Erledigt setzen; aktive Läufe und unbestätigte Pflichtkriterien verhindern den Abschluss.
          */
         post: operations["tasks_move"];
         delete?: never;
@@ -520,28 +520,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/tasks/{task_id}/flow": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Ticketablauf lesen
-         * @description Owner-only Projektion aus gespeicherten Workflowdefinitionen, Runs, Meldungen, Freigaben und eingefrorenen Übergaben. Instanzen und Einzelläufe werden gemeinsam paginiert.
-         */
-        get: operations["task_flow_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tasks/{task_id}/handoff": {
         parameters: {
             query?: never;
@@ -551,7 +529,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Kuratierten Übergabekontext lesen */
+        /** Ticketkontext mit früherem Agentenbericht lesen */
         get: operations["task_handoff_get"];
         put?: never;
         post?: never;
@@ -568,7 +546,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ausführungen und Blockaden lesen */
+        /**
+         * Ausführungen und Blockaden lesen
+         * @description Manuelle Laufhistorie mit Projekt- und Ticketfilter lesen.
+         */
         get: operations["runs_list"];
         put?: never;
         post?: never;
@@ -590,8 +571,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ausführung einer eingefrorenen Taskrevision anfordern
-         * @description Neue fachliche Ausführung. Actor-Policy, Budgets, Tiefe und Workflowgrenzen prüfen. Technische Agent-Principals besitzen runs.request standardmäßig nicht.
+         * Manuellen T3-Auftrag starten
+         * @description Nur der Eigentümer kann einen einzelnen T3-Auftrag starten. Agenten können Tickets lesen, bearbeiten und Berichte melden, aber keine Läufe auslösen.
          */
         post: operations["runs_request"];
         delete?: never;
@@ -671,7 +652,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Externen Zustand erneut abgleichen */
+        /**
+         * Externen Zustand erneut abgleichen
+         * @description T3-Abschluss und Agentenbericht abgleichen. Ein angenommener reported_success schließt den Run nur bei beendetem T3-Auftrag erfolgreich ab.
+         */
         post: operations["runs_reconcile"];
         delete?: never;
         options?: never;
@@ -710,8 +694,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ergebniskandidaten eines Attempts melden
-         * @description Report-ID dedupliziert zusätzlich zum Idempotency-Key. Principal, Attempt, Taskrevision und Referenzen müssen passen. Erfolgsmeldung setzt nicht succeeded.
+         * Agentenergebnis melden
+         * @description Berichte werden gegen Attempt, Ticketversion und Referenzen geprüft. Ein Run wird erst nach beendetem T3-Auftrag und angenommenem reported_success erfolgreich; andere Ergebnisse benötigen die Klärung durch den Eigentümer.
          */
         post: operations["runs_report_result"];
         delete?: never;
@@ -770,83 +754,6 @@ export interface paths {
         get: operations["evidence_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/approvals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Entscheidungsanfragen lesen */
-        get: operations["approvals_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/runs/{run_id}/approvals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                run_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Entscheidung für konkreten Ergebnisstand anfordern */
-        post: operations["approvals_request"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/approvals/{approval_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                approval_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Entscheidungskontext lesen */
-        get: operations["approvals_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/approvals/{approval_id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                approval_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Als Eigentümer annehmen oder zurückweisen
-         * @description Resultatdigest, Attempt und Taskrevision müssen unverändert gültig sein. Keine technische Agent-Freigabe.
-         */
-        post: operations["approvals_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1125,159 +1032,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/workflows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Versionierte Workflow-Vorlagen lesen */
-        get: operations["workflows_list"];
-        put?: never;
-        /** Workflow aus erlaubten Schritten anlegen */
-        post: operations["workflows_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workflows/{workflow_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Aktuelle Workflow-Definition lesen */
-        get: operations["workflows_get"];
-        /** Neue Workflow-Definitionsversion speichern */
-        put: operations["workflows_replace"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workflows/{workflow_id}/versions/{definition_version}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: components["schemas"]["Id"];
-                definition_version: number;
-            };
-            cookie?: never;
-        };
-        /** Eingefrorene ältere Workflow-Version lesen */
-        get: operations["workflow_version_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/{task_id}/workflow-instances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Workflow für konkrete Taskrevision starten */
-        post: operations["workflow_instances_start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workflow-instances/{instance_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                instance_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Phasen und Runs eines Workflows lesen */
-        get: operations["workflow_instances_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workflow-instances/{instance_id}/control": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                instance_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Workflow pausieren, fortsetzen oder abbrechen */
-        post: operations["workflow_instances_control"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/triggers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Projektregeln und Zeitpläne lesen */
-        get: operations["triggers_list"];
-        put?: never;
-        /** Begrenzten Trigger anlegen */
-        post: operations["triggers_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/triggers/{trigger_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                trigger_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Triggerzustand und Fälligkeit lesen */
-        get: operations["triggers_get"];
-        /** Trigger einschließlich Aktivierung ändern */
-        put: operations["triggers_replace"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/dashboard": {
         parameters: {
             query?: never;
@@ -1285,47 +1039,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Aufmerksamkeit, Projekte und aktive Runs lesen */
+        /**
+         * Projekt- und Laufübersicht lesen
+         * @description Zeigt offene Tickets, aktive Agentenläufe und tatsächliche Laufprobleme. Optional auf ein Projekt beschränkt.
+         */
         get: operations["dashboard_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/metrics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Definierte Kennzahlen samt Datenqualität lesen */
-        get: operations["metrics_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/metrics/rebuild": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Metrikprojektionen idempotent neu aufbauen
-         * @description Liest Domain Events und verifizierte Beobachtungen; verändert keine Aufgaben und startet keine Agents.
-         */
-        post: operations["metrics_rebuild"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1743,7 +1463,7 @@ export interface paths {
         };
         /**
          * Nach einem Restore offene T3-Aufträge inventarisieren
-         * @description Owner-only. Die Inventur bleibt als Sperre für neue automatische Starts bestehen, bis alle bekannten Läufe und unbekannte T3-Aktivität geprüft und explizit freigegeben wurden.
+         * @description Owner-only. Die Inventur bleibt als Sperre für neue manuell angeforderte T3-Aufträge bestehen, bis bekannte Läufe und unbekannte T3-Aktivität geprüft und explizit freigegeben wurden.
          */
         get: operations["recovery_inventory_get"];
         put?: never;
@@ -1837,23 +1557,6 @@ export interface paths {
          * @description Nur Catch-up/Recovery; Live-Transport ist der eingebettete Mercure-Hub. Cursor über Aufbewahrungsgrenze:410 resync_required, Snapshot-Queries neu laden.
          */
         get: operations["events_catch_up"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workflow-instances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Laufende Workflowinstanzen finden */
-        get: operations["workflow_instances_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1981,85 +1684,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/{project_id}/labels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Projektlabels und Themenkategorien lesen */
-        get: operations["labels_list"];
-        put?: never;
-        /** Topic- oder Workflowlabel anlegen */
-        post: operations["labels_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{project_id}/labels/{label_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-                label_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Labeldarstellung und Aktivität ändern */
-        patch: operations["labels_update"];
-        trace?: never;
-    };
-    "/projects/{project_id}/routing-rules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Versionierte Workflowzuordnung lesen */
-        get: operations["routing_rules_get"];
-        /** Workflowlabels expliziten Workflowversionen zuordnen */
-        put: operations["routing_rules_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/{task_id}/labels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Labels als menschliche Einordnung setzen */
-        put: operations["tasks_labels_set"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tasks/{task_id}/link-notes": {
         parameters: {
             query?: never;
@@ -2099,143 +1723,6 @@ export interface paths {
         head?: never;
         /** Eine lokale Linknotiz ändern */
         patch: operations["task_link_note_update"];
-        trace?: never;
-    };
-    "/tasks/{task_id}/intake": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Dauerhaften Eingangs- und Rückfragestatus lesen
-         * @description Originalmelder und berechtigte Projektakteure dürfen den Zustand lesen; Agentinformationen werden nicht mit einer Ownerentscheidung verwechselt.
-         */
-        get: operations["tasks_intake_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/{task_id}/intake/information": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Fehlende Angaben zum bestehenden Ticket nachreichen */
-        post: operations["tasks_supply_information"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/{task_id}/intake/reclassify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Erneute Einordnung anfordern */
-        post: operations["tasks_reclassify"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/{task_id}/intake/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Unklaren Eingang ausdrücklich menschlich einordnen */
-        post: operations["tasks_intake_decide"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tasks/{task_id}/classifications/{classification_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-                classification_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Versionierte Klassifikationsentscheidung lesen */
-        get: operations["classifications_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/projects/{project_id}/decision-policy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        /** Regeln und Rückfragevorlagen der Einordnung lesen */
-        get: operations["decision_policy_get"];
-        /** Einordnungsregeln und Rückfragevorlagen konfigurieren */
-        put: operations["decision_policy_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/decision-configuration": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** OpenAI-Decisions-Anbindung lesen */
-        get: operations["decision_configuration_get"];
-        /** Secret-Referenz und Betriebsgrenzen für Decisions setzen */
-        put: operations["decision_configuration_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/tasks/{task_id}/link-collections": {
@@ -2350,7 +1837,7 @@ export interface components {
         ActorRef: components["schemas"]["actor"];
         ResourceRef: {
             /** @enum {string} */
-            resource_type: "project" | "board" | "task" | "run" | "evidence" | "approval" | "connection" | "agent_profile" | "workflow" | "workflow_instance" | "trigger" | "plugin" | "export" | "backup" | "settings" | "owner" | "label" | "intake" | "classification" | "link_collection" | "decision_policy";
+            resource_type: "project" | "board" | "task" | "run" | "evidence" | "connection" | "agent_profile" | "plugin" | "export" | "backup" | "settings" | "owner" | "link_collection";
             id: string;
             version?: number;
             /** Format: uri-reference */
@@ -2475,13 +1962,6 @@ export interface components {
             timezone: string;
             allowed_actions: components["schemas"]["AllowedAction"][];
         };
-        /** @description Task-Done-Policy. Prüfbar sind registrierte Meldungen, Links, T3-Zustand und ausdrücklich dokumentierte menschliche Bestätigung. Falkenwarte bestätigt keine externen Tests oder Commits. Phasenabschluss bleibt separat. */
-        CompletionPolicy: {
-            required_evidence_kinds: components["schemas"]["ArtifactKind"][];
-            require_human_approval: boolean;
-            require_review: boolean;
-            require_human_confirmed_criteria: boolean;
-        };
         Project: {
             id: components["schemas"]["Id"];
             version: number;
@@ -2496,7 +1976,6 @@ export interface components {
             icon_key: string;
             color: string;
             archived: boolean;
-            completion_policy: components["schemas"]["CompletionPolicy"];
             active_binding_id: components["schemas"]["Id"] | null;
             open_task_count: number;
             active_run_count: number;
@@ -2507,22 +1986,12 @@ export interface components {
             description?: string;
             icon_key: string;
             color: string;
-            /**
-             * @default {
-             *       "required_evidence_kinds": [],
-             *       "require_human_approval": false,
-             *       "require_review": false,
-             *       "require_human_confirmed_criteria": true
-             *     }
-             */
-            completion_policy: components["schemas"]["CompletionPolicy"];
         };
         ProjectUpdate: {
             name?: string;
             description?: string;
             icon_key?: string;
             color?: string;
-            completion_policy?: components["schemas"]["CompletionPolicy"];
         };
         ArchiveRequest: {
             archived: boolean;
@@ -2592,9 +2061,6 @@ export interface components {
             priorities?: ("low" | "normal" | "high" | "urgent")[];
             blocked?: boolean | null;
             query?: string;
-            label_ids?: components["schemas"]["Id"][];
-            human_attention_required?: boolean | null;
-            intake_outcomes?: components["schemas"]["IntakeOutcome"][];
         };
         BoardColumn: {
             id: components["schemas"]["Id"];
@@ -2623,7 +2089,7 @@ export interface components {
             group_by: "status" | "agent_profile" | "priority";
             /** @enum {string} */
             swimlane_by: "none" | "agent_profile" | "priority" | "task_type";
-            visible_fields: ("key" | "title" | "priority" | "labels" | "agent_profile" | "criteria" | "due_at" | "run_state")[];
+            visible_fields: ("key" | "title" | "priority" | "agent_profile" | "criteria" | "due_at")[];
         };
         Board: {
             id: components["schemas"]["Id"];
@@ -2726,22 +2192,12 @@ export interface components {
             blocker_reason: string | null;
             requested_role: string | null;
             agent_profile_id: components["schemas"]["Id"] | null;
-            latest_run_id: components["schemas"]["Id"] | null;
             custom_fields: components["schemas"]["CustomFields"];
-            latest_run: components["schemas"]["RunSummary"] | null;
-            /** @description Enthält zusätzlich systemverwaltete Attentionlabels aus offenen Gründen. Diese IDs sind lesbar, werden bei Schreibvorgängen ignoriert und aus dem aktuellen Grundbestand neu abgeleitet. */
-            label_ids: components["schemas"]["Id"][];
-            primary_topic_label_id: components["schemas"]["Id"] | null;
-            workflow_label_id: components["schemas"]["Id"] | null;
-            human_attention: components["schemas"]["HumanAttention"];
-            intake_outcome: components["schemas"]["IntakeOutcome"] | null;
             /** @enum {string} */
             origin: "manual" | "mcp" | "technical_api";
-            classification_required: boolean;
-            classification_id: components["schemas"]["Id"] | null;
             link_collection_ids: components["schemas"]["Id"][];
         };
-        /** @description Owner-JSON/UI legt standardmäßig manuelle Tickets an; eine Projektpolicy kann manuelle Klassifikation aktivieren. Technische API- und MCP-Anlagen durchlaufen immer die Klassifikation. Herkunft und Quelle werden serverseitig aus Credential und Transport abgeleitet und können nicht als Eingabe gesetzt werden. Technische Tickets werden vor dem Intake-Command dauerhaft angelegt. */
+        /** @description Legt ein Ticket direkt im Standardstatus des Projekts an. Herkunft wird serverseitig bestimmt. Das Anlegen startet keinen Agentenlauf. */
         TaskCreate: {
             title: string;
             description?: string;
@@ -2755,17 +2211,9 @@ export interface components {
             requested_role?: string | null;
             agent_profile_id?: components["schemas"]["Id"] | null;
             custom_fields?: components["schemas"]["CustomFields"];
-            /** @description Nur der Eigentümer darf Labels direkt setzen. Technische Principals dürfen keine Aufmerksamkeit-/Routingzustände durch diesen Parameter ändern; 403. MCP-Eingang verwendet suggested_label_ids. */
-            label_ids?: components["schemas"]["Id"][];
-            suggested_label_ids?: components["schemas"]["Id"][];
             link_collections?: components["schemas"]["InitialLinkCollection"][];
-            /**
-             * @description Aus Kompatibilitätsgründen akzeptiert; der aktuelle Server wartet innerhalb dieses Requests nicht auf die Klassifikation.
-             * @default 1000
-             */
-            prefer_wait_ms: number;
         };
-        /** @description Status, Zuweisung, Kriterien, Abhängigkeiten und Labels über ihre Regeln. Relevante Titel-/Beschreibung-/Intakeänderungen invalidieren Klassifikation und blockieren neue automatische Starts bis zum erneuten Abgleich. Menschlich gesetzte Einordnung wird nicht automatisch überschrieben. */
+        /** @description Ändert Titel, Beschreibung, Typ, Priorität, Fälligkeit oder typisierte benutzerdefinierte Felder. */
         TaskUpdate: {
             title?: string;
             description?: string;
@@ -2775,11 +2223,8 @@ export interface components {
             /** Format: date-time */
             due_at?: string | null;
             custom_fields?: components["schemas"]["CustomFields"];
-            /** @description Nur der Eigentümer darf Labels direkt setzen. Technische Principals dürfen keine Aufmerksamkeit-/Routingzustände durch diesen Parameter ändern; 403. MCP-Eingang verwendet suggested_label_ids. */
-            label_ids?: components["schemas"]["Id"][];
-            suggested_label_ids?: components["schemas"]["Id"][];
         };
-        /** @description Nachbarn müssen zum Zielboard und zur Zielspalte gehören; Rang berechnet der Server. Kein numerischer Rang vom Client. Jede Taskmutation prüft in derselben Transaktion alle betroffenen aktiven Boards des Projekts anhand alter und neuer Filter-/Spaltenmitgliedschaft. Harte WIP-Limits können nicht durch fehlendes board_id, Listenansicht, MCP oder Änderungen an Labels, Priorität, Zuweisung und Blockade umgangen werden. board_id dient nur dem Rangkontext. */
+        /** @description Nachbarn müssen zum Zielboard und zur Zielspalte gehören; Rang berechnet der Server. Kein numerischer Rang vom Client. Jede Ticketmutation prüft in derselben Transaktion alle betroffenen aktiven Boards anhand alter und neuer Spaltenmitgliedschaft. Harte WIP-Limits gelten unabhängig von HTTP- oder MCP-Einstieg. */
         TaskMove: {
             status_id: components["schemas"]["Id"];
             board_id?: components["schemas"]["Id"];
@@ -2808,8 +2253,7 @@ export interface components {
         TaskHandoff: {
             task: components["schemas"]["Task"];
             source_run_id: components["schemas"]["Id"] | null;
-            open_questions: string[];
-            context_summary: string;
+            previous_report: components["schemas"]["TaskHandoffPreviousReport"] | null;
             reported_evidence_ids: components["schemas"]["Id"][];
             link_collections: components["schemas"]["TaskLinkCollection"][];
         };
@@ -2857,24 +2301,8 @@ export interface components {
         };
         /** @enum {string} */
         RunState: "queued" | "dispatching" | "running" | "waiting_input" | "auth_blocked" | "reconciling" | "cancel_requested" | "result_reported" | "verifying" | "succeeded" | "failed" | "cancelled" | "abandoned";
-        WorkflowHandoffSnapshot: {
-            source_report_id: components["schemas"]["Id"] | null;
-            source_result_digest: string | null;
-            source_attempt_id: components["schemas"]["Id"];
-            source_attempt_no: number;
-            task_revision_id: number;
-            external_thread_id: string | null;
-            summary: string;
-            outcome: string;
-            context_summary: string;
-            open_questions: string[];
-            reported_evidence_ids: components["schemas"]["Id"][];
-            link_collections: components["schemas"]["TaskLinkCollection"][];
-        };
+        /** @description Die beim manuellen Start festgehaltene Ticket-, Rollen- und T3-Zielkonfiguration. */
         RunSnapshot: {
-            handoff_source_run_id?: components["schemas"]["Id"];
-            handoff_snapshot?: components["schemas"]["WorkflowHandoffSnapshot"];
-            delegation_depth?: number;
             task_revision: number;
             title: string;
             description: string;
@@ -2882,14 +2310,9 @@ export interface components {
             agent_profile_id: components["schemas"]["Id"];
             agent_profile_version: number;
             project_binding_id: components["schemas"]["Id"];
-            workflow_version: number | null;
             prompt_template_version: number;
-            run_completion_policy: components["schemas"]["RunCompletionPolicy"];
             execution_target: components["schemas"]["T3ExecutionTarget"];
             bridge_plugin_id?: string | null;
-            classification_id: components["schemas"]["Id"] | null;
-            workflow_label_id: components["schemas"]["Id"] | null;
-            routing_rules_version: number | null;
         };
         RunAttempt: {
             attempt_no: number;
@@ -2922,11 +2345,11 @@ export interface components {
             multi_select: boolean;
             allow_custom: boolean;
         };
-        /** @description T3-Berechtigungsfragen werden über die referenzierte T3-Oberfläche entschieden. Allgemeine Rückfragen werden dem vorgesehenen Adressaten angezeigt; nur owner erzeugt Humanattention. */
+        /** @description T3-Berechtigungsfragen werden über die referenzierte T3-Oberfläche entschieden. Rückfragen werden dem vorgesehenen Adressaten angezeigt. */
         PendingInput: {
             id: string;
             /** @enum {string} */
-            kind: "question" | "permission" | "workflow_decision";
+            kind: "question" | "permission";
             summary: string;
             questions: components["schemas"]["InputQuestion"][];
             /** Format: uri */
@@ -2935,6 +2358,23 @@ export interface components {
             /** @enum {string} */
             addressed_to: "owner" | "requester";
         };
+        TaskHandoffPreviousReport: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            outcome: "reported_success" | "needs_changes" | "blocked" | "failed";
+            summary: string;
+            evidence_ids: components["schemas"]["Id"][];
+            open_questions: string[];
+        };
+        RunInputDelivery: {
+            /** @enum {string} */
+            status: "queued" | "sent" | "failed";
+            failure_reason?: string;
+            created_at?: components["schemas"]["DateTime"];
+            sent_at?: components["schemas"]["DateTime"];
+        };
+        /** Format: date-time */
+        DateTime: string;
         Run: {
             id: components["schemas"]["Id"];
             version: number;
@@ -2945,13 +2385,10 @@ export interface components {
             allowed_actions: components["schemas"]["AllowedAction"][];
             project_id: components["schemas"]["Id"];
             task_id: components["schemas"]["Id"];
-            stage: string;
             state: components["schemas"]["RunState"];
             snapshot: components["schemas"]["RunSnapshot"];
             attempt_no: number;
             attempts: components["schemas"]["RunAttempt"][];
-            parent_run_id: components["schemas"]["Id"] | null;
-            workflow_instance_id: components["schemas"]["Id"] | null;
             pending_input: components["schemas"]["PendingInput"] | null;
             result_digest: components["schemas"]["Sha256"] | null;
             evidence_ids: components["schemas"]["Id"][];
@@ -2959,14 +2396,12 @@ export interface components {
             /** Format: date-time */
             last_observed_at: string | null;
             status_reason: string | null;
+            latest_input_delivery?: components["schemas"]["RunInputDelivery"] | null;
         };
-        /** @description If-Match prüft Task. Klassifikation beziehungsweise dokumentierter Owner-Override muss für die aktuelle relevante Revision gültig sein. Humanattention/unklare Zuordnung blockieren Starts. Projekt, Profil und Ziel werden eingefroren. Genau ein aktiver Run pro T3-ProjectBinding. */
+        /** @description Startet genau einen manuellen T3-Auftrag für die aktuelle Ticketversion. Der Eigentümer löst den Start aus; die Phase ist fest task. */
         RunRequest: {
             agent_profile_id: components["schemas"]["Id"];
-            stage: string;
             task_revision: number;
-            workflow_instance_id?: components["schemas"]["Id"];
-            parent_run_id?: components["schemas"]["Id"];
         };
         /** @description dedicated_thread nur für eindeutig diesem Auftrag gehörende Threads; Bridge prüft Fähigkeit und Wirkung. */
         RunCancel: {
@@ -3015,7 +2450,7 @@ export interface components {
         } | unknown | {
             link_ids: unknown;
         };
-        /** @description Agent-Behauptung. Selbst reported_success setzt den Run nicht auf succeeded. Authentifizierter Principal und gespeicherte Attempt-Zuordnung werden geprüft. */
+        /** @description Agentenergebnis für einen gespeicherten Attempt. Zusammen mit einem beendeten T3-Auftrag führt ein angenommenes reported_success zu succeeded; andere Outcomes benötigen die Klärung durch den Eigentümer. */
         RunResultReportRequest: {
             report_id: components["schemas"]["Id"];
             attempt_no: number;
@@ -3079,44 +2514,6 @@ export interface components {
             artifact: components["schemas"]["ArtifactCandidate"];
             criterion_ids?: components["schemas"]["Id"][];
         } & unknown;
-        /** @description Menschliche Entscheidung über fachliche Meldungen. Kein Merge- oder GitHub-Aktionsrecht. */
-        Approval: {
-            id: components["schemas"]["Id"];
-            version: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
-            project_id: components["schemas"]["Id"];
-            run_id: components["schemas"]["Id"];
-            attempt_no: number;
-            task_revision: number;
-            result_digest: components["schemas"]["Sha256"];
-            /** @enum {string} */
-            status: "pending" | "approved" | "rejected" | "invalidated";
-            /** Format: date-time */
-            requested_at: string;
-            /** Format: date-time */
-            decided_at: string | null;
-            decided_by: components["schemas"]["actor"] | null;
-            reason: string | null;
-            /** @enum {string} */
-            kind: "completion" | "review";
-        };
-        /** @description Menschliche Entscheidung über fachliche Meldungen. Kein Merge- oder GitHub-Aktionsrecht. */
-        ApprovalRequest: {
-            /** @enum {string} */
-            kind: "completion" | "review";
-            result_digest: components["schemas"]["Sha256"];
-            reason?: string;
-        };
-        ApprovalDecision: {
-            /** @enum {string} */
-            decision: "approved" | "rejected";
-            result_digest: components["schemas"]["Sha256"];
-            reason: string;
-        };
         HistoryValue: {
             /** @constant */
             type: "text";
@@ -3345,16 +2742,6 @@ export interface components {
             enabled: boolean;
             configuration_valid: boolean;
             configuration_error: string | null;
-            /**
-             * @default {
-             *       "require_external_settled": true,
-             *       "required_evidence_kinds": [],
-             *       "required_criterion_ids": [],
-             *       "require_human_phase_decision": false,
-             *       "require_human_confirmed_evidence": false
-             *     }
-             */
-            default_run_completion_policy: components["schemas"]["RunCompletionPolicy"];
             execution_target: components["schemas"]["T3ExecutionTarget"];
         };
         /** @description Falkenwarte-Rolle und Verweis auf ein in T3 konfiguriertes Ausführungsziel. Provider-Setup, Modelloptionen, Homes und Toolsets sind nicht in Falkenwarte editierbar. */
@@ -3375,416 +2762,36 @@ export interface components {
             max_parallel_runs: 1;
             prompt_template?: string;
             enabled: boolean;
-            /**
-             * @default {
-             *       "require_external_settled": true,
-             *       "required_evidence_kinds": [],
-             *       "required_criterion_ids": [],
-             *       "require_human_phase_decision": false,
-             *       "require_human_confirmed_evidence": false
-             *     }
-             */
-            default_run_completion_policy: components["schemas"]["RunCompletionPolicy"];
             execution_target: components["schemas"]["T3ExecutionTarget"];
-        };
-        WorkflowLimits: {
-            max_repair_rounds: number;
-            max_depth: number;
-            max_parallel_runs: number;
-            max_total_seconds: number;
-        };
-        WorkflowCondition: {
-            /** @enum {string} */
-            type: "all_required_criteria_human_confirmed" | "required_evidence_reported" | "required_evidence_human_confirmed" | "human_approval_granted" | "review_report_accepted" | "run_succeeded" | "intake_ready" | "no_human_attention";
-            evidence_kind?: components["schemas"]["ArtifactKind"];
-        };
-        /** @description entry_conditions werden vor der Phase aus bereits vorhandenen Tatsachen ausgewertet; run_completion_policy beendet nur diese Phase. Graphprüfung verbietet Abhängigkeiten von zukünftigen Phasenergebnissen. */
-        WorkflowStage: {
-            id: string;
-            kind: string;
-            name: string;
-            agent_profile_id: components["schemas"]["Id"] | null;
-            entry_conditions: components["schemas"]["WorkflowCondition"][];
-            run_completion_policy: components["schemas"]["RunCompletionPolicy"];
-        };
-        WorkflowTransition: {
-            from_stage_id: string;
-            to_stage_id: string;
-            /** @enum {string} */
-            on: "accepted" | "needs_changes" | "blocked" | "failed";
-            conditions: components["schemas"]["WorkflowCondition"][];
-        };
-        Workflow: {
-            id: components["schemas"]["Id"];
-            version: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
-            project_id: components["schemas"]["Id"] | null;
-            name: string;
-            definition_version: number;
-            preset_id: string;
-            stages: components["schemas"]["WorkflowStage"][];
-            transitions: components["schemas"]["WorkflowTransition"][];
-            limits: components["schemas"]["WorkflowLimits"];
-            enabled: boolean;
-        };
-        /** @description Nur registrierte Schrittarten und typisierte Bedingungen, kein ausführbarer Ausdruck. Änderung erzeugt eine neue definition_version. Graphprüfung weist Future-Stage-Abhängigkeiten zurück. Task-Done-Policy ist kein allgemeines Run-Exit-Gate. */
-        WorkflowWrite: {
-            project_id: components["schemas"]["Id"] | null;
-            name: string;
-            preset_id: string;
-            stages: components["schemas"]["WorkflowStage"][];
-            transitions: components["schemas"]["WorkflowTransition"][];
-            limits: components["schemas"]["WorkflowLimits"];
-            enabled: boolean;
-        };
-        TaskFlowPage: {
-            task_id: components["schemas"]["Id"];
-            project_id: components["schemas"]["Id"];
-            items: components["schemas"]["TaskFlowItem"][];
-            next_cursor: string | null;
-            has_more: boolean;
-        };
-        TaskFlowItem: components["schemas"]["TaskFlowWorkflowInstance"] | components["schemas"]["TaskFlowRunItem"];
-        TaskFlowRunItem: {
-            /** @constant */
-            kind: "run";
-            run: components["schemas"]["TaskFlowRun"];
-        };
-        TaskFlowWorkflowInstance: {
-            /** @constant */
-            kind: "workflow_instance";
-            id: components["schemas"]["Id"];
-            workflow_id: components["schemas"]["Id"];
-            workflow_name: string | null;
-            definition_version: number;
-            definition_available: boolean;
-            /** @enum {string} */
-            state: "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            /** Format: date-time */
-            started_at: string | null;
-            /** Format: date-time */
-            ended_at: string | null;
-            current_stage_id: string | null;
-            repair_round: number | null;
-            pause_reason: string | null;
-            /** @enum {string} */
-            branch_history_status: "complete" | "partial" | "not_recorded";
-            phases: components["schemas"]["TaskFlowPhase"][];
-            candidate_transitions: components["schemas"]["TaskFlowCandidateTransition"][];
-            selected_transitions: components["schemas"]["TaskFlowSelectedTransition"][] | null;
-            runs: components["schemas"]["TaskFlowRun"][];
-        };
-        TaskFlowPhase: {
-            id: string;
-            position: number;
-            name: string;
-            kind: string;
-            agent_profile_id: components["schemas"]["Id"] | null;
-            entry_conditions: components["schemas"]["WorkflowCondition"][];
-            run_completion_policy: components["schemas"]["RunCompletionPolicy"];
-            /** @enum {string} */
-            status: "completed" | "current" | "open" | "blocked" | "skipped" | "unknown";
-            blocker_reason: string | null;
-        };
-        TaskFlowCandidateTransition: {
-            from_stage_id: string;
-            to_stage_id: string;
-            /** @enum {string} */
-            on: "accepted" | "needs_changes" | "blocked" | "failed";
-            conditions: components["schemas"]["WorkflowCondition"][];
-            /** @enum {string} */
-            selection_status: "selected" | "possible" | "not_selected" | "unknown";
-        };
-        TaskFlowSelectedTransition: {
-            from_stage_id: string;
-            to_stage_id: string;
-            /** @enum {string} */
-            outcome: "accepted" | "needs_changes" | "blocked" | "failed";
-            source_run_id: components["schemas"]["Id"];
-            report_id: components["schemas"]["Id"] | null;
-            /** Format: date-time */
-            selected_at: string;
-        };
-        TaskFlowRun: {
-            id: components["schemas"]["Id"];
-            stage: string;
-            state: components["schemas"]["RunState"];
-            task_revision: number | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            attempt_no: number | null;
-            attempts: components["schemas"]["TaskFlowAttempt"][];
-            reports: components["schemas"]["TaskFlowReport"][];
-            approvals: components["schemas"]["TaskFlowApproval"][];
-            handoff: components["schemas"]["TaskFlowHandoff"] | null;
-            status_reason: string | null;
-        };
-        TaskFlowAttempt: {
-            attempt_no: number | null;
-            external_thread_id: string | null;
-            /** Format: date-time */
-            started_at: string | null;
-            /** Format: date-time */
-            ended_at: string | null;
-            /** Format: date-time */
-            last_observed_at: string | null;
-            remote_status: string | null;
-        };
-        TaskFlowReport: {
-            id: components["schemas"]["Id"];
-            attempt_no: number;
-            task_revision: number;
-            /** @enum {string} */
-            outcome: "reported_success" | "needs_changes" | "blocked" | "failed";
-            summary: string;
-            evidence_ids: components["schemas"]["Id"][];
-            open_questions: string[];
-            /** Format: date-time */
-            received_at: string;
-            rejection_reason: string | null;
-            accepted_for_reconciliation: boolean;
-        };
-        TaskFlowApproval: {
-            id: components["schemas"]["Id"];
-            attempt_no: number;
-            task_revision: number;
-            /** @enum {string} */
-            kind: "completion" | "review";
-            /** @enum {string} */
-            status: "pending" | "approved" | "rejected" | "invalidated";
-            /** Format: date-time */
-            requested_at: string;
-            /** Format: date-time */
-            decided_at: string | null;
-            decided_by: components["schemas"]["actor"] | null;
-            reason: string | null;
-        };
-        TaskFlowHandoff: {
-            source_run_id: components["schemas"]["Id"] | null;
-            source_report_id: components["schemas"]["Id"] | null;
-            source_attempt_no: number | null;
-            task_revision: number | null;
-            external_thread_id: string | null;
-            summary: string | null;
-            outcome: string | null;
-            context_summary: string | null;
-            open_questions: string[];
-            reported_evidence_ids: components["schemas"]["Id"][];
-            link_collections: components["schemas"]["TaskLinkCollection"][];
-            source_agent_profile_id: components["schemas"]["Id"] | null;
-            target_agent_profile_id: components["schemas"]["Id"] | null;
-        };
-        WorkflowStart: {
-            workflow_id: components["schemas"]["Id"];
-            definition_version: number;
-            task_revision: number;
-        };
-        WorkflowInstance: {
-            id: components["schemas"]["Id"];
-            version: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
-            project_id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"];
-            workflow_id: components["schemas"]["Id"];
-            definition_version: number;
-            /** @enum {string} */
-            state: "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
-            current_stage_id: string | null;
-            run_ids: components["schemas"]["Id"][];
-            repair_round: number;
-            pause_reason: string | null;
-        };
-        WorkflowControl: {
-            /** @enum {string} */
-            action: "pause" | "resume" | "cancel";
-            reason: string;
-        };
-        Schedule: {
-            /** @constant */
-            kind: "once";
-            /** Format: date-time */
-            run_at: string;
-            timezone: string;
-            /** @enum {string} */
-            catch_up: "skip" | "once";
-        } | {
-            /** @constant */
-            kind: "interval";
-            every_seconds: number;
-            timezone: string;
-            /** @enum {string} */
-            catch_up: "skip" | "once" | "bounded_catch_up";
-            max_catch_up: number;
-        } | {
-            /** @constant */
-            kind: "daily";
-            local_time: string;
-            timezone: string;
-            weekdays: number[];
-            /** @enum {string} */
-            catch_up: "skip" | "once" | "bounded_catch_up";
-            max_catch_up: number;
-        };
-        /** @description Manuelle, fachliche und konfigurierte Zeitplan-Trigger. Keine GitHub-/GitLab-/Jira-Webhook-Anbindung. Plugintrigger unterliegen derselben Scopegrenze. */
-        TriggerSpec: {
-            /** @constant */
-            type: "manual";
-        } | {
-            /** @constant */
-            type: "domain_event";
-            event_type: string;
-            task_status_id: components["schemas"]["Id"] | null;
-        } | {
-            /** @constant */
-            type: "schedule";
-            schedule: components["schemas"]["Schedule"];
-        } | {
-            /** @constant */
-            type: "plugin";
-            plugin_id: string;
-            trigger_kind: string;
-            configuration: components["schemas"]["PluginConfigWrite"];
-        };
-        Trigger: {
-            id: components["schemas"]["Id"];
-            version: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
-            project_id: components["schemas"]["Id"];
-            name: string;
-            workflow_id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"] | null;
-            spec: components["schemas"]["TriggerSpec"];
-            enabled: boolean;
-            /** Format: date-time */
-            next_due_at: string | null;
-            /** Format: date-time */
-            last_fired_at: string | null;
-            last_error: string | null;
-        };
-        TriggerWrite: {
-            project_id: components["schemas"]["Id"];
-            name: string;
-            workflow_id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"] | null;
-            spec: components["schemas"]["TriggerSpec"];
-            enabled: boolean;
-        };
-        MetricValue: {
-            key: string;
-            label: string;
-            value: number | null;
-            /** @enum {string} */
-            unit: "count" | "ratio" | "seconds" | "currency";
-            sample_size: number;
-            /** @enum {string} */
-            provenance: "provider_reported" | "locally_observed" | "derived" | "manual";
-            /** @enum {string} */
-            quality: "measured" | "estimated" | "unavailable";
-            reason: string | null;
-            currency: string | null;
-        } & unknown;
-        MetricPoint: {
-            /** Format: date-time */
-            period_start: string;
-            /** Format: date-time */
-            period_end: string;
-            metrics: components["schemas"]["MetricValue"][];
-        };
-        Metrics: {
-            project_id: components["schemas"]["Id"] | null;
-            /** Format: date-time */
-            from: string;
-            /** Format: date-time */
-            to: string;
-            /** @enum {string} */
-            grain: "day" | "week" | "month" | "total";
-            values: components["schemas"]["MetricValue"][];
-            series: components["schemas"]["MetricPoint"][];
-            /** Format: date-time */
-            computed_at: string;
-            /** Format: date-time */
-            data_through: string;
-            excluded_records: number;
-            warnings: string[];
-        };
-        AttentionItem: {
-            /** @description Stable code of an open owner reason on the ticket. */
-            reason_code?: string;
-            /** @enum {string} */
-            kind: "question" | "approval" | "failure" | "auth" | "reconciliation" | "plugin_drain" | "classification" | "intake_information";
-            project_id: components["schemas"]["Id"] | null;
-            resource: components["schemas"]["ResourceRef"];
-            task_id?: components["schemas"]["Id"] | null;
-            task_key?: string | null;
-            task_title?: string | null;
-            title: string;
-            detail: string;
-            /** Format: date-time */
-            since: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
         };
         ProjectSummary: {
             id: components["schemas"]["Id"];
             name: string;
-            slug: components["schemas"]["Slug"];
-            icon_key: string;
+            slug: string;
             color: string;
+            icon_key: string;
             open_tasks: number;
             active_runs: number;
-            /** Format: date-time */
-            updated_at: string;
+            completed_runs: number;
+            problem_runs: number;
         };
-        RunSummary: {
+        DashboardRunItem: {
             id: components["schemas"]["Id"];
             project_id: components["schemas"]["Id"];
             task_id: components["schemas"]["Id"];
             task_key: string;
             title: string;
             agent_profile_name: string;
-            stage: string;
-            state: components["schemas"]["RunState"];
-            /** Format: date-time */
-            last_observed_at: string | null;
+            state: string;
+            last_observed_at: components["schemas"]["DateTime"] | null;
+            problem: string | null;
         };
-        ActivityItem: {
-            id: components["schemas"]["Id"];
-            /** Format: date-time */
-            occurred_at: string;
-            actor: components["schemas"]["actor"];
-            type: string;
-            summary: string;
-            resource: components["schemas"]["ResourceRef"];
-            project_id: components["schemas"]["Id"] | null;
-        };
+        /** @description Kompakte Übersicht über offene Tickets, aktive manuelle Agentenläufe und echte Laufprobleme. */
         Dashboard: {
             projects: components["schemas"]["ProjectSummary"][];
-            attention: components["schemas"]["AttentionItem"][];
-            active_runs: components["schemas"]["RunSummary"][];
-            metrics: components["schemas"]["MetricValue"][];
-            activity: components["schemas"]["ActivityItem"][];
-            /** Format: date-time */
-            computed_at: string;
-            /** Format: date-time */
-            data_through: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
+            active_runs: components["schemas"]["DashboardRunItem"][];
+            problem_runs: components["schemas"]["DashboardRunItem"][];
+            computed_at: components["schemas"]["DateTime"];
         };
         /** @enum {string} */
         PluginState: "discovered" | "installed_disabled" | "enabling" | "enabled" | "draining" | "disabled" | "uninstall_pending" | "removed" | "failed";
@@ -3915,7 +2922,7 @@ export interface components {
             allowed_actions: components["schemas"]["AllowedAction"][];
         };
         SettingsUpdate: {
-            /** @description Sperrt neue Runs und automatische Starts. Beobachtung und Recovery bleiben aktiv. */
+            /** @description Sperrt neue manuell angeforderte T3-Aufträge. Beobachtung und Recovery bleiben aktiv. */
             maintenance_mode?: boolean;
             timezone?: string;
             locale?: string;
@@ -3948,7 +2955,7 @@ export interface components {
             revoked: boolean;
             allowed_actions: components["schemas"]["AllowedAction"][];
         };
-        /** @description Keine menschlichen Approval-/Secret-/Plugin-Adminrechte im Standardprofil; Owner-only-Operationen bleiben auch mit einem Capabilitynamen gesperrt. */
+        /** @description Standardprofile erhalten keine Ownerrechte für Token-, Secret- oder Pluginverwaltung. */
         TokenCreate: {
             label: string;
             /** @description Explizite Projektfreigaben. Bei all_projects true ignoriert der Server die Liste und speichert sie leer; ohne all_projects true gewährt auch eine leere Liste keinen Projektzugriff. */
@@ -4209,12 +3216,6 @@ export interface components {
             has_more: boolean;
         };
         /** @description Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export. */
-        ApprovalPage: {
-            items: components["schemas"]["Approval"][];
-            next_cursor: components["schemas"]["Cursor"] | null;
-            has_more: boolean;
-        };
-        /** @description Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export. */
         RevisionPage: {
             items: components["schemas"]["Revision"][];
             next_cursor: components["schemas"]["Cursor"] | null;
@@ -4229,18 +3230,6 @@ export interface components {
         /** @description Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export. */
         AgentProfilePage: {
             items: components["schemas"]["AgentProfile"][];
-            next_cursor: components["schemas"]["Cursor"] | null;
-            has_more: boolean;
-        };
-        /** @description Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export. */
-        WorkflowPage: {
-            items: components["schemas"]["Workflow"][];
-            next_cursor: components["schemas"]["Cursor"] | null;
-            has_more: boolean;
-        };
-        /** @description Cursorseite mit stabiler erlaubter Sortierung; kein unbeschränkter Export. */
-        TriggerPage: {
-            items: components["schemas"]["Trigger"][];
             next_cursor: components["schemas"]["Cursor"] | null;
             has_more: boolean;
         };
@@ -4327,11 +3316,6 @@ export interface components {
             };
             redacted_fields: string[];
         };
-        WorkflowInstancePage: {
-            items: components["schemas"]["WorkflowInstance"][];
-            next_cursor: components["schemas"]["Cursor"] | null;
-            has_more: boolean;
-        };
         /** @description Art einer gemeldeten Information oder eines Links; keine von Falkenwarte ausgeführte Codeprüfung. */
         ArtifactKind: ("test_report" | "document" | "review" | "note") | string;
         UiChange: components["schemas"]["ui-change.schema"];
@@ -4346,15 +3330,6 @@ export interface components {
             evidence_ids: components["schemas"]["Id"][];
             reason: string;
         } & unknown;
-        /** @description Phasenbezogene Bedingungen über T3-Endzustand, passende Meldungen und ggf. menschliche Bestätigung. Keine unabhängige Code-/Test-/Commitprüfung und keine Abhängigkeit von einer erst späteren Phase. */
-        RunCompletionPolicy: {
-            /** @constant */
-            require_external_settled: true;
-            required_evidence_kinds: components["schemas"]["ArtifactKind"][];
-            required_criterion_ids: components["schemas"]["Id"][];
-            require_human_phase_decision: boolean;
-            require_human_confirmed_evidence: boolean;
-        };
         /** @description T3-Projektstandard, Referenz auf vorhandene Konfiguration in T3 oder explizite T3-Providerinstanz samt Modell. Referenzthread liefert nur lesbare Routingfelder; kein Import von Verlauf, Skills oder nicht gelieferten Optionen. Beim Projektstandard friert Falkenwarte nur das Weglassen von modelSelection ein; die effektive Auswahl erfolgt bei der ersten T3-Annahme. Erst eine angenommene Launch-Zuordnung verwendet beim Replay den gespeicherten T3-Wert. Bei einer expliziten Providerinstanz friert Falkenwarte Instanz-ID und Modell ein und sendet sie als modelSelection an T3. Eine Reasoning-Auswahl ist optional und gilt nur für explizite Providerinstanzen; sie wird auf eine einzelne String-Option in modelSelection.options abgebildet. Alte Profile ohne Reasoning-Auswahl bleiben gültig. */
         T3ExecutionTarget: {
             /** @constant */
@@ -4378,251 +3353,11 @@ export interface components {
             decision: "human_confirmed" | "rejected";
             reason: string;
         };
-        /** @enum {string} */
-        LabelKind: "topic" | "workflow" | "attention";
-        /** @description Topiclabels sind die kanonischen Themenkategorien; zusätzliche Topiclabels sind Tags. Attentionlabels werden von Zuständen abgeleitet; Name/Farbe/Beschreibung bleiben konfigurierbar. Der Typ attention umfasst auch systemseitige Wartehinweise wie Rückfrage an Agent; er ist nicht gleichbedeutend mit HumanAttention.required=true. */
-        LabelDefinition: {
-            id: components["schemas"]["Id"];
-            version: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            allowed_actions: components["schemas"]["AllowedAction"][];
-            project_id: components["schemas"]["Id"];
-            key: string;
-            name: string;
-            color: string;
-            description: string;
-            kind: components["schemas"]["LabelKind"];
-            system_managed: boolean;
-            active: boolean;
-        };
-        LabelCreate: {
-            key: string;
-            name: string;
-            color: string;
-            description: string;
-            /** @enum {string} */
-            kind: "topic" | "workflow";
-        };
-        /** @description key/kind sind nach Anlage stabil. Systemverwaltete Attentionlabels dürfen nicht deaktiviert werden. Abhängige Routingregeln werden vor Stilllegung geprüft. */
-        LabelUpdate: {
-            name?: string;
-            color?: string;
-            description?: string;
-            active?: boolean;
-        };
-        /** @description taxonomy_version versioniert klassifikationsrelevante Topic- und Workflowdefinitionen (Name, Beschreibung, Aktivität und neue Einträge). Systemverwaltete Attentionlabels werden aus offenen Gründen abgeleitet und gehören nicht zur Klassifikationstaxonomie. Reine Farbänderungen ändern die Labelversion, erfordern jedoch keine neue Klassifikation. Alle Snapshotversionen bleiben erhalten. */
-        LabelCollection: {
-            project_id: components["schemas"]["Id"];
-            taxonomy_version: number;
-            items: components["schemas"]["LabelDefinition"][];
-        };
-        WorkflowRoutingRule: {
-            workflow_label_id: components["schemas"]["Id"];
-            workflow_id: components["schemas"]["Id"];
-            workflow_definition_version: number;
-        };
-        WorkflowRoutingRules: {
-            project_id: components["schemas"]["Id"];
-            version: number;
-            rules: components["schemas"]["WorkflowRoutingRule"][];
-            /** @constant */
-            on_unresolved: "needs_human_decision";
-        };
-        WorkflowRoutingRulesWrite: {
-            rules: components["schemas"]["WorkflowRoutingRule"][];
-            /** @constant */
-            on_unresolved: "needs_human_decision";
-        };
-        /** @description Ownerentscheidung; Attentionlabels sind nicht schreibbar und werden aus offenen Gründen abgeleitet. Mitgesendete Attention-IDs werden ignoriert. Genau ein Workflowlabel bei routbarer Aufgabe. Manuell gesetzte Einordnung wird geschützt; Änderung laufender Workflowinstanzen erfolgt niemals implizit. Alte Instanz behält ihren Snapshot. */
-        TaskLabelsWrite: {
-            label_ids: components["schemas"]["Id"][];
-            primary_topic_label_id: components["schemas"]["Id"] | null;
-            reason: string;
-            /** @enum {string} */
-            routing_application: "next_instance" | "current_unstarted";
-        };
-        /** @description Serverseitig abgeleitet: required ist genau dann true, wenn offene an den Eigentümer gerichtete Gründe existieren. Requestergerichtete Rückfragen wie agent_question erscheinen als systemverwaltete Attentionlabels, setzen HumanAttention aber nicht. Ein Agent kann HumanAttention nicht schreiben. */
-        HumanAttention: {
-            required: boolean;
-            reasons: ("routing_ambiguous" | "classification_unavailable" | "decision_refused" | "intake_escalated" | "approval_pending" | "task_changed_before_dispatch" | "reference_target_invalid" | "phase_evidence_pending" | "phase_review_pending" | "phase_criteria_pending" | "workflow_duration_limit" | "workflow_repair_limit" | "workflow_transition_required" | "workflow_entry_condition_unmet" | "workflow_profile_unavailable" | "run_permission_in_t3" | "run_failed" | "auth_required" | "reconciliation_required" | "plugin_drain_blocked")[];
-        } & unknown;
-        /** @enum {string} */
-        IntakeOutcome: "accepted" | "ready" | "needs_information" | "needs_human_decision" | "classification_unavailable";
-        /** @description Fragetext aus versionierter Anforderungsvorlage; keine erfundene freitextliche Decisions-Antwort. */
-        MissingField: {
-            field_key: string;
-            question: string;
-            /** @enum {string} */
-            reason_code: "missing" | "insufficient" | "contradictory";
-            /** @enum {string} */
-            addressed_to: "requester" | "owner";
-        };
-        /** @description MCP-Business-Ergebnis: accepted, needs_information und needs_human_decision sind kein JSON-RPC-/Toolfehler. Ticket bleibt dauerhaft gespeichert. Nur manualer Owner-Pfad darf intake_id=null liefern. */
+        /** @description Bestätigung eines direkt angelegten Tickets. Es wird dadurch kein Agent gestartet. */
         TicketReceipt: {
-            outcome: components["schemas"]["IntakeOutcome"];
             task_id: components["schemas"]["Id"];
-            intake_id: components["schemas"]["Id"] | null;
-            action_id: components["schemas"]["Id"];
             task_version: number;
-            missing_fields: components["schemas"]["MissingField"][];
-            human_attention: components["schemas"]["HumanAttention"];
-            classification_id: components["schemas"]["Id"] | null;
-            poll_after_ms: number | null;
-        } & (unknown & unknown & unknown);
-        IntakeStatus: {
-            intake_id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"];
             action_id: components["schemas"]["Id"];
-            task_version: number;
-            assessed_task_revision: number | null;
-            outcome: components["schemas"]["IntakeOutcome"];
-            /** @enum {string} */
-            assessment_status: "queued" | "running" | "completed" | "stale" | "failed";
-            /** @enum {string} */
-            waiting_for: "none" | "requester" | "owner";
-            missing_fields: components["schemas"]["MissingField"][];
-            human_attention: components["schemas"]["HumanAttention"];
-            classification_id: components["schemas"]["Id"] | null;
-            taxonomy_version: number;
-            routing_rules_version: number;
-            clarification_round: number;
-            poll_after_ms: number | null;
-        };
-        /** @description Nur offene Feldschlüssel dieses Intakes, keine doppelte Antwort pro Schlüssel. Server legt neue Taskrevision und neue Klassifikationsgeneration an. Ein technischer Melder kann keine Ownerentscheidung ersetzen. */
-        IntakeInformation: {
-            answers: {
-                field_key: string;
-                value: string;
-            }[];
-            /** @description Aus Kompatibilitätsgründen akzeptiert; der aktuelle Server wartet innerhalb dieses Requests nicht auf die neue Klassifikationsgeneration. */
-            prefer_wait_ms?: number;
-        };
-        IntakeReclassify: {
-            reason: string;
-            /** @description Aus Kompatibilitätsgründen akzeptiert; der aktuelle Server wartet innerhalb dieses Requests nicht auf die erneute Klassifikation. */
-            prefer_wait_ms?: number;
-        };
-        /** @description Expliziter Owner-Override nach sichtbarer KI-Unsicherheit oder Ausfall; protokolliert und versioniert, keine automatische stille Ersatzklassifikation. Rechte, vorhandene Workflowversionen und harte Regeln bleiben verbindlich. Aufgelöst werden nur die diesem Intake zugeordneten erfüllten Gründe; andere Approval-, Auth- oder Rungründe bleiben bestehen. */
-        IntakeOwnerDecision: {
-            label_ids: components["schemas"]["Id"][];
-            primary_topic_label_id: components["schemas"]["Id"];
-            workflow_label_id: components["schemas"]["Id"];
-            reason: string;
-        };
-        /** @description Leere workflow_label_ids gilt für jeden Eingang; IDs referenzieren vorhandene Workflowlabels. Vorlagen werden ausschließlich vom Eigentümer konfiguriert. */
-        IntakeRequirement: {
-            field_key: string;
-            description: string;
-            question_template: string;
-            workflow_label_ids: components["schemas"]["Id"][];
-            required: boolean;
-        };
-        DecisionPolicy: {
-            project_id: components["schemas"]["Id"];
-            version: number;
-            enabled_for_manual: boolean;
-            requirements: components["schemas"]["IntakeRequirement"][];
-            minimum_choice_probability: number;
-            minimum_choice_confidence: number;
-            minimum_choice_margin: number;
-            positive_tag_threshold: number;
-            missing_field_threshold: number;
-            max_clarification_rounds: number;
-            /** @constant */
-            mandatory_for_technical: true;
-        };
-        DecisionPolicyWrite: {
-            enabled_for_manual: boolean;
-            requirements: components["schemas"]["IntakeRequirement"][];
-            minimum_choice_probability: number;
-            minimum_choice_confidence: number;
-            minimum_choice_margin: number;
-            positive_tag_threshold: number;
-            missing_field_threshold: number;
-            max_clarification_rounds: number;
-        };
-        /** @description Einzige KI-Laufzeit dieses Produktumfangs. Modellstand stammt aus recherchiertem Anbieterstand, kein T3-Modellkonfigurator. Kein stiller Ersatz durch Responses oder Jev. */
-        DecisionConfiguration: {
-            version: number;
-            /** @constant */
-            provider: "openai_decisions";
-            /** @constant */
-            model: "gpt-6-luna";
-            configured: boolean;
-            secret_reference_id: components["schemas"]["Id"] | null;
-            timeout_ms: number;
-            max_attempts: number;
-            max_requests_per_hour: number;
-            /** @enum {string} */
-            state: "ready" | "not_configured" | "unavailable";
-        };
-        DecisionConfigurationWrite: {
-            secret_reference_id: components["schemas"]["Id"];
-            timeout_ms?: number;
-            max_attempts?: number;
-            max_requests_per_hour?: number;
-        };
-        /** @description Normalisierte Falkenwarte-Auswertung. Native OpenAI Choice kann weitere Typen; Falkenwarte verwendet ausschließlich eigene String-IDs. Unbekannte Namen/Werte, fehlende Antworten oder unplausible Verteilungen werden verworfen. */
-        DecisionAnswer: {
-            name: string;
-            /** @constant */
-            type: "predicate";
-            probability: number;
-        } | {
-            name: string;
-            /** @constant */
-            type: "choice";
-            choice: string;
-            confidence: number;
-            probabilities: {
-                value: string;
-                probability: number;
-            }[];
-        } | {
-            name: string;
-            /** @constant */
-            type: "score";
-            score: number;
-            confidence: number;
-            probabilities: {
-                value: number;
-                label: string;
-                probability: number;
-            }[];
-        } | {
-            name: string;
-            /** @constant */
-            type: "refusal";
-        };
-        /** @description Unveränderlicher Klassifikationsnachweis. applied wird beim atomaren Anlegen des Ergebnisses gesetzt. Veraltete Input-/Taxonomie-/Regelversionen werden nicht auf den aktuellen Task angewandt; keine freie KI-Autorisierung oder Abschlussentscheidung. taxonomy_snapshot und dessen Fingerprint halten die exakt angebotenen Beschreibungen fest; reine Darstellungsfarben sind kein KI-Input. */
-        ClassificationRecord: {
-            id: components["schemas"]["Id"];
-            task_id: components["schemas"]["Id"];
-            task_revision: number;
-            taxonomy_version: number;
-            policy_version: number;
-            routing_rules_version: number;
-            input_fingerprint: components["schemas"]["Sha256"];
-            request_fingerprint: components["schemas"]["Sha256"];
-            /** @constant */
-            provider: "openai_decisions";
-            model: string;
-            provider_request_id: string | null;
-            answers: components["schemas"]["DecisionAnswer"][];
-            primary_topic_label_id: components["schemas"]["Id"] | null;
-            suggested_label_ids: components["schemas"]["Id"][];
-            suggested_workflow_label_id: components["schemas"]["Id"] | null;
-            outcome: components["schemas"]["IntakeOutcome"];
-            applied: boolean;
-            /** Format: date-time */
-            created_at: string;
-            input_tokens: number | null;
-            attempt_no: number;
-            taxonomy_fingerprint: components["schemas"]["Sha256"];
-            taxonomy_snapshot: components["schemas"]["ClassificationTaxonomyEntry"][];
         };
         /** @enum {string} */
         TaskLinkKind: "source_issue" | "pull_request" | "merge_request" | "documentation" | "other";
@@ -4718,15 +3453,6 @@ export interface components {
             kind: "source" | "delivery" | "reference";
             links: components["schemas"]["TaskLinkWrite"][];
         };
-        /** @description Aktive, für diese Auswertung angebotene Taxonomie. Keine frei generierten Labels und keine Attentionlabels. */
-        ClassificationTaxonomyEntry: {
-            label_id: components["schemas"]["Id"];
-            key: string;
-            name: string;
-            description: string;
-            /** @enum {string} */
-            kind: "topic" | "workflow";
-        };
         actor: {
             /** @enum {unknown} */
             kind: "owner" | "agent" | "system" | "plugin";
@@ -4743,7 +3469,7 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             /** @enum {unknown} */
-            resource_type: "project" | "task" | "board" | "run" | "evidence" | "approval" | "connection" | "agent_profile" | "plugin" | "metric" | "action" | "label" | "intake" | "classification" | "link_collection" | "decision_policy";
+            resource_type: "project" | "task" | "board" | "run" | "evidence" | "connection" | "agent_profile" | "plugin" | "action" | "link_collection";
             resource_id: string;
             project_id: string | null;
             version: number;
@@ -4934,15 +3660,6 @@ export interface components {
                 "application/json": components["schemas"]["TaskHandoff"];
             };
         };
-        /** @description Owner-only TaskFlowPage-Darstellung. */
-        TaskFlowPage: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["TaskFlowPage"];
-            };
-        };
         /** @description BoardView-Darstellung. */
         BoardView: {
             headers: {
@@ -4992,18 +3709,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Evidence"];
-            };
-        };
-        /** @description Approval-Darstellung. */
-        Approval: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                Location: components["headers"]["Location"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Approval"];
             };
         };
         /** @description Revision-Darstellung. */
@@ -5074,49 +3779,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["AgentProfile"];
-            };
-        };
-        /** @description Workflow-Darstellung. */
-        Workflow: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                Location: components["headers"]["Location"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Workflow"];
-            };
-        };
-        /** @description WorkflowInstance-Darstellung. */
-        WorkflowInstance: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["WorkflowInstance"];
-            };
-        };
-        /** @description Trigger-Darstellung. */
-        Trigger: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                Location: components["headers"]["Location"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Trigger"];
-            };
-        };
-        /** @description Metrics-Darstellung. */
-        Metrics: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Metrics"];
             };
         };
         /** @description Dashboard-Darstellung. */
@@ -5296,15 +3958,6 @@ export interface components {
                 "application/json": components["schemas"]["EvidencePage"];
             };
         };
-        /** @description ApprovalPage-Darstellung. */
-        ApprovalPage: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ApprovalPage"];
-            };
-        };
         /** @description RevisionPage-Darstellung. */
         RevisionPage: {
             headers: {
@@ -5330,24 +3983,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["AgentProfilePage"];
-            };
-        };
-        /** @description WorkflowPage-Darstellung. */
-        WorkflowPage: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["WorkflowPage"];
-            };
-        };
-        /** @description TriggerPage-Darstellung. */
-        TriggerPage: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["TriggerPage"];
             };
         };
         /** @description PluginPage-Darstellung. */
@@ -5449,48 +4084,6 @@ export interface components {
                 "application/json": components["schemas"]["PluginConfiguration"];
             };
         };
-        /** @description WorkflowInstancePage-Darstellung. */
-        WorkflowInstancePage: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["WorkflowInstancePage"];
-            };
-        };
-        /** @description LabelDefinition-Darstellung. */
-        LabelDefinition: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["LabelDefinition"];
-            };
-        };
-        /** @description LabelCollection-Darstellung. */
-        LabelCollection: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["LabelCollection"];
-            };
-        };
-        /** @description WorkflowRoutingRules-Darstellung. */
-        WorkflowRoutingRules: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["WorkflowRoutingRules"];
-            };
-        };
         /** @description TicketReceipt-Darstellung. */
         TicketReceipt: {
             headers: {
@@ -5500,28 +4093,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["TicketReceipt"];
-            };
-        };
-        /** @description IntakeStatus-Darstellung. */
-        IntakeStatus: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["IntakeStatus"];
-            };
-        };
-        /** @description ClassificationRecord-Darstellung. */
-        ClassificationRecord: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ClassificationRecord"];
             };
         };
         /** @description TaskLinkCollection-Darstellung. */
@@ -5566,28 +4137,6 @@ export interface components {
                 "application/json": components["schemas"]["LinkNotePage"];
             };
         };
-        /** @description DecisionPolicy-Darstellung. */
-        DecisionPolicy: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["DecisionPolicy"];
-            };
-        };
-        /** @description DecisionConfiguration-Darstellung. */
-        DecisionConfiguration: {
-            headers: {
-                ETag: components["headers"]["ETag"];
-                "X-Action-Id": components["headers"]["ActionId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["DecisionConfiguration"];
-            };
-        };
     };
     parameters: {
         /** @description Opaque nächste Seite. */
@@ -5604,12 +4153,6 @@ export interface components {
         IfMatch: string;
         /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
         IdempotencyKey: string;
-        /** @description UTC-Start inklusiv; Fenster maximal 366 Tage. */
-        From: string;
-        /** @description UTC-Ende exklusiv. */
-        To: string;
-        /** @description Zeitauflösung. */
-        Grain: "day" | "week" | "month" | "total";
     };
     requestBodies: never;
     headers: {
@@ -6211,7 +4754,6 @@ export interface operations {
                 /** @description Freitextsuche; keine SQL-/Regex-Syntax. */
                 q?: components["parameters"]["Query"];
                 status_ids?: components["schemas"]["Id"][];
-                labels?: string[];
                 agent_profile_id?: components["schemas"]["Id"];
                 blocked?: boolean;
                 sort?: "updated_at" | "created_at" | "priority" | "due_at" | "title";
@@ -6246,7 +4788,6 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["TicketReceipt"];
-            202: components["responses"]["TicketReceipt"];
             409: components["responses"]["Conflict"];
             428: components["responses"]["PreconditionRequired"];
             default: components["responses"]["Problem"];
@@ -6426,26 +4967,6 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
             428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    task_flow_get: {
-        parameters: {
-            query?: {
-                /** @description Opaque nächste Seite. */
-                cursor?: components["parameters"]["Cursor"];
-                /** @description Höchstens 100 Einträge. */
-                limit?: components["parameters"]["Limit"];
-            };
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["TaskFlowPage"];
             default: components["responses"]["Problem"];
         };
     };
@@ -6717,97 +5238,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Evidence"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    approvals_list: {
-        parameters: {
-            query?: {
-                /** @description Opaque nächste Seite. */
-                cursor?: components["parameters"]["Cursor"];
-                /** @description Höchstens 100 Einträge. */
-                limit?: components["parameters"]["Limit"];
-                /** @description Auf ein erlaubtes Projekt begrenzen. */
-                project_id?: components["parameters"]["ProjectFilter"];
-                run_id?: components["schemas"]["Id"];
-                status?: "pending" | "approved" | "rejected" | "invalidated";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ApprovalPage"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    approvals_request: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                run_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApprovalRequest"];
-            };
-        };
-        responses: {
-            201: components["responses"]["Approval"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    approvals_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                approval_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Approval"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    approvals_decide: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                approval_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApprovalDecision"];
-            };
-        };
-        responses: {
-            200: components["responses"]["Approval"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
             default: components["responses"]["Problem"];
         };
     };
@@ -7214,270 +5644,11 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    workflows_list: {
-        parameters: {
-            query?: {
-                /** @description Opaque nächste Seite. */
-                cursor?: components["parameters"]["Cursor"];
-                /** @description Höchstens 100 Einträge. */
-                limit?: components["parameters"]["Limit"];
-                /** @description Auf ein erlaubtes Projekt begrenzen. */
-                project_id?: components["parameters"]["ProjectFilter"];
-                enabled?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["WorkflowPage"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflows_create: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowWrite"];
-            };
-        };
-        responses: {
-            201: components["responses"]["Workflow"];
-            409: components["responses"]["Conflict"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflows_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Workflow"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflows_replace: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                workflow_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowWrite"];
-            };
-        };
-        responses: {
-            200: components["responses"]["Workflow"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflow_version_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: components["schemas"]["Id"];
-                definition_version: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Workflow"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflow_instances_start: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowStart"];
-            };
-        };
-        responses: {
-            202: components["responses"]["Accepted"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflow_instances_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                instance_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["WorkflowInstance"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    workflow_instances_control: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                instance_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowControl"];
-            };
-        };
-        responses: {
-            202: components["responses"]["Accepted"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    triggers_list: {
-        parameters: {
-            query?: {
-                /** @description Opaque nächste Seite. */
-                cursor?: components["parameters"]["Cursor"];
-                /** @description Höchstens 100 Einträge. */
-                limit?: components["parameters"]["Limit"];
-                /** @description Auf ein erlaubtes Projekt begrenzen. */
-                project_id?: components["parameters"]["ProjectFilter"];
-                enabled?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["TriggerPage"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    triggers_create: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TriggerWrite"];
-            };
-        };
-        responses: {
-            201: components["responses"]["Trigger"];
-            409: components["responses"]["Conflict"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    triggers_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                trigger_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Trigger"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    triggers_replace: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                trigger_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TriggerWrite"];
-            };
-        };
-        responses: {
-            200: components["responses"]["Trigger"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
     dashboard_get: {
         parameters: {
             query?: {
                 /** @description Auf ein erlaubtes Projekt begrenzen. */
                 project_id?: components["parameters"]["ProjectFilter"];
-                /** @description UTC-Start inklusiv; Fenster maximal 366 Tage. */
-                from?: components["parameters"]["From"];
-                /** @description UTC-Ende exklusiv. */
-                to?: components["parameters"]["To"];
             };
             header?: never;
             path?: never;
@@ -7486,47 +5657,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Dashboard"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    metrics_get: {
-        parameters: {
-            query?: {
-                /** @description Auf ein erlaubtes Projekt begrenzen. */
-                project_id?: components["parameters"]["ProjectFilter"];
-                /** @description UTC-Start inklusiv; Fenster maximal 366 Tage. */
-                from?: components["parameters"]["From"];
-                /** @description UTC-Ende exklusiv. */
-                to?: components["parameters"]["To"];
-                /** @description Zeitauflösung. */
-                grain?: components["parameters"]["Grain"];
-                metric_keys?: string[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Metrics"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    metrics_rebuild: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            202: components["responses"]["Accepted"];
-            409: components["responses"]["Conflict"];
-            428: components["responses"]["PreconditionRequired"];
             default: components["responses"]["Problem"];
         };
     };
@@ -8215,27 +6345,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    workflow_instances_list: {
-        parameters: {
-            query?: {
-                /** @description Opaque nächste Seite. */
-                cursor?: components["parameters"]["Cursor"];
-                /** @description Höchstens 100 Einträge. */
-                limit?: components["parameters"]["Limit"];
-                /** @description Auf ein erlaubtes Projekt begrenzen. */
-                project_id?: components["parameters"]["ProjectFilter"];
-                task_id?: components["schemas"]["Id"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["WorkflowInstancePage"];
-            default: components["responses"]["Problem"];
-        };
-    };
     export_content_get: {
         parameters: {
             query?: never;
@@ -8392,142 +6501,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    labels_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["LabelCollection"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    labels_create: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LabelCreate"];
-            };
-        };
-        responses: {
-            201: components["responses"]["LabelDefinition"];
-            409: components["responses"]["Conflict"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    labels_update: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                project_id: components["schemas"]["Id"];
-                label_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LabelUpdate"];
-            };
-        };
-        responses: {
-            200: components["responses"]["LabelDefinition"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    routing_rules_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["WorkflowRoutingRules"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    routing_rules_put: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowRoutingRulesWrite"];
-            };
-        };
-        responses: {
-            200: components["responses"]["WorkflowRoutingRules"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    tasks_labels_set: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskLabelsWrite"];
-            };
-        };
-        responses: {
-            200: components["responses"]["Task"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
     task_link_notes_list: {
         parameters: {
             query?: never;
@@ -8616,200 +6589,6 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["LinkNote"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    tasks_intake_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["IntakeStatus"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    tasks_supply_information: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntakeInformation"];
-            };
-        };
-        responses: {
-            200: components["responses"]["TicketReceipt"];
-            202: components["responses"]["TicketReceipt"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    tasks_reclassify: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntakeReclassify"];
-            };
-        };
-        responses: {
-            200: components["responses"]["TicketReceipt"];
-            202: components["responses"]["TicketReceipt"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    tasks_intake_decide: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                task_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IntakeOwnerDecision"];
-            };
-        };
-        responses: {
-            200: components["responses"]["TicketReceipt"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    classifications_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                task_id: components["schemas"]["Id"];
-                classification_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ClassificationRecord"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    decision_policy_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["DecisionPolicy"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    decision_policy_put: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path: {
-                project_id: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecisionPolicyWrite"];
-            };
-        };
-        responses: {
-            200: components["responses"]["DecisionPolicy"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["PreconditionFailed"];
-            428: components["responses"]["PreconditionRequired"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    decision_configuration_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["DecisionConfiguration"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    decision_configuration_put: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
-                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
-                "If-Match": components["parameters"]["IfMatch"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DecisionConfigurationWrite"];
-            };
-        };
-        responses: {
-            200: components["responses"]["DecisionConfiguration"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
             428: components["responses"]["PreconditionRequired"];

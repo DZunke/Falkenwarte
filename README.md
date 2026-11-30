@@ -1,6 +1,6 @@
 # Falkenwarte
 
-Falkenwarte ist ein privater Arbeitsbereich für eine Person. Du organisierst Projekte auf Boards, hältst Kriterien und Entscheidungen an Tickets fest und siehst, welche Rückfragen auf dich warten. Projekte und Tickets kannst du ohne externe Dienste bearbeiten. Wenn du Agents einbindest, übernimmt OpenAI Decisions die Einordnung technischer Eingänge. Über T3 Code vergibst du Aufträge und erhältst Ergebnisse am Ticket.
+Falkenwarte ist ein privater Arbeitsbereich für Projekte und Tickets. Du richtest ausgewählte T3-Agenten ein, startest Aufträge selbst im Ticket und prüfst ihre Ergebnisberichte.
 
 ## Lokal starten
 
@@ -17,7 +17,7 @@ Importiere das Zertifikat in den Vertrauensspeicher deines Browsers. Öffne ansc
 docker compose exec -T app cat /data/setup-token
 ```
 
-Nach der Einrichtung kannst du dein erstes Projekt und Ticket anlegen. Die Konfiguration beginnt mit den eingecheckten Standardwerten in `.env`. Persönliche Einstellungen gehören in `.env.local`. [Erste Schritte und Bedienung](docs/USER_GUIDE.md) · [Von der Einrichtung zur ersten Aufgabe](docs/user/AGENTS_AND_WORKFLOWS.md) · [Betrieb und Konfiguration](docs/OPERATIONS.md)
+Nach der Einrichtung kannst du dein erstes Projekt anlegen, T3 verbinden und einen Agenten für eine einzelne Aufgabe starten. [Erste Schritte und Bedienung](docs/USER_GUIDE.md) · [Von der Einrichtung zum ersten T3-Auftrag](docs/user/FIRST_AGENT_TASK.md) · [Betrieb und Konfiguration](docs/OPERATIONS.md)
 
 ## Im Projekt arbeiten
 

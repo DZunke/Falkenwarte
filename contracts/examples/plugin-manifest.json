@@ -31,14 +31,7 @@
   ],
   "settings_schema": {
     "type": "object",
-    "properties": {
-      "enabled_labels": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      }
-    },
+    "properties": {},
     "required": [],
     "additionalProperties": false
   },

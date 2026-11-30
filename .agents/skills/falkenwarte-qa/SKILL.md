@@ -1,6 +1,6 @@
 ---
 name: falkenwarte-qa
-description: Wähle bei einer Änderung an Falkenwarte die passende Prüfung oder diagnostiziere einen fehlgeschlagenen Browserfall. Nutze den Skill für Playwright, QA-Fixtures und die lokale Abnahme ohne T3- oder OpenAI-Konto.
+description: Wähle bei einer Änderung an Falkenwarte die passende Prüfung oder diagnostiziere einen fehlgeschlagenen Browserfall. Nutze den Skill für Playwright, QA-Fixtures und die lokale Abnahme ohne echte T3-Zugangsdaten.
 ---
 
 # Falkenwarte prüfen
@@ -12,7 +12,7 @@ Suche den fachlichen Fall in der Szenariokarte und den vorhandenen Playwright-Sp
 | Änderung | Lokale Prüfung |
 | --- | --- |
 | PHP-Code, Container, Verträge, Frontend oder Handbuch | `make check` schließt PHP-CS-Fixer und Background-Tests ein. Ein einzelnes Ziel wie `make contracts`, `make background` oder `make docs` verkürzt die Iteration. |
-| Bedienhandlung oder Verhalten am HTTP-/MCP-Rand | `make e2e` baut das App-Image und prüft es mit Chromium, echten Workern und Mercure. T3 und Decisions laufen als zustandsbehaftete HTTP-Mocks. |
+| Bedienhandlung oder Verhalten am HTTP-/MCP-Rand | `make e2e` baut das App-Image und prüft es mit Chromium, echten Workern und Mercure. T3 läuft als zustandsbehafteter HTTP-Mock. |
 | Installieren, Entfernen oder Migrieren eines ausgelieferten Plugins | `make plugin-upgrade` prüft dieselben Daten über Imagewechsel und Neustarts hinweg. |
 
 ## Daten und Diagnose

@@ -139,7 +139,7 @@ foreach (glob($docsRoot.'/adr/*.md') ?: [] as $adrPath) {
     }
 }
 
-foreach (['EVENTS' => ['event-envelope', 'action-event', 'ui-change'], 'LIFECYCLES' => ['ticket-receipt', 'classification-record']] as $page => $contracts) {
+foreach (['EVENTS' => ['event-envelope', 'action-event', 'ui-change'], 'LIFECYCLES' => ['ticket-receipt']] as $page => $contracts) {
     $pagePath = $docsRoot.'/domain/'.$page.'.md';
     if (!is_file($pagePath)) {
         $errors[] = 'The domain handbook is missing '.$page.'.md.';

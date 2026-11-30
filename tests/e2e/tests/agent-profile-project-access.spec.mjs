@@ -1,14 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { authorizeT3InBrowser, expect, recordEvidence, test } from '../support/fixtures.mjs';
 
-const completionPolicy = {
-  require_external_settled: true,
-  required_evidence_kinds: [],
-  required_criterion_ids: [],
-  require_human_phase_decision: false,
-  require_human_confirmed_evidence: false,
-};
-
 async function createConnection(ownerApi) {
   const created = await ownerApi.post('/connections', {
     name: `Scope QA ${randomUUID().slice(0, 8)}`,
@@ -70,7 +62,6 @@ async function createProfile(ownerApi, { connection, name, projectIds, allProjec
     max_parallel_runs: 1,
     prompt_template: 'Prüfe die projektspezifische Freigabe.',
     enabled: true,
-    default_run_completion_policy: completionPolicy,
     execution_target: executionTarget,
   });
   expect(created.response.status(), JSON.stringify(created.data)).toBe(201);
@@ -88,6 +79,24 @@ async function assignProfile(ownerApi, projectId, profileId, title) {
   }, { version: current.data.version });
 
   return { task, assigned };
+}
+
+async function saveProjectAccess(ownerApi, ownerPage, profileId, editor, expectedScope) {
+  const updatePromise = ownerPage.waitForResponse((response) => response.request().method() === 'PUT'
+    && new URL(response.url()).pathname === `${ownerApi.apiPrefix}/agent-profiles/${profileId}`);
+  await editor.getByRole('button', { name: 'Projektfreigaben speichern', exact: true }).click();
+  const update = await updatePromise;
+  const updateBody = await update.json();
+  expect(update.status(), JSON.stringify(updateBody)).toBe(200);
+  expect(updateBody).toMatchObject({ id: profileId, ...expectedScope });
+
+  await expect(editor).toBeHidden();
+  await expect(ownerPage.getByText('Projektfreigaben aktualisiert', { exact: true }).last()).toBeVisible();
+  const refreshed = await ownerApi.get(`/agent-profiles/${profileId}`);
+  expect(refreshed.response.status(), JSON.stringify(refreshed.data)).toBe(200);
+  expect(refreshed.data).toMatchObject({ id: profileId, ...expectedScope });
+
+  return refreshed.data;
 }
 
 test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkrete Projektauswahl erhalten', async ({ ownerApi, ownerPage }) => {
@@ -145,13 +154,11 @@ test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkr
   await expect(editor.getByLabel(projectA.name, { exact: true })).toBeChecked();
   await editor.getByTestId('all-projects-checkbox').check();
   await expect(editor.getByText(`Gilt für alle aktuellen und künftigen Falkenwarte-Projekte. Ein Auftrag startet nur, wenn das jeweilige Projekt aktiv mit der T3-Verbindung „${connection.name}“ verbunden ist.`, { exact: true })).toBeVisible();
-  await editor.getByRole('button', { name: 'Projektfreigaben speichern', exact: true }).click();
-  await expect(ownerPage.getByText('Projektfreigaben aktualisiert', { exact: true })).toBeVisible();
-
-  let refreshed = await ownerApi.get(`/agent-profiles/${scopedRole.id}`);
-  expect(refreshed.response.status(), JSON.stringify(refreshed.data)).toBe(200);
-  scopedRole = refreshed.data;
-  expect(scopedRole).toMatchObject({ all_projects: true, allowed_project_ids: [], execution_target: target });
+  scopedRole = await saveProjectAccess(ownerApi, ownerPage, scopedRole.id, editor, {
+    all_projects: true,
+    allowed_project_ids: [],
+  });
+  expect(scopedRole.execution_target).toMatchObject(target);
   const anotherFutureProject = await ownerApi.createProject({ name: `Nach globaler Änderung angelegtes Projekt ${suffix}` });
   const globallyAssigned = await assignProfile(ownerApi, anotherFutureProject.id, scopedRole.id, 'Neue globale Projektfreigabe');
   expect(globallyAssigned.assigned.response.status(), JSON.stringify(globallyAssigned.assigned.data)).toBe(200);
@@ -162,13 +169,11 @@ test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkr
   await expect(secondEditor.getByTestId('all-projects-checkbox')).toBeChecked();
   await secondEditor.getByTestId('all-projects-checkbox').uncheck();
   await secondEditor.getByLabel(projectB.name, { exact: true }).check();
-  await secondEditor.getByRole('button', { name: 'Projektfreigaben speichern', exact: true }).click();
-  await expect(ownerPage.getByText('Projektfreigaben aktualisiert', { exact: true })).toBeVisible();
-
-  refreshed = await ownerApi.get(`/agent-profiles/${scopedRole.id}`);
-  expect(refreshed.response.status(), JSON.stringify(refreshed.data)).toBe(200);
-  scopedRole = refreshed.data;
-  expect(scopedRole).toMatchObject({ all_projects: false, allowed_project_ids: [projectB.id], execution_target: target });
+  scopedRole = await saveProjectAccess(ownerApi, ownerPage, scopedRole.id, secondEditor, {
+    all_projects: false,
+    allowed_project_ids: [projectB.id],
+  });
+  expect(scopedRole.execution_target).toMatchObject(target);
   const switchedAllowed = await assignProfile(ownerApi, projectB.id, scopedRole.id, 'Neu ausgewähltes Projekt');
   expect(switchedAllowed.assigned.response.status(), JSON.stringify(switchedAllowed.assigned.data)).toBe(200);
   const switchedDenied = await assignProfile(ownerApi, projectA.id, scopedRole.id, 'Nicht mehr freigegebenes Projekt');
@@ -216,7 +221,7 @@ test('Eine globale Agentrolle erscheint nur bei passender aktiver T3-Projektbind
   await expect(ownerPage.getByRole('heading', { name: `Globale Rollenwahl ${suffix}` })).toBeVisible();
   await ownerPage.getByRole('tab', { name: 'Ausführung' }).click();
   const executionPanel = ownerPage.getByRole('tabpanel', { name: 'Ausführung' });
-  const rolePicker = executionPanel.getByRole('combobox', { name: 'Rollenprofil' });
+  const rolePicker = executionPanel.getByRole('combobox', { name: 'Agentrolle' });
   await expect(rolePicker).toBeVisible();
   await rolePicker.click();
   const roleOptions = ownerPage.getByRole('option');
@@ -224,26 +229,8 @@ test('Eine globale Agentrolle erscheint nur bei passender aktiver T3-Projektbind
   await expect(ownerPage.getByRole('option', { name: new RegExp(otherConnectionRole.name) })).toHaveCount(0);
   await ownerPage.keyboard.press('Escape');
 
-  await ownerPage.goto('/#/workflows');
-  await expect(ownerPage.getByRole('heading', { name: 'Workflows' })).toBeVisible();
-  const workflowForm = ownerPage.locator('[data-slot="card"]').filter({ hasText: 'Zwei-Phasen-Workflow' });
-  const workflowProjectPicker = workflowForm.getByLabel('Projekt');
-  await workflowProjectPicker.click();
-  await ownerPage.getByRole('option', { name: project.name, exact: true }).click();
-  await expect(workflowProjectPicker).toContainText(project.name);
-  await expect(workflowForm.getByText('Angeboten werden nur aktivierte Rollen, die für dieses Projekt freigegeben und an dieselbe T3-Verbindung gebunden sind.', { exact: true })).toBeVisible();
-  const workflowRolePicker = workflowForm.getByLabel('Agentrolle für beide Phasen');
-  await workflowRolePicker.click();
-  const workflowRoleOptions = ownerPage.getByRole('option');
-  await expect(workflowRoleOptions).toHaveText([
-    'Keine Rolle festlegen',
-    `${globalRole.name} · Implementierung`,
-  ]);
-  await expect(ownerPage.getByRole('option', { name: new RegExp(otherConnectionRole.name) })).toHaveCount(0);
-  await ownerPage.keyboard.press('Escape');
-
   recordEvidence(
-    'Eine globale Rolle wird für alle Projekte berücksichtigt, aber im Startselector nur angeboten, wenn das Projekt eine aktive Bindung an genau ihre T3-Verbindung hat.',
-    `Das gebundene Projekt ${project.id} bot die globale Rolle ${globalRole.id} mit Verbindung ${matchingConnection.id} als startbereit an. Dieselbe Auswahl im Workflowformular enthielt nur die globale Rolle dieser Verbindung; die ebenfalls globale Rolle mit anderer Verbindung ${otherConnection.id} fehlte in beiden Selektoren. Es wurde kein Auftrag gestartet.`,
+    'Eine Agentrolle steht im Ticket nur zur Auswahl, wenn das Projekt an dieselbe aktive T3-Verbindung gebunden ist.',
+    `Das gebundene Projekt ${project.id} bot die globale Rolle ${globalRole.id} mit Verbindung ${matchingConnection.id} als startbereit an. Die ebenfalls globale Rolle mit anderer Verbindung ${otherConnection.id} fehlte im Ticketselector. Es wurde kein Auftrag gestartet.`,
   );
 });
