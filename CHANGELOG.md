@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/DZunke/Falkenwarte/compare/v0.3.0...v0.4.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* replace board tickets with recursive tasks and prerequisites ([#26](https://github.com/DZunke/Falkenwarte/issues/26))
+
+### Features
+
+* focus Falkenwarte on manually started agent tasks ([#23](https://github.com/DZunke/Falkenwarte/issues/23)) ([2996add](https://github.com/DZunke/Falkenwarte/commit/2996addf6e26ebb2c4dbfd8f0e610a8dcc11ac44))
+* replace board tickets with recursive tasks and prerequisites ([#26](https://github.com/DZunke/Falkenwarte/issues/26)) ([bd77ba2](https://github.com/DZunke/Falkenwarte/commit/bd77ba21ec677dbcd8d4bc855d0ffbf5f3a69555))
+* **tasks:** add task context, Markdown and iterative plan review ([#28](https://github.com/DZunke/Falkenwarte/issues/28)) ([24397f3](https://github.com/DZunke/Falkenwarte/commit/24397f3705bf2245209d63a5eea3f6a0a3ae1ca6))
+* Themen gemeinsam ausarbeiten und Aufgaben gezielt übergeben ([#25](https://github.com/DZunke/Falkenwarte/issues/25)) ([f22667e](https://github.com/DZunke/Falkenwarte/commit/f22667e663f5f3470539d09eb4e1104b9c7ce783))
+
+
+### Performance Improvements
+
+* **docker:** isolate cache layers by build input ([#27](https://github.com/DZunke/Falkenwarte/issues/27)) ([43b04ea](https://github.com/DZunke/Falkenwarte/commit/43b04ea0f44c76f879caf3c0dba133facc65dcd0))
+
 ## [0.3.0](https://github.com/DZunke/Falkenwarte/compare/v0.2.2...v0.3.0) (2026-11-20)
 
 

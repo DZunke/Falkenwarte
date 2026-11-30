@@ -3,7 +3,7 @@
 ARG SOURCE_DATE_EPOCH=0
 ARG VCS_REF=unknown
 # x-release-please-start-version
-ARG APP_VERSION=0.3.0
+ARG APP_VERSION=0.4.0
 # x-release-please-end
 
 ARG NODE_IMAGE=node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d
