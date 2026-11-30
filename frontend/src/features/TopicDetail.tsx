@@ -782,8 +782,8 @@ export default function TopicDetail({
           <div>
             <h2 className="font-semibold">Meilensteine und Aufgaben</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              {completedTasks} von {topProgress.length} Aufgaben erledigt. Freigaben bleiben sichtbar, wenn sich
-              ein Punkt ändert.
+              {completedTasks} von {topProgress.length}{' '}
+              {topProgress.length === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1434,6 +1434,7 @@ function NodeCard({
   const approved = isApproved(node)
   const allChildrenApproved = Boolean(childNodes?.length) && (childNodes?.every(isApproved) ?? false)
   const effectiveApproved = approved || allChildrenApproved
+  const progressIsDerived = node.kind === 'milestone' && Boolean(childNodes?.length)
   return (
     <div className="min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1446,6 +1447,7 @@ function NodeCard({
             <Badge variant={effectiveApproved ? 'default' : 'outline'}>
               {effectiveApproved ? 'Freigegeben' : 'Freigabe offen'}
             </Badge>
+            {progressIsDerived && <span className="text-xs text-muted-foreground">Fortschritt aus Aufgaben</span>}
           </div>
           {node.description && (
             <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{node.description}</p>
@@ -1472,17 +1474,19 @@ function NodeCard({
           >
             <Play /> Agent beauftragen
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              onProgress(node.progress === 'done' ? 'open' : node.progress === 'open' ? 'in_progress' : 'done')
-            }
-            disabled={readOnly || busy}
-          >
-            {node.progress === 'done' ? <RotateCcw /> : node.progress === 'open' ? <Play /> : <Check />}
-            {node.progress === 'done' ? 'Wieder öffnen' : node.progress === 'open' ? 'Beginnen' : 'Erledigt'}
-          </Button>
+          {!progressIsDerived && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                onProgress(node.progress === 'done' ? 'open' : node.progress === 'open' ? 'in_progress' : 'done')
+              }
+              disabled={readOnly || busy}
+            >
+              {node.progress === 'done' ? <RotateCcw /> : node.progress === 'open' ? <Play /> : <Check />}
+              {node.progress === 'done' ? 'Wieder öffnen' : node.progress === 'open' ? 'Beginnen' : 'Erledigt'}
+            </Button>
+          )}
           {!effectiveApproved && (
             <Button size="sm" onClick={onApprove} disabled={readOnly || busy}>
               <Check />

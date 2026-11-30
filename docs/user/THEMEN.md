@@ -40,7 +40,7 @@ Sende unter **Rückmeldungen** dein Feedback zum ganzen Thema oder zu einem best
 
 Füge mit **Meilenstein hinzufügen** ein Arbeitspaket hinzu oder mit **Aufgabe hinzufügen** einen eigenständigen Task. Mit **Aufgabe** an einem Meilenstein legst du einen direkten Unterpunkt an. Eine Ebene direkt unter dem Meilenstein ist vorgesehen; weitere Meilensteinverschachtelungen gibt es nicht.
 
-Du kannst jeden Planpunkt über **Bearbeiten** ändern und den Fortschritt zwischen **Ausstehend**, **In Arbeit** und **Erledigt** pflegen. Ein Agent kann den Fortschritt des ihm zugewiesenen Planpunkts melden. Der Fortschritt eines Planpunkts ist unabhängig von der Freigabe. Die Analyse einer Themenart ist ebenfalls ein eigener Stand und ersetzt keine Meilensteine oder Tasks.
+Du kannst jeden Planpunkt über **Bearbeiten** ändern und den Fortschritt zwischen **Ausstehend**, **In Arbeit** und **Erledigt** pflegen. Bei einem Meilenstein mit Aufgaben ergibt sich der Fortschritt aus seinen direkten Aufgaben; nur ein Meilenstein ohne Aufgaben lässt sich direkt pflegen. Ein Agent kann den Fortschritt des ihm zugewiesenen Planpunkts melden. Der Fortschritt eines Planpunkts ist unabhängig von der Freigabe. Die Analyse einer Themenart ist ebenfalls ein eigener Stand und ersetzt keine Meilensteine oder Tasks.
 
 ## Plan freigeben und ausführen lassen
 

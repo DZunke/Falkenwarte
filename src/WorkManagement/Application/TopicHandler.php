@@ -336,6 +336,17 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             if (!in_array($body['progress'], ['open', 'in_progress', 'done'], true)) {
                 throw new Problem(422, 'validation_failed', 'Der Fortschritt muss offen, in Arbeit oder erledigt sein.');
             }
+            $hasChildTasks = [] !== array_filter(
+                $nodes,
+                static fn (array $candidate): bool => ($candidate['parent_id'] ?? null) === $nodeId,
+            );
+            if ('milestone' === $node['kind'] && $hasChildTasks) {
+                throw new Problem(
+                    409,
+                    'topic_milestone_progress_derived',
+                    'Der Fortschritt dieses Meilensteins ergibt sich aus seinen Aufgaben. Ändere stattdessen den Fortschritt der einzelnen Aufgaben.',
+                );
+            }
             $node['progress'] = $body['progress'];
             $node['completed_at'] = 'done' === $body['progress'] ? ($node['completed_at'] ?? $this->store->now()) : null;
             if (null !== $newParent) {
