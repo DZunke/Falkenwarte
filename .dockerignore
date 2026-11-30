@@ -15,6 +15,7 @@ qa/results
 *.sqlite-*
 *.log
 config/reference.php
+config/schema.json
 # Generated from OpenAPI before the frontend source is copied.
 frontend/src/generated/api.ts
 # Local tooling and test reports are outside the image build.

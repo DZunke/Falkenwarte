@@ -9,20 +9,21 @@ use App\Extensions\Application\PluginHandler;
 use App\Live\Infrastructure\Live;
 use App\Orchestration\Application\RunHandler;
 use App\Shared\Application\Actor;
+use Doctrine\DBAL\ArrayParameterType;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Lock\LockFactory;
-use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\BatchDispatcher;
 
 #[AsCommand(name: 'app:maintenance', description: 'Dauerhafte Commands zustellen und private UI-Updates veröffentlichen')]
 final class MaintenanceCommand extends Command
 {
     public function __construct(
         private readonly DbalStoreAccess $store,
-        private readonly MessageBusInterface $bus,
+        private readonly BatchDispatcher $jobs,
         private readonly Live $live,
         private readonly RunHandler $runs,
         private readonly PluginEventDispatcher $pluginEvents,
@@ -63,10 +64,13 @@ final class MaintenanceCommand extends Command
         while (true) {
             $db->executeStatement("INSERT INTO runtime_state VALUES ('maintenance',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [time()]);
             $this->store->atomic(function () use ($db) {
-                foreach ($db->fetchFirstColumn('SELECT id FROM commands WHERE complete=0 AND dispatched=0 AND due_at<=? ORDER BY rowid LIMIT 50', [time()]) as $id) {
-                    $this->bus->dispatch(new Job($id));
-                    $db->update('commands', ['dispatched' => 1], ['id' => $id]);
+                $ids = $db->fetchFirstColumn('SELECT id FROM commands WHERE complete=0 AND dispatched=0 AND due_at<=? ORDER BY rowid LIMIT 50', [time()]);
+                if ([] === $ids) {
+                    return;
                 }
+
+                $this->jobs->dispatch(array_map(static fn (string $id): Job => new Job($id), $ids));
+                $db->executeStatement('UPDATE commands SET dispatched=1 WHERE id IN (?)', [$ids], [ArrayParameterType::STRING]);
             });
             if (time() >= $nextSchedule) {
                 $this->store->context(new Actor('system', false), $this->store->id());

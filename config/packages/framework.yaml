@@ -1,18 +1,16 @@
+# yaml-language-server: $schema=../schema.json
 framework:
   secret: '%env(APP_SECRET)%'
   trusted_proxies: '127.0.0.1,::1'
   trusted_headers: [x-forwarded-for, x-forwarded-host, x-forwarded-proto, x-forwarded-port]
   http_method_override: false
   handle_all_throwables: true
-  http_client:
-    scoped_clients:
-      decisions.client:
-        scope: '^https?://'
-        max_redirects: 0
-      t3.client:
-        scope: '^https?://'
-        max_redirects: 0
-  serializer: true
-  validation: true
-  router:
-    utf8: true
+
+router:
+  utf8: true
+
+serializer:
+  enabled: true
+
+validation:
+  enabled: true

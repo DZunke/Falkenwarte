@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Presentation;
 
-use Symfony\Bundle\FrameworkBundle\Routing\RouteLoaderInterface;
 use Symfony\Component\Config\Resource\FileResource;
+use Symfony\Component\Routing\Attribute\AsRouteLoader;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
-final readonly class OpenApiRouteLoader implements RouteLoaderInterface
+#[AsRouteLoader]
+final readonly class OpenApiRouteLoader
 {
     public function __construct(private Contract $contract)
     {

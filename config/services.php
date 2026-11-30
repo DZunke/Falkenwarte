@@ -20,6 +20,7 @@ use Symfony\AI\Platform\Platform;
 use Symfony\AI\Platform\Provider;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\DependencyInjection\Reference;
+use Symfony\Component\Messenger\BatchDispatcher;
 use Symfony\Component\Security\Csrf\TokenGenerator\TokenGeneratorInterface;
 use Symfony\Component\Security\Csrf\TokenGenerator\UriSafeTokenGenerator;
 
@@ -74,6 +75,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(LinkRegisteredSubscriber::class);
     $services->set(Validator::class);
     $services->set(ErrorFormatter::class);
+    $services->set(BatchDispatcher::class);
     $services->set(UriSafeTokenGenerator::class);
     $services->set('ai.provider.openai.decisions', Provider::class)
         ->arg('$name', 'openai.decisions')

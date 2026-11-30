@@ -18,7 +18,7 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Event\WorkerRunningEvent;
 
-#[AsMessageHandler]
+#[AsMessageHandler(transport: 'async')]
 final readonly class Consumer
 {
     public function __construct(

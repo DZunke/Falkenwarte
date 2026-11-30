@@ -31,6 +31,20 @@ Starte die Anwendung mit `make app-up`, verfolge ihre Logs mit `make app-logs` u
 
 `make check` fasst `static`, `docs` und `background` zusammen. Für A05 unterbricht der Funktionstest einen echten Symfony-Worker vor der Empfangsbestätigung und stellt denselben Auftrag erneut zu. Er prüft, dass die lokale Änderung genau einmal gespeichert wird. Die Browserfälle E10 und E13 prüfen, wie sich eine verlorene T3-Antwort und ein früh eingetroffener Agentenbericht auf denselben Auftrag auswirken.
 
+
+## Symfony-Konfiguration untersuchen
+
+Im Debugmodus erzeugt der Container `config/schema.json`. Die YAML-Dateien mit einem Schemaverweis bieten damit Vorschläge und Typprüfung im Editor. `make container` prüft die tatsächliche Containerkonfiguration aller Bundles. Die generierte Datei gehört zum lokalen Checkout.
+
+```bash
+php bin/console --env=dev --no-ansi cache:warmup
+php bin/console debug:autoconfiguration AsRouteLoader
+php bin/console debug:messenger --message 'App\Shared\Infrastructure\Job'
+php bin/console debug:messenger --middleware
+```
+
+Der Funktionstest für die gebündelte Zustellung erzwingt einen Datenbankfehler beim Markieren von Aufträgen. Der erneute Versuch stellt nur fällige Aufträge zu und hinterlässt genau einen Queue-Eintrag pro Auftrag. [Maintenance-Test](../tests/BackgroundFunctional/MaintenanceDispatchTest.php)
+
 ## Browser-QA
 
 `make e2e` baut das produktionsnahe App-Image, startet die App und einen zustandsbehafteten T3-Mock einmal pro Playwright-Suite und prüft die öffentlichen Browser-, JSON- und MCP-Schnittstellen mit Chromium und Playwright. Der [Fixture-Reset](QA_FIXTURES.md) gibt jedem Fall einen frischen Zustand im laufenden App-Container.

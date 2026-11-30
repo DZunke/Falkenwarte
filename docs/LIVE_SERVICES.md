@@ -53,6 +53,6 @@ Die Einstellung `ui_event_retention_hours` hat standardmäßig 24 Stunden. Maint
 ## Relevante Quellen
 
 - [Mercure-Autorisierung](https://mercure.rocks/docs/concepts/authorization) und [Mercure-Hub-Konfiguration](https://mercure.rocks/docs/hub/config).
-- [Symfony Mercure Bundle](https://symfony.com/doc/current/mercure.html) und [Symfony HTTP Client](https://symfony.com/doc/7.4/http_client.html).
+- [Symfony Mercure Bundle](https://symfony.com/doc/current/mercure.html) und [Symfony HTTP Client](https://symfony.com/doc/8.2/http_client.html).
 - [Live-Handler](../src/Live/Infrastructure/Live.php), [Browser-Verbindung](../frontend/src/lib/use-live.ts) und [Maintenance-Schleife](../src/Shared/Infrastructure/MaintenanceCommand.php).
 - [OpenAPI-Vertrag](../contracts/openapi.yaml): Live-Konfiguration, Cookie-Autorisierung und Events-Catch-up.
