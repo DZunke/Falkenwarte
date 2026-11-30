@@ -26,7 +26,7 @@ Der technische Principal benötigt `tasks.write`, um Tickets zu erstellen oder z
 
 ## Einen Agentenauftrag manuell starten
 
-Ein Agent kann kein Agentenlauf über HTTP oder MCP starten. Der Eigentümer wählt im Ticket eine Agentrolle und löst **Auftrag starten** ausdrücklich in der Oberfläche aus. Das Backend bietet dafür `POST /api/v1/tasks/{task_id}/runs` nur mit Eigentümersitzung und CSRF-Token an.
+Der Eigentümer wählt im Ticket eine Agentrolle und klickt auf **Auftrag starten**. Der Aufruf von `POST /api/v1/tasks/{task_id}/runs` erfordert eine Eigentümersitzung und ein CSRF-Token.
 
 Der Startrequest enthält `agent_profile_id` und die aktuelle `task_revision`. Die Ticketversion wird zusätzlich über `If-Match` geprüft und der Start durch `Idempotency-Key` gegen doppelte Übermittlung geschützt. Ein Start erstellt einen einzelnen Run für genau diesen Ticketstand.
 

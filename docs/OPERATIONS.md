@@ -30,7 +30,7 @@ docker compose logs --tail=100 app
 
 Der Healthcheck ruft `/healthz` über HTTPS mit Zertifikatsprüfung auf. Bei einem Fehler siehst du zuerst die Compose-Zustände und App-Logs. Teile dabei keine Secretdateien, Sitzungstokens oder vollständigen Restoremarker.
 
-Maintenance hält neue und automatische Starts an. Laufende Aufträge bleiben sichtbar.
+Im Wartungsmodus sind neue Agentenaufträge gesperrt. Laufende Aufträge bleiben sichtbar.
 
 Weitere Anleitungen:
 

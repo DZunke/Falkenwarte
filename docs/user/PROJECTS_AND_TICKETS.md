@@ -19,11 +19,11 @@ Wähle **Neues Ticket** oder das Pluszeichen in einer Boardspalte und gib mindes
 
 Ziehe eine Karte in eine andere Spalte oder öffne ihr Aktionsmenü und wähle einen Status. Beide Wege ändern dasselbe Ticket. Unter **Spalten bearbeiten** kannst du Spaltennamen und WIP-Limits anpassen.
 
+Im Reiter **Verlauf** siehst du, wer einen Ticketwert wann geändert hat. Bei wiederherstellbaren Revisionen kannst du eine Änderung zurücknehmen. Ist die Erweiterung **Linknotizen** aktiviert, findest du ihre Notizen zu den Links des Tickets in einem eigenen Reiter.
+
 ## Agentenarbeit manuell starten
 
 Öffne ein Ticket und wähle **Ausführung**. Wähle eine freigegebene Agentrolle und prüfe den angezeigten T3-Zielnamen. Klicke auf **Agent zuordnen**, um die Rolle am Ticket zu speichern. Erst **Auftrag starten** sendet die Aufgabe an T3.
-
-Die gespeicherte Agentzuordnung startet keinen Auftrag. Das Ticket bleibt liegen, bis du unter **Ausführung** ausdrücklich auf **Auftrag starten** klickst.
 
 Ein Agent kann ein Ticket über den Falkenwarte-MCP-Server erstellen. Es erhält den Standardstatus des Projekts. Den gewünschten Agenten startest du anschließend selbst im Ticket.
 

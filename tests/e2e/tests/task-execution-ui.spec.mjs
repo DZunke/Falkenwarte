@@ -134,6 +134,7 @@ test('A34 the owner assigns and starts one agent after creating and moving a tic
     capabilities: ['tasks.read', 'runs.read', 'runs.report'],
   });
   const agent = await createAgentSimulator(baseURL, token.token);
+  const reportId = randomUUID();
   const summary = 'Der Auftrag wurde bearbeitet und das Erfolgskriterium anhand des sichtbaren Browserablaufs geprüft.';
 
   try {
@@ -145,7 +146,6 @@ test('A34 the owner assigns and starts one agent after creating and moving a tic
     const reportedRun = await agent.agent.call('runs_get', { run_id: runId });
     expect(reportedRun.structuredContent.id).toBe(runId);
 
-    const reportId = randomUUID();
     const report = await agent.agent.call('runs_report_result', {
       run_id: runId,
       report_id: reportId,
@@ -195,7 +195,7 @@ test('A34 the owner assigns and starts one agent after creating and moving a tic
   expect((await qaMocks.t3Journal()).accepted_launches).toHaveLength(1);
   recordEvidence(
     'Ticketanlage und Statuswechsel starten keinen Auftrag. Eine zugeordnete Agentrolle beginnt erst nach dem ausdrücklichen Klick auf Auftrag starten.',
-    `MCP-T3 meldete genau einen neuen Thread erst nach dem Owner-Klick. Danach las der Agent Ticket und Auftrag, berichtete über runs_report_result und Falkenwarte zeigte denselben Ergebnisbericht im Ticket. Der Eigentümer bestätigte das zugeordnete Erfolgskriterium, worauf der Lauf im Browser als Abgeschlossen erschien. Es entstand kein Folgeauftrag.`,
+    `T3 meldete genau einen neuen Thread nach dem Klick auf Auftrag starten. Der Agent las Ticket und Auftrag und meldete sein Ergebnis über runs_report_result. Der Browser zeigte den Bericht und den abgeschlossenen Auftrag bereits vor der fachlichen Bestätigung. Der Eigentümer bestätigte anschließend das zugeordnete Kriterium. Es entstand kein Folgeauftrag.`,
   );
 });
 
