@@ -715,7 +715,12 @@ final class RunHandler implements OperationHandler
         $attempt = $this->attempt($run, (int) $run['attempt_no']);
         $topicRun = is_string($run['topic_id'] ?? null);
         if ($topicRun) {
-            if (null === $attempt['external_thread_id'] && !$this->topicRunIsCurrentForDispatch($run)) {
+            // Once a dispatch payload is frozen, a retry may be resolving an
+            // accepted T3 launch whose response was lost. Topic edits made by
+            // that already-running agent must not invalidate or replace it.
+            if (null === $attempt['external_thread_id']
+                && !is_array($run['_dispatch_request'] ?? null)
+                && !$this->topicRunIsCurrentForDispatch($run)) {
                 return;
             }
             $task = null;
@@ -948,15 +953,61 @@ final class RunHandler implements OperationHandler
             }
             $dispatchRequest = DispatchRequest::fromPayload($payload);
             $payload = $dispatchRequest->payload;
-            $attempt['request_sha256'] = $dispatchRequest->sha256();
-            $attempts = $run['attempts'];
-            $attempts[$attempt['attempt_no'] - 1] = $attempt;
-            $run['attempts'] = $attempts;
-            $run['_dispatch_request'] = $payload;
-            $run['state'] = 'dispatching';
-            $run['_dispatch_retryable'] = true;
-            $run['status_reason'] = null;
-            $run = $this->store->save('runs', $run, 'run.dispatch_prepared');
+            if ($topicRun) {
+                $run = $this->store->atomic(function () use ($runId, $dispatchRequest, $attempt): ?array {
+                    $current = $this->store->find('runs', $runId);
+                    if (null === $current
+                        || (int) $current['attempt_no'] !== (int) $attempt['attempt_no']
+                        || !in_array($current['state'], ['queued', 'dispatching', 'reconciling', 'result_reported'], true)
+                        || (in_array($current['state'], ['dispatching', 'reconciling', 'result_reported'], true) && empty($current['_dispatch_retryable']))) {
+                        return null;
+                    }
+
+                    $currentAttempt = $this->attempt($current, (int) $current['attempt_no']);
+                    if (($currentAttempt['dispatch_id'] ?? null) !== ($attempt['dispatch_id'] ?? null)
+                        || null !== ($currentAttempt['external_thread_id'] ?? null)) {
+                        return null;
+                    }
+
+                    // A concurrent dispatcher may already have frozen this
+                    // attempt. Its exact payload and key are authoritative.
+                    if (is_array($current['_dispatch_request'] ?? null)) {
+                        return $current;
+                    }
+
+                    // Revalidate approval and topic revision in the same
+                    // transaction that freezes the first external payload.
+                    if (!$this->topicRunIsCurrentForDispatch($current)) {
+                        return null;
+                    }
+
+                    $currentAttempt['request_sha256'] = $dispatchRequest->sha256();
+                    $attempts = $current['attempts'];
+                    $attempts[$currentAttempt['attempt_no'] - 1] = $currentAttempt;
+                    $current['attempts'] = $attempts;
+                    $current['_dispatch_request'] = $dispatchRequest->payload;
+                    $current['state'] = 'dispatching';
+                    $current['_dispatch_retryable'] = true;
+                    $current['status_reason'] = null;
+
+                    return $this->store->save('runs', $current, 'run.dispatch_prepared');
+                });
+                if (null === $run) {
+                    return;
+                }
+                $attempt = $this->attempt($run, (int) $run['attempt_no']);
+                $payload = $run['_dispatch_request'];
+            } else {
+                $attempt['request_sha256'] = $dispatchRequest->sha256();
+                $attempts = $run['attempts'];
+                $attempts[$attempt['attempt_no'] - 1] = $attempt;
+                $run['attempts'] = $attempts;
+                $run['_dispatch_request'] = $payload;
+                $run['state'] = 'dispatching';
+                $run['_dispatch_retryable'] = true;
+                $run['status_reason'] = null;
+                $run = $this->store->save('runs', $run, 'run.dispatch_prepared');
+            }
         }
         $dispatchRequest = DispatchRequest::fromPayload($payload);
         if (!hash_equals((string) $attempt['request_sha256'], $dispatchRequest->sha256())) {
