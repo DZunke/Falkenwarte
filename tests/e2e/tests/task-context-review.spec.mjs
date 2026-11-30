@@ -133,6 +133,23 @@ test('E34/A41 an agent reads the task tree and works with Markdown and attachmen
     expect(await ownerPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
       true,
     );
+    const sibling = summary.plan.nodes.find((node) => node.title === 'Texte lesen');
+    await updateNodeAsOwner(ownerApi, root.id, sibling, { progress: 'done' });
+    const rootVersion = (await ownerApi.getTask(root.id)).version;
+    const closedImage = await ownerApi.post(
+      '/topics/' + root.id + '/artifacts',
+      {
+        node_id: sibling.id,
+        kind: 'image',
+        caption: 'Geschlossene Unteraufgabe',
+        mime_type: 'image/png',
+        data_base64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/0XcAAAAASUVORK5CYII=',
+      },
+      { version: rootVersion },
+    );
+    expect(closedImage.data.code).toBe('topic_closed');
+    expect((await ownerApi.getTask(root.id)).version).toBe(rootVersion);
     expect((await qaMocks.t3Journal()).accepted_launches).toHaveLength(0);
     recordEvidence(
       'Der zugewiesene Agent erreicht vom Blatt aus Gesamtbaum, externe Voraussetzungen und die Details der eigenen Aufgabe.',
