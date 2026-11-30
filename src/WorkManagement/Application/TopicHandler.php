@@ -562,7 +562,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         $presented['description'] = (string) ($topic['description'] ?? $topic['work_order'] ?? '');
         $presented['work_order'] = $presented['description'];
         $presented['agent_profile_id'] ??= null;
-        $presented['open_count'] = count(array_filter($nodes, static fn (array $node): bool => 'done' !== ($node['progress'] ?? 'open')));
+        $presented['open_count'] = count(array_filter($nodes, static fn (array $node): bool => 'task' === $node['kind'] && 'done' !== ($node['progress'] ?? 'open')));
         $presented['plan'] = [
             'version' => $topic['plan']['version'] ?? 1,
             'nodes' => $nodes,

@@ -183,7 +183,10 @@ function TopicCard({ topic, projects, types, stateFilter, search, onOpen }: { to
         <Button variant="ghost" size="icon" aria-label={`Thema ${topic.title} öffnen`} className="-mr-2 -mt-2 shrink-0" onClick={onOpen}><ArrowRight /></Button>
       </div>
       {topic.description && <p className="line-clamp-2 text-sm leading-5 text-muted-foreground">{topic.description}</p>}
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"><span>{topic.open_count} {topic.open_count === 1 ? 'Aufgabe offen' : 'Aufgaben offen'}</span><span>{milestones.length} {milestones.length === 1 ? 'Meilenstein' : 'Meilensteine'}</span><span>{nodeCount} {nodeCount === 1 ? 'Schritt' : 'Schritte'}</span></div>
+      {nodeCount > 0 && <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {allTasks.length > 0 && <span>{topic.open_count} von {allTasks.length} {allTasks.length === 1 ? 'Aufgabe offen' : 'Aufgaben offen'}</span>}
+        {milestones.length > 0 && <span>{milestones.length} {milestones.length === 1 ? 'Meilenstein' : 'Meilensteine'}</span>}
+      </div>}
     </CardHeader>
     <CardContent className="min-w-0 border-t px-4 py-3 sm:px-5">
       {nodeCount === 0 ? <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground"><Sparkles className="size-4" />Plan noch nicht erarbeitet</div> : visibleNodes.length === 0 ? <div className="py-2 text-sm text-muted-foreground">Keine offenen Planpunkte</div> : <div className="space-y-2.5">
