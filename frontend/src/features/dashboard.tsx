@@ -59,8 +59,14 @@ export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenBoard }
     <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
       <Section title="Projekte" icon={<FolderKanban className="size-4 text-primary" />} link={<a href="#/projects" className="flex items-center gap-1 text-xs text-primary hover:underline">Alle Projekte <ArrowRight className="size-3" /></a>}>
         {projects.map((project) => { const summary = projectStats.get(project.id); return <div key={project.id} className="flex min-w-0 items-center gap-3 py-3">
-          <button onClick={() => { window.location.hash = `#/topics?project=${project.id}` }} aria-label={`Themen für ${project.name} öffnen`} className="grid size-9 shrink-0 place-items-center rounded-lg border" style={{ color: project.color, backgroundColor: `${project.color}14`, borderColor: `${project.color}40` }}><ProjectIcon iconKey={project.icon_key} className="size-4" /></button>
-          <button onClick={() => { window.location.hash = `#/topics?project=${project.id}` }} className="group min-w-0 flex-1 text-left"><p className="truncate font-medium group-hover:text-primary">{project.name}{project.archived ? <Badge variant="outline" className="ml-2">Archiv</Badge> : null}</p><p className="truncate text-xs text-muted-foreground">{summary?.open_tasks ?? 0} offene Tickets · {summary?.active_runs ?? 0} aktive Aufträge</p>{project.description && <p className="truncate text-xs text-muted-foreground">{project.description}</p>}</button>
+          <a href={`#/topics?project=${project.id}`} className="group flex min-w-0 flex-1 items-center gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border" style={{ color: project.color, backgroundColor: `${project.color}14`, borderColor: `${project.color}40` }}><ProjectIcon iconKey={project.icon_key} className="size-4" /></span>
+            <div className="min-w-0">
+              <p className="truncate font-medium group-hover:text-primary">{project.name}{project.archived && <Badge variant="outline" className="ml-2">Archiv</Badge>}</p>
+              <p className="text-xs text-muted-foreground">{summary?.open_tasks ?? 0} {summary?.open_tasks === 1 ? 'offenes Ticket' : 'offene Tickets'} · Aufträge: {summary?.active_runs ?? 0} aktiv · {summary?.completed_runs ?? 0} abgeschlossen</p>
+              {project.description && <p className="truncate text-xs text-muted-foreground">{project.description}</p>}
+            </div>
+          </a>
           {summary && summary.problem_runs > 0 && <Badge variant="destructive">{summary.problem_runs} Problem{summary.problem_runs === 1 ? '' : 'e'}</Badge>}
           <Button variant="ghost" size="sm" className="shrink-0 px-2 text-xs" onClick={() => onOpenBoard(project.id)}>Board</Button>
         </div>})}

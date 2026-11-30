@@ -150,17 +150,27 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
     queryKey: ['projects'],
     queryFn: () => fetchAllPages((cursor) => request(api.GET('/projects', { params: { query: { limit: 100, cursor } } }))),
   })
+  const bindingQuery = useQuery({
+    queryKey: ['project-binding', topicQuery.data?.project_id],
+    enabled: Boolean(topicQuery.data?.project_id),
+    queryFn: async () => {
+      const response = await api.GET('/projects/{project_id}/binding', { params: { path: { project_id: topicQuery.data!.project_id! } } })
+      if (response.response.status === 404) return null
+      return request(Promise.resolve(response))
+    },
+  })
 
   const topic = topicQuery.data
+  const binding = bindingQuery.data?.active ? bindingQuery.data : null
   const topicType = topic?.topic_type_snapshot ?? topicTypesQuery.data?.items.find((type) => type.id === topic?.topic_type_id)
   const projectName = projectsQuery.data?.items.find((project) => project.id === topic?.project_id)?.name
   const availableTopicTypes = topicTypesQuery.data?.items.filter((type) => type.is_active || type.id === topic?.topic_type_id) ?? []
-  const analysisSections: TopicType['sections'] = topicType?.sections ?? [{ key: 'general', label: 'Ausarbeitung', required: false, instructions: 'Arbeite die offenen Fragen, Rechercheergebnisse und den ersten umsetzbaren Planentwurf aus.', artifact_kinds: [] }]
+  const analysisSections: TopicType['sections'] = topicType?.sections ?? [{ key: 'general', label: 'Ausarbeitung', required: false, instructions: 'Arbeite die offenen Fragen, Rechercheergebnisse und den ersten umsetzbaren Planentwurf aus.', artifact_kinds: [], position: 0 }]
   const planNodes = topic?.plan.nodes ?? []
   const milestones = planNodes.filter((node) => node.kind === 'milestone')
   const topLevelTasks = planNodes.filter((node) => node.kind === 'task' && node.parent_id === null)
   const assignedProfile = profilesQuery.data?.items.find((profile) => profile.id === topic?.agent_profile_id)
-  const availableProfiles = useMemo(() => profilesQuery.data?.items.filter((profile) => projectAllows(profile, topic?.project_id ?? null)) ?? [], [profilesQuery.data?.items, topic?.project_id])
+  const availableProfiles = useMemo(() => profilesQuery.data?.items.filter((profile) => projectAllows(profile, topic?.project_id ?? null) && (!binding || profile.connection_id === binding.connection_id)) ?? [], [profilesQuery.data?.items, topic?.project_id, binding?.connection_id])
   const assignedProfileAvailable = availableProfiles.some((profile) => profile.id === topic?.agent_profile_id)
   const preferredRunProfileId = runProfileId === '__none__' ? '' : runProfileId || topic?.agent_profile_id || ''
   const selectedRunProfileId = availableProfiles.some((profile) => profile.id === preferredRunProfileId) ? preferredRunProfileId : ''
@@ -404,12 +414,14 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => updateTopicState.mutate(topic.state === 'done' ? 'open' : 'done')} disabled={updateTopicState.isPending}><Check />{topic.state === 'done' ? 'Thema wieder öffnen' : 'Thema abschließen'}</Button>
           <Button variant="outline" onClick={openBrief} disabled={readOnly}><Pencil /> Auftrag bearbeiten</Button>
-          <Button onClick={() => beginRun('topic', null)} disabled={readOnly || !topic.project_id}><Play /> Ausarbeitung starten</Button>
+          <Button onClick={() => beginRun('topic', null)} disabled={readOnly || !topic.project_id || !binding}><Play /> Ausarbeitung starten</Button>
         </div>
       </header>
 
       {readOnly && <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Dieses Thema ist abgeschlossen und kann nicht mehr geändert werden.</p>}
       {!readOnly && !topic.project_id && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Ordne dieses Thema zuerst einem Projekt zu, bevor du einen Agentenauftrag startest.</p>}
+      {!readOnly && topic.project_id && !binding && !bindingQuery.isPending && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">Verbinde dieses Projekt zuerst mit T3 unter <a className="underline underline-offset-4" href="#/agents">Agents &amp; T3</a>. Agentenaufträge sind erst danach möglich.</p>}
+      {bindingQuery.isError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Die T3-Projektverbindung konnte nicht geprüft werden: {formatError(bindingQuery.error)}</p>}
 
       <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
         <Card className="min-w-0">
@@ -445,17 +457,17 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
         <CardContent className="space-y-4 px-3 py-4 sm:px-6">
           {planNodes.length === 0 && <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground"><p>Der Plan wird hier aufgebaut. Du kannst Meilensteine und Aufgaben auch selbst ergänzen.</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => addNodeForm('task')}><Plus /> Erste Aufgabe</Button><Button size="sm" variant="outline" onClick={() => addNodeForm('milestone')}><Plus /> Ersten Meilenstein</Button></div></div>}
           {milestones.map((milestone) => <article key={milestone.id} className="min-w-0 rounded-lg border p-3 sm:p-4">
-            <NodeCard node={milestone} childNodes={childrenFor(milestone.id)} onEdit={openNodeEditor} onProgress={(progress) => updateProgress.mutate({ node: milestone, progress })} onApprove={() => approveNode.mutate(milestone)} onRun={() => beginRun('milestone', milestone.id)} onAddTask={() => addNodeForm('task', milestone.id)} busy={updateProgress.isPending || approveNode.isPending} readOnly={readOnly} runDisabled={!topic.project_id} />
+            <NodeCard node={milestone} childNodes={childrenFor(milestone.id)} onEdit={openNodeEditor} onProgress={(progress) => updateProgress.mutate({ node: milestone, progress })} onApprove={() => approveNode.mutate(milestone)} onRun={() => beginRun('milestone', milestone.id)} onAddTask={() => addNodeForm('task', milestone.id)} busy={updateProgress.isPending || approveNode.isPending} readOnly={readOnly} runDisabled={!topic.project_id || !binding} />
             <div className="ml-2 mt-4 space-y-3 border-l pl-3 sm:ml-4 sm:pl-4">
-              {childrenFor(milestone.id).map((node) => <NodeCard key={node.id} node={node} onEdit={openNodeEditor} onProgress={(progress) => updateProgress.mutate({ node, progress })} onApprove={() => approveNode.mutate(node)} onRun={() => beginRun('task', node.id)} busy={updateProgress.isPending || approveNode.isPending} readOnly={readOnly} runDisabled={!topic.project_id} />)}
+              {childrenFor(milestone.id).map((node) => <NodeCard key={node.id} node={node} onEdit={openNodeEditor} onProgress={(progress) => updateProgress.mutate({ node, progress })} onApprove={() => approveNode.mutate(node)} onRun={() => beginRun('task', node.id)} busy={updateProgress.isPending || approveNode.isPending} readOnly={readOnly} runDisabled={!topic.project_id || !binding} />)}
               {childrenFor(milestone.id).length === 0 && <p className="text-xs text-muted-foreground">Noch keine Aufgaben in diesem Meilenstein.</p>}
             </div>
           </article>)}
-          {topLevelTasks.map((node) => <NodeCard key={node.id} node={node} onEdit={openNodeEditor} onProgress={(progress) => updateProgress.mutate({ node, progress })} onApprove={() => approveNode.mutate(node)} onRun={() => beginRun('task', node.id)} busy={updateProgress.isPending || approveNode.isPending} readOnly={readOnly} runDisabled={!topic.project_id} />)}
+          {topLevelTasks.map((node) => <NodeCard key={node.id} node={node} onEdit={openNodeEditor} onProgress={(progress) => updateProgress.mutate({ node, progress })} onApprove={() => approveNode.mutate(node)} onRun={() => beginRun('task', node.id)} busy={updateProgress.isPending || approveNode.isPending} readOnly={readOnly} runDisabled={!topic.project_id || !binding} />)}
         </CardContent>
       </Card>
 
-      {showRunForm && <RunRequestCard profiles={availableProfiles} nodes={planNodes} feedback={feedbackRows} defaultProfileId={selectedRunProfileId} scope={runScope} feedbackId={runFeedbackId} instruction={runInstruction} onScopeChange={setRunScope} onFeedbackChange={(id) => { setRunFeedbackId(id); const role = feedbackRows.find((entry) => entry.id === id)?.agent_profile_id; setRunProfileId(role ?? topic.agent_profile_id ?? '') }} onProfileChange={(value) => setRunProfileId(value === '__none__' ? '__none__' : value)} onInstructionChange={setRunInstruction} onStart={() => startRun.mutate()} onCancel={() => setShowRunForm(false)} pending={startRun.isPending} />}
+      {showRunForm && <RunRequestCard profiles={availableProfiles} nodes={planNodes} feedback={feedbackRows} defaultProfileId={selectedRunProfileId} scope={runScope} feedbackId={runFeedbackId} instruction={runInstruction} canStart={Boolean(binding)} onScopeChange={setRunScope} onFeedbackChange={(id) => { setRunFeedbackId(id); const role = feedbackRows.find((entry) => entry.id === id)?.agent_profile_id; setRunProfileId(role ?? topic.agent_profile_id ?? '') }} onProfileChange={(value) => setRunProfileId(value === '__none__' ? '__none__' : value)} onInstructionChange={setRunInstruction} onStart={() => startRun.mutate()} onCancel={() => setShowRunForm(false)} pending={startRun.isPending} />}
 
       <section className="grid min-w-0 gap-4 lg:grid-cols-2">
         <Card className="min-w-0">

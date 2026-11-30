@@ -28,9 +28,9 @@ test('A16 the project overview reflects saved projects and tickets without start
   await expect(ownerPage.getByRole('heading', { name: 'Übersicht', exact: true })).toBeVisible();
   for (const key of ['falkenwarte', 'hausarchiv']) {
     const project = context.projects[key];
-    const card = ownerPage.locator(`a[href="#/project/${project.id}/board"]`);
+    const card = ownerPage.locator(`a[href="#/topics?project=${project.id}"]`);
     await expect(card).toContainText(project.name);
-    await expect(card).toContainText('1 offen · 0 aktiv · 0 abgeschlossen');
+    await expect(card).toContainText('1 offenes Ticket · Aufträge: 0 aktiv · 0 abgeschlossen');
   }
   await expect(ownerPage.getByText('Derzeit laufen keine T3-Aufträge.', { exact: true })).toBeVisible();
   await expect(ownerPage.getByText('Keine gemeldeten T3-Probleme.', { exact: true })).toBeVisible();

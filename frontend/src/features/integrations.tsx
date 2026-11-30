@@ -166,7 +166,7 @@ export default function IntegrationsView() {
                 {bindings.length > 0 ? <div data-testid="t3-project-binding" className="flex flex-col items-start gap-2 text-sm">
                   {bindings.map(({ project: localProject }) => <div key={localProject.id} className="flex flex-wrap items-center gap-3">
                     <Badge variant="secondary">Verbunden</Badge>
-                    <a className="font-medium underline underline-offset-4" href={`#/project/${encodeURIComponent(localProject.id)}/board`}>{localProject.name} öffnen</a>
+                    <a className="font-medium underline underline-offset-4" href={`#/topics?project=${encodeURIComponent(localProject.id)}`}>{localProject.name} öffnen</a>
                     <a className="underline underline-offset-4" href={`#/roles/${encodeURIComponent(localProject.id)}/${encodeURIComponent(selected.id)}`}>Agentrolle einrichten</a>
                   </div>)}
                 </div> : <Button variant="outline" size="sm" disabled={!bindingSourcesReady} onClick={() => setBindingTarget({ connectionId: selected.id, project })}>Projekt verbinden</Button>}

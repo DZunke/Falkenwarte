@@ -2082,7 +2082,7 @@ export interface components {
         ActorRef: components["schemas"]["actor"];
         ResourceRef: {
             /** @enum {string} */
-            resource_type: "project" | "board" | "task" | "run" | "evidence" | "connection" | "agent_profile" | "plugin" | "export" | "backup" | "settings" | "owner" | "link_collection";
+            resource_type: "project" | "board" | "task" | "run" | "evidence" | "connection" | "agent_profile" | "plugin" | "export" | "backup" | "settings" | "owner" | "link_collection" | "topic" | "topic_type" | "topic_artifact";
             id: string;
             version?: number;
             /** Format: uri-reference */
