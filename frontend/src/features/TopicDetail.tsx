@@ -653,7 +653,7 @@ type TopicRunSummary = {
   result_reports?: Array<{ id: string; summary: string; created_at: string }>
 }
 
-function RunRequestCard({ profiles, nodes, feedback, defaultProfileId, scope, feedbackId, instruction, onScopeChange, onFeedbackChange, onProfileChange, onInstructionChange, onStart, onCancel, pending }: {
+function RunRequestCard({ profiles, nodes, feedback, defaultProfileId, scope, feedbackId, instruction, canStart, onScopeChange, onFeedbackChange, onProfileChange, onInstructionChange, onStart, onCancel, pending }: {
   profiles: AgentProfile[]
   nodes: TopicNode[]
   feedback: TopicFeedback[]
@@ -661,6 +661,7 @@ function RunRequestCard({ profiles, nodes, feedback, defaultProfileId, scope, fe
   scope: RunScope
   feedbackId: string
   instruction: string
+  canStart: boolean
   onScopeChange: (scope: RunScope) => void
   onFeedbackChange: (id: string) => void
   onProfileChange: (id: string) => void
@@ -690,6 +691,7 @@ function RunRequestCard({ profiles, nodes, feedback, defaultProfileId, scope, fe
         <p className="text-xs text-muted-foreground">Du startest jeden Auftrag selbst. Für Meilensteine und Aufgaben ist eine aktuelle Freigabe nötig.</p>
       </CardHeader>
       <CardContent className="space-y-4 px-4 sm:px-6">
+        {!canStart && <p role="status" className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">Für dieses Thema fehlt die aktive T3-Projektverbindung. Richte sie unter Agents &amp; T3 ein, bevor du den Auftrag startest.</p>}
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Arbeitsumfang</Label>
@@ -743,7 +745,7 @@ function RunRequestCard({ profiles, nodes, feedback, defaultProfileId, scope, fe
           <Textarea id="topic-run-instruction" rows={4} value={instruction} onChange={(event) => onInstructionChange(event.target.value)} placeholder="Zum Beispiel: Recherchiere die offenen Fragen, nenne Quellen und ergänze einen konkreten Vorschlag." />
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onStart} disabled={!defaultProfileId || !selectionValid || !instruction.trim() || pending}><Play />{pending ? 'Wird übertragen…' : 'Auftrag starten'}</Button>
+          <Button onClick={onStart} disabled={!canStart || !defaultProfileId || !selectionValid || !instruction.trim() || pending}><Play />{pending ? 'Wird übertragen…' : 'Auftrag starten'}</Button>
           <Button variant="outline" onClick={onCancel} disabled={pending}>Abbrechen</Button>
         </div>
       </CardContent>
