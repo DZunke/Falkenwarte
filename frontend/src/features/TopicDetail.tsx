@@ -1,3 +1,6 @@
+import RunActions from './RunActions'
+import TaskSources from './TaskSources'
+import { TaskTree } from '@/components/TaskTree'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -9,7 +12,6 @@ import {
   Pencil,
   Play,
   Plus,
-  RotateCcw,
   Send,
   X,
 } from 'lucide-react'
@@ -75,26 +77,17 @@ const activeRunStates = new Set([
   'verifying',
 ])
 
-function isApproved(node: TopicNode) {
-  return node.is_approved
-}
-
-function isPlanNodeApproved(node: TopicNode, nodes: TopicNode[]) {
-  if (isApproved(node)) return true
-  if (node.kind !== 'milestone') return false
-  const children = nodes.filter((candidate) => candidate.parent_id === node.id)
-  return children.length > 0 && children.every(isApproved)
-}
-
 function feedbackMatchesScope(feedback: TopicFeedback, scope: RunScope, nodes: TopicNode[]) {
-  if (scope.kind === 'topic') return true
-  if (!scope.nodeId) return false
-  const node = nodes.find((candidate) => candidate.id === scope.nodeId)
-  if (!node) return false
-  if (feedback.node_id === node.id) return true
-  if (scope.kind === 'milestone')
-    return nodes.some((child) => child.parent_id === node.id && feedback.node_id === child.id)
-  return node.parent_id !== null && feedback.node_id === node.parent_id
+  if (scope.kind === 'topic' || feedback.node_id === null) return true
+  const parents = new Map(nodes.map((node) => [node.id, node.parent_id]))
+  const contains = (parent: string | null, child: string | null) => {
+    while (child) {
+      if (child === parent) return true
+      child = parents.get(child) ?? null
+    }
+    return false
+  }
+  return contains(scope.nodeId, feedback.node_id) || contains(feedback.node_id, scope.nodeId)
 }
 
 function displayDate(value: string) {
@@ -129,12 +122,18 @@ export default function TopicDetail({
   topicId,
   onClose,
   onTopicChanged,
+  onOpenTask,
 }: {
   topicId: string
   onClose: () => void
   onTopicChanged: () => void
+  onOpenTask: (id: string) => void
 }) {
   const client = useQueryClient()
+  const [view, setView] = useState('Plan')
+  const [parentDraft, setParentDraft] = useState('')
+  const [dependencyDraft, setDependencyDraft] = useState<string[]>([])
+  const [relationSearch, setRelationSearch] = useState('')
   const [editingBrief, setEditingBrief] = useState(false)
   const [briefTitle, setBriefTitle] = useState('')
   const [briefDescription, setBriefDescription] = useState('')
@@ -143,13 +142,11 @@ export default function TopicDetail({
   const [briefTopicTypeId, setBriefTopicTypeId] = useState('')
   const [briefAgentProfileId, setBriefAgentProfileId] = useState('')
   const [briefVersion, setBriefVersion] = useState<number | null>(null)
-  const [newNodeKind, setNewNodeKind] = useState<TopicNode['kind'] | null>(null)
+  const [addingNode, setAddingNode] = useState(false)
   const [newNodeParent, setNewNodeParent] = useState<string | null>(null)
   const [newNodeTitle, setNewNodeTitle] = useState('')
   const [newNodeDescription, setNewNodeDescription] = useState('')
   const [editingNode, setEditingNode] = useState<TopicNode | null>(null)
-  const [editNodeTitle, setEditNodeTitle] = useState('')
-  const [editNodeDescription, setEditNodeDescription] = useState('')
   const [editNodeTopicVersion, setEditNodeTopicVersion] = useState<number | null>(null)
   const [editingAnalysisKey, setEditingAnalysisKey] = useState<string | null>(null)
   const [analysisDraft, setAnalysisDraft] = useState('')
@@ -158,7 +155,7 @@ export default function TopicDetail({
   const [feedbackTarget, setFeedbackTarget] = useState<string>('topic')
   const [feedbackProfileId, setFeedbackProfileId] = useState('')
   const [feedbackBody, setFeedbackBody] = useState('')
-  const [runScope, setRunScope] = useState<{ kind: 'topic' | 'milestone' | 'task'; nodeId: string | null }>({
+  const [runScope, setRunScope] = useState<{ kind: 'topic' | 'task'; nodeId: string | null }>({
     kind: 'topic',
     nodeId: null,
   })
@@ -221,15 +218,13 @@ export default function TopicDetail({
       key: 'general',
       label: 'Ausarbeitung',
       required: false,
-      instructions: 'Arbeite die offenen Fragen, Rechercheergebnisse und den ersten umsetzbaren Planentwurf aus.',
+      instructions:
+        'Arbeite die offenen Fragen, Rechercheergebnisse und den ersten umsetzbaren Planentwurf aus.',
       artifact_kinds: [],
       position: 0,
     },
   ]
   const planNodes = topic?.plan.nodes ?? []
-  const milestones = planNodes.filter((node) => node.kind === 'milestone')
-  const topLevelTasks = planNodes.filter((node) => node.kind === 'task' && node.parent_id === null)
-  const assignedProfile = profilesQuery.data?.items.find((profile) => profile.id === topic?.agent_profile_id)
   const availableProfiles = useMemo(
     () =>
       profilesQuery.data?.items.filter(
@@ -239,7 +234,6 @@ export default function TopicDetail({
       ) ?? [],
     [profilesQuery.data?.items, topic?.project_id, binding?.connection_id],
   )
-  const assignedProfileAvailable = availableProfiles.some((profile) => profile.id === topic?.agent_profile_id)
   const feedbackRows = topic?.feedback ?? []
   const feedbackRole = feedbackRows.find((entry) => entry.id === runFeedbackId)?.agent_profile_id
   const preferredRunProfileId =
@@ -251,11 +245,14 @@ export default function TopicDetail({
     profilesQuery.data?.items.filter((profile) => projectAllows(profile, briefProjectId || null)) ?? []
   const artifacts = topic?.artifacts ?? []
   const nodeName = (id: string | null) =>
-    id === null ? 'Thema' : (planNodes.find((node) => node.id === id)?.title ?? 'Planabschnitt')
+    id === null || id === topicId
+      ? (topic?.title ?? 'Aufgabe')
+      : (planNodes.find((node) => node.id === id)?.title ?? 'Unteraufgabe')
 
   const invalidate = async () => {
     await Promise.all([
-      client.invalidateQueries({ queryKey: ['topic', topicId] }),
+      client.invalidateQueries({ queryKey: ['topic'] }),
+      client.invalidateQueries({ queryKey: ['projects'] }),
       client.invalidateQueries({ queryKey: ['topics'] }),
       client.invalidateQueries({ queryKey: ['dashboard'] }),
     ])
@@ -264,7 +261,7 @@ export default function TopicDetail({
 
   const updateBrief = useMutation({
     mutationFn: () => {
-      if (!topic) throw new Error('Das Thema ist noch nicht geladen.')
+      if (!topic) throw new Error('Die Aufgabe ist noch nicht geladen.')
       return request(
         api.PATCH('/topics/{topic_id}', {
           params: { path: { topic_id: topic.id }, ...mutationParams(briefVersion ?? topic.version) },
@@ -288,12 +285,12 @@ export default function TopicDetail({
 
   const addNode = useMutation({
     mutationFn: () => {
-      if (!topic || !newNodeKind || !newNodeTitle.trim()) throw new Error('Gib dem neuen Planpunkt einen Titel.')
+      if (!topic || !addingNode || !newNodeTitle.trim())
+        throw new Error('Gib dem neuen Planpunkt einen Titel.')
       return request(
         api.POST('/topics/{topic_id}/plan/nodes', {
           params: { path: { topic_id: topic.id }, ...mutationParams(topic.version) },
           body: {
-            kind: newNodeKind,
             parent_id: newNodeParent,
             title: newNodeTitle.trim(),
             description: newNodeDescription.trim(),
@@ -302,7 +299,7 @@ export default function TopicDetail({
       )
     },
     onSuccess: async () => {
-      setNewNodeKind(null)
+      setAddingNode(false)
       setNewNodeParent(null)
       setNewNodeTitle('')
       setNewNodeDescription('')
@@ -321,9 +318,9 @@ export default function TopicDetail({
             ...mutationParams(editNodeTopicVersion ?? topic.version),
           },
           body: {
-            title: editNodeTitle.trim(),
-            description: editNodeDescription.trim(),
             expected_content_version: editingNode.content_version,
+            parent_id: parentDraft || null,
+            depends_on: dependencyDraft,
           },
         }),
       )
@@ -355,7 +352,7 @@ export default function TopicDetail({
 
   const updateProgress = useMutation({
     mutationFn: ({ node, progress }: { node: TopicNode; progress: TopicNode['progress'] }) => {
-      if (!topic) throw new Error('Das Thema ist noch nicht geladen.')
+      if (!topic) throw new Error('Die Aufgabe ist noch nicht geladen.')
       return request(
         api.PATCH('/topics/{topic_id}/plan/nodes/{node_id}', {
           params: { path: { topic_id: topic.id, node_id: node.id }, ...mutationParams(topic.version) },
@@ -369,7 +366,7 @@ export default function TopicDetail({
 
   const approveNode = useMutation({
     mutationFn: (node: TopicNode) => {
-      if (!topic) throw new Error('Das Thema ist noch nicht geladen.')
+      if (!topic) throw new Error('Die Aufgabe ist noch nicht geladen.')
       return request(
         api.POST('/topics/{topic_id}/plan/approve', {
           params: { path: { topic_id: topic.id }, ...mutationParams(topic.version) },
@@ -403,34 +400,6 @@ export default function TopicDetail({
     onError: invalidate,
   })
 
-  const assignProfile = useMutation({
-    mutationFn: (profileId: string) => {
-      if (!topic) throw new Error('Das Thema ist noch nicht geladen.')
-      return request(
-        api.PATCH('/topics/{topic_id}', {
-          params: { path: { topic_id: topic.id }, ...mutationParams(topic.version) },
-          body: { agent_profile_id: profileId || null },
-        }),
-      )
-    },
-    onSuccess: invalidate,
-    onError: invalidate,
-  })
-
-  const updateTopicState = useMutation({
-    mutationFn: (state: Topic['state']) => {
-      if (!topic) throw new Error('Das Thema ist noch nicht geladen.')
-      return request(
-        api.PATCH('/topics/{topic_id}', {
-          params: { path: { topic_id: topic.id }, ...mutationParams(topic.version) },
-          body: { state },
-        }),
-      )
-    },
-    onSuccess: invalidate,
-    onError: invalidate,
-  })
-
   const startRun = useMutation({
     mutationFn: () => {
       if (!topic || !selectedRunProfileId) throw new Error('Wähle eine Agentrolle für diesen Auftrag.')
@@ -440,7 +409,9 @@ export default function TopicDetail({
       const profile = availableProfiles.find((item) => item.id === selectedRunProfileId)
       if (!profile) throw new Error('Die gewählte Agentrolle ist für dieses Projekt nicht freigegeben.')
       const scope =
-        runScope.kind === 'topic' ? { kind: 'topic' as const } : { kind: runScope.kind, node_id: runScope.nodeId! }
+        runScope.kind === 'topic'
+          ? { kind: 'topic' as const }
+          : { kind: runScope.kind, node_id: runScope.nodeId! }
       return request(
         api.POST('/topics/{topic_id}/runs', {
           params: { path: { topic_id: topic.id }, ...mutationParams(runTopicRevision ?? topic.version) },
@@ -528,9 +499,11 @@ export default function TopicDetail({
   }
 
   const openNodeEditor = (node: TopicNode) => {
+    updateNode.reset()
+    setParentDraft(node.parent_id ?? '')
+    setDependencyDraft(node.depends_on)
+    setRelationSearch('')
     setEditingNode(node)
-    setEditNodeTitle(node.title)
-    setEditNodeDescription(node.description)
     setEditNodeTopicVersion(topic?.version ?? null)
   }
 
@@ -542,14 +515,14 @@ export default function TopicDetail({
     setAnalysisTopicVersion(topic.version)
   }
 
-  const addNodeForm = (kind: TopicNode['kind'], parentId: string | null = null) => {
-    setNewNodeKind(kind)
+  const addNodeForm = (parentId: string) => {
+    setAddingNode(true)
     setNewNodeParent(parentId)
     setNewNodeTitle('')
     setNewNodeDescription('')
   }
 
-  const beginRun = (kind: 'topic' | 'milestone' | 'task', nodeId: string | null) => {
+  const beginRun = (kind: 'topic' | 'task', nodeId: string | null) => {
     setRunScope({ kind, nodeId })
     setRunProfileId('')
     setRunFeedbackId('')
@@ -557,12 +530,12 @@ export default function TopicDetail({
     setShowRunForm(true)
   }
 
-  if (topicQuery.isPending) return <Skeleton className="h-96" aria-label="Thema wird geladen" />
+  if (topicQuery.isPending) return <Skeleton className="h-96" aria-label="Aufgabe wird geladen" />
   if (topicQuery.isError || !topic)
     return (
       <Card>
         <CardContent className="space-y-3 py-6">
-          <h1 className="text-lg font-semibold">Thema konnte nicht geladen werden</h1>
+          <h1 className="text-lg font-semibold">Aufgabe konnte nicht geladen werden</h1>
           <p className="text-sm text-muted-foreground">{formatError(topicQuery.error)}</p>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>
@@ -576,293 +549,238 @@ export default function TopicDetail({
       </Card>
     )
 
-  const childrenFor = (parentId: string) => planNodes.filter((node) => node.parent_id === parentId)
-  const topProgress = planNodes.filter((node) => node.kind === 'task')
-  const completedTasks = topProgress.filter((node) => node.progress === 'done').length
+  const self = topic.plan.self
+  const names = new Map(topic.relations.map((item) => [item.id, item.title]))
+  const allNodes = [self, ...planNodes]
+  const scopedIds = new Set(allNodes.map((node) => node.id))
+  const externalBlockers = new Set(
+    allNodes.flatMap((node) => node.blocked_by).filter((id) => !scopedIds.has(id)),
+  )
   const readOnly = topic.state === 'done'
 
   return (
     <main className="mx-auto min-w-0 max-w-6xl space-y-6 px-3 pb-8 sm:px-6">
-      <header className="flex flex-col gap-4 border-b pb-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-3">
-          <Button variant="ghost" size="sm" onClick={onClose} className="-ml-2 w-fit">
-            <ArrowLeft /> Alle Themen
-          </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight">{topic.title}</h1>
-            {topicType && <Badge variant="secondary">{topicType.name}</Badge>}
-            <Badge variant={topic.state === 'done' ? 'outline' : 'secondary'}>
-              {topic.state === 'done' ? 'Abgeschlossen' : 'Offen'}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {projectName ??
-              (topic.project_id
-                ? projectsQuery.isPending
-                  ? 'Projekt wird geladen'
-                  : projectsQuery.isError
-                    ? 'Projektname nicht verfügbar'
-                    : 'Projekt nicht in deiner Projektliste'
-                : 'Noch keinem Projekt zugeordnet')}{' '}
-            · Stand {displayDate(topic.updated_at)}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => updateTopicState.mutate(topic.state === 'done' ? 'open' : 'done')}
-            disabled={updateTopicState.isPending}
-          >
-            <Check />
-            {topic.state === 'done' ? 'Thema wieder öffnen' : 'Thema abschließen'}
-          </Button>
-          <Button variant="outline" onClick={openBrief} disabled={readOnly}>
-            <Pencil /> Auftrag bearbeiten
-          </Button>
-          <Button onClick={() => beginRun('topic', null)} disabled={readOnly || !topic.project_id || !binding}>
-            <Play /> Ausarbeitung starten
-          </Button>
-        </div>
-      </header>
-
-      {readOnly && (
-        <p className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-          Dieses Thema ist abgeschlossen und kann nicht mehr geändert werden.
-        </p>
-      )}
-      {!readOnly && !topic.project_id && (
-        <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-          Ordne dieses Thema zuerst einem Projekt zu, bevor du einen Agentenauftrag startest.
-        </p>
-      )}
-      {!readOnly && topic.project_id && !binding && !bindingQuery.isPending && (
-        <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-          Verbinde dieses Projekt zuerst mit T3 unter{' '}
-          <a className="underline underline-offset-4" href="#/agents">
-            Agents &amp; T3
-          </a>
-          . Agentenaufträge sind erst danach möglich.
-        </p>
-      )}
-      {bindingQuery.isError && (
-        <p
-          role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+      <header className="space-y-3">
+        <button
+          className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
+          onClick={onClose}
         >
-          Die T3-Projektverbindung konnte nicht geprüft werden: {formatError(bindingQuery.error)}
-        </p>
-      )}
-
-      <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
-        <Card className="min-w-0">
-          <CardHeader className="flex flex-row items-start justify-between gap-4 px-4 sm:px-6">
-            <div>
-              <h2 className="font-semibold">Arbeitsauftrag</h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Deine Beschreibung bleibt bei jeder Recherche und Übergabe sichtbar.
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Arbeitsauftrag bearbeiten"
-              onClick={openBrief}
-              disabled={readOnly}
-            >
-              <Pencil />
-            </Button>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-6">
-            <p className="whitespace-pre-wrap break-words text-sm leading-6">
-              {topic.description || 'Für dieses Thema wurde noch kein Arbeitsauftrag ergänzt.'}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="min-w-0">
-          <CardHeader className="px-4 sm:px-6">
-            <h2 className="font-semibold">Bearbeitung</h2>
-            <p className="text-xs text-muted-foreground">
-              Die Rolle gilt als Vorschlag. Für jeden Auftrag kannst du eine andere wählen.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-3 px-4 sm:px-6">
-            <Label htmlFor="topic-agent-profile">Vorgeschlagene Agentrolle</Label>
-            <Select
-              value={
-                topic.agent_profile_id
-                  ? assignedProfileAvailable
-                    ? topic.agent_profile_id
-                    : '__unavailable__'
-                  : '__none__'
-              }
-              onValueChange={(value) => assignProfile.mutate(value === '__none__' ? '' : value)}
-              disabled={readOnly || assignProfile.isPending}
-            >
-              <SelectTrigger id="topic-agent-profile" aria-label="Vorgeschlagene Agentrolle">
-                <SelectValue placeholder="Agent auswählen" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">Keine Vorauswahl</SelectItem>
-                {topic.agent_profile_id && !assignedProfileAvailable && (
-                  <SelectItem value="__unavailable__" disabled>
-                    {assignedProfile?.name ?? 'Gespeicherte Rolle'} · nicht startbereit
-                  </SelectItem>
-                )}
-                {availableProfiles.map((profile) => (
-                  <SelectItem key={profile.id} value={profile.id}>
-                    {profile.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {assignedProfile && <p className="text-xs text-muted-foreground">{assignedProfile.role}</p>}
-            {assignProfile.isPending && (
-              <p role="status" className="text-xs text-muted-foreground">
-                Vorauswahl wird gespeichert…
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      {topic.analysis_instructions && (
-        <Card className="min-w-0">
-          <CardHeader className="px-4 sm:px-6">
-            <h2 className="font-semibold">Zusätzliche Hinweise für die Ausarbeitung</h2>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-6">
-            <p className="whitespace-pre-wrap break-words text-sm leading-6">{topic.analysis_instructions}</p>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="min-w-0">
-        <CardHeader className="px-4 sm:px-6">
-          <h2 className="font-semibold">Ausarbeitung{topicType ? ` · ${topicType.name}` : ''}</h2>
-          <p className="text-xs text-muted-foreground">
-            Hier erscheinen Recherche, Klärungen und weitere Ergebnisse. Du kannst jeden Abschnitt selbst ergänzen.
-          </p>
-        </CardHeader>
-        <CardContent className="grid min-w-0 gap-4 px-4 sm:grid-cols-2 sm:px-6">
-          {analysisSections.map((section) => (
-            <article key={section.key} className="min-w-0 rounded-lg border p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-medium">{section.label}</h3>
-                  {section.required && <Badge variant="outline">Erforderlich</Badge>}
-                  {section.artifact_kinds.includes('image') && (
-                    <Badge variant="secondary">Bildentwurf möglich</Badge>
-                  )}
-                </div>
-                <Button size="sm" variant="ghost" onClick={() => openAnalysisEditor(section)} disabled={readOnly}>
-                  <Pencil /> Bearbeiten
-                </Button>
-              </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
-                {section.instructions}
-              </p>
-              <div className="mt-3 border-t pt-3">
-                <p className="text-xs font-medium">Ergebnis</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm">
-                  {topic.analysis[section.key] || 'Noch nicht ausgearbeitet'}
-                </p>
-              </div>
-            </article>
-          ))}
-          {topicType?.default_instructions && (
-            <p className="whitespace-pre-wrap text-sm text-muted-foreground sm:col-span-2">
-              {topicType.default_instructions}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0">
-        <CardHeader className="flex flex-col gap-3 border-b px-4 sm:flex-row sm:items-end sm:justify-between sm:px-6">
-          <div>
-            <h2 className="font-semibold">Meilensteine und Aufgaben</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {completedTasks} von {topProgress.length}{' '}
-              {topProgress.length === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt.
-            </p>
-          </div>
+          <ArrowLeft size={16} /> Alle Aufgaben
+        </button>
+        {self.parent_id && (
+          <button
+            className="text-xs text-muted-foreground underline"
+            onClick={() => onOpenTask(self.parent_id!)}
+          >
+            {names.get(self.parent_id)}
+          </button>
+        )}
+        <h1 className="break-words text-2xl font-semibold tracking-tight">{topic.title}</h1>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{projectName ?? 'Eingang'}</span>
+          {topicType && <Badge variant="outline">{topicType.name}</Badge>}
+          <Badge variant="secondary">
+            {self.blocked_by.length ? 'Blockiert' : progressNames[self.progress]}
+          </Badge>
+          {self.is_approved && <Badge>Freigegeben</Badge>}
+        </div>
+        {topic.description && (
+          <p className="max-w-3xl whitespace-pre-wrap break-words text-sm">{topic.description}</p>
+        )}
+      </header>
+      <nav aria-label="Aufgabenansicht" className="flex flex-wrap gap-1 border-b pb-2">
+        {['Plan', 'Ausarbeitung', 'Feedback', 'Bilder', 'Aufträge'].map((tab) => (
+          <Button
+            key={tab}
+            size="sm"
+            variant={tab === view ? 'secondary' : 'ghost'}
+            aria-pressed={view === tab}
+            onClick={() => setView(tab)}
+          >
+            {tab}
+          </Button>
+        ))}
+      </nav>
+      {view === 'Plan' && (
+        <section className="space-y-5">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => addNodeForm('task')} disabled={readOnly}>
-              <Plus /> Aufgabe hinzufügen
+            <Button disabled={self.progress === 'done'} onClick={() => addNodeForm(self.id)}>
+              <Plus /> Unteraufgabe
             </Button>
-            <Button onClick={() => addNodeForm('milestone')} disabled={readOnly}>
-              <Plus /> Meilenstein hinzufügen
+            <Button variant="outline" onClick={() => openNodeEditor(self)}>
+              Verbindungen
+            </Button>
+            {!self.is_approved && (
+              <Button
+                variant="outline"
+                disabled={approveNode.isPending}
+                onClick={() => approveNode.mutate(self)}
+              >
+                <Check /> Freigeben
+              </Button>
+            )}
+            {!self.has_children && self.progress === 'open' && !self.blocked_by.length && (
+              <Button
+                variant="outline"
+                disabled={updateProgress.isPending}
+                onClick={() => updateProgress.mutate({ node: self, progress: 'in_progress' })}
+              >
+                Beginnen
+              </Button>
+            )}
+            {!self.has_children && self.progress === 'in_progress' && (
+              <Button
+                variant="ghost"
+                disabled={updateProgress.isPending}
+                onClick={() => updateProgress.mutate({ node: self, progress: 'open' })}
+              >
+                Zurück auf offen
+              </Button>
+            )}
+            {!self.has_children && (
+              <Button
+                variant="outline"
+                disabled={updateProgress.isPending || (self.progress !== 'done' && !!self.blocked_by.length)}
+                onClick={() =>
+                  updateProgress.mutate({ node: self, progress: self.progress === 'done' ? 'open' : 'done' })
+                }
+              >
+                {self.progress === 'done' ? 'Wieder öffnen' : 'Erledigen'}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={openBrief}>
+              <Pencil /> Bearbeiten
             </Button>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4 px-3 py-4 sm:px-6">
-          {planNodes.length === 0 && (
-            <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
-              <p>Der Plan wird hier aufgebaut. Du kannst Meilensteine und Aufgaben auch selbst ergänzen.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => addNodeForm('task')}>
-                  <Plus /> Erste Aufgabe
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => addNodeForm('milestone')}>
-                  <Plus /> Ersten Meilenstein
-                </Button>
-              </div>
+          {(
+            [
+              ['Wartet auf', self.blocked_by],
+              ['Voraussetzungen erfüllt', self.depends_on.filter((id) => !self.blocked_by.includes(id))],
+              ['Blockiert', self.blocks],
+            ] as const
+          ).map(
+            ([label, ids]) =>
+              ids.length > 0 && (
+                <div key={label} className="flex flex-wrap items-center gap-2 text-sm">
+                  <strong>{label}</strong>
+                  {ids.map((id) => (
+                    <button
+                      onClick={() => onOpenTask(id)}
+                      className="break-words text-primary underline"
+                      key={id}
+                    >
+                      {names.get(id)}
+                    </button>
+                  ))}
+                </div>
+              ),
+          )}
+          {!!planNodes.length && (
+            <div className="rounded-xl border bg-card p-4">
+              <h2 className="mb-2 font-semibold">
+                Unteraufgaben{' '}
+                <span className="text-sm font-normal text-muted-foreground">
+                  {self.done_count}/{self.leaf_count}
+                </span>
+              </h2>
+              <TaskTree nodes={planNodes} parent={self.id} onOpen={onOpenTask} />
             </div>
           )}
-          {milestones.map((milestone) => (
-            <article key={milestone.id} className="min-w-0 rounded-lg border p-3 sm:p-4">
-              <NodeCard
-                node={milestone}
-                childNodes={childrenFor(milestone.id)}
-                onEdit={openNodeEditor}
-                onProgress={(progress) => updateProgress.mutate({ node: milestone, progress })}
-                onApprove={() => approveNode.mutate(milestone)}
-                onRun={() => beginRun('milestone', milestone.id)}
-                onAddTask={() => addNodeForm('task', milestone.id)}
-                busy={updateProgress.isPending || approveNode.isPending}
-                readOnly={readOnly}
-                runDisabled={!topic.project_id || !binding}
-              />
-              <div className="ml-2 mt-4 space-y-3 border-l pl-3 sm:ml-4 sm:pl-4">
-                {childrenFor(milestone.id).map((node) => (
-                  <NodeCard
-                    key={node.id}
-                    node={node}
-                    onEdit={openNodeEditor}
-                    onProgress={(progress) => updateProgress.mutate({ node, progress })}
-                    onApprove={() => approveNode.mutate(node)}
-                    onRun={() => beginRun('task', node.id)}
-                    busy={updateProgress.isPending || approveNode.isPending}
-                    readOnly={readOnly}
-                    runDisabled={!topic.project_id || !binding}
-                  />
-                ))}
-                {childrenFor(milestone.id).length === 0 && (
-                  <p className="text-xs text-muted-foreground">Noch keine Aufgaben in diesem Meilenstein.</p>
-                )}
-              </div>
-            </article>
-          ))}
-          {topLevelTasks.map((node) => (
-            <NodeCard
-              key={node.id}
-              node={node}
-              onEdit={openNodeEditor}
-              onProgress={(progress) => updateProgress.mutate({ node, progress })}
-              onApprove={() => approveNode.mutate(node)}
-              onRun={() => beginRun('task', node.id)}
-              busy={updateProgress.isPending || approveNode.isPending}
-              readOnly={readOnly}
-              runDisabled={!topic.project_id || !binding}
-            />
-          ))}
-        </CardContent>
-      </Card>
+        </section>
+      )}
+      {view === 'Ausarbeitung' && (
+        <>
+          {topic.analysis_instructions && (
+            <Card className="min-w-0">
+              <CardHeader className="px-4 sm:px-6">
+                <h2 className="font-semibold">Zusätzliche Hinweise für die Ausarbeitung</h2>
+              </CardHeader>
+              <CardContent className="px-4 sm:px-6">
+                <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                  {topic.analysis_instructions}
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
-      {showRunForm && (
+          <Card className="min-w-0">
+            <CardHeader className="px-4 sm:px-6">
+              <h2 className="font-semibold">Ausarbeitung{topicType ? ` · ${topicType.name}` : ''}</h2>
+            </CardHeader>
+            <CardContent className="grid min-w-0 gap-4 px-4 sm:grid-cols-2 sm:px-6">
+              {analysisSections.map((section) => (
+                <article key={section.key} className="min-w-0 rounded-lg border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-medium">{section.label}</h3>
+                      {section.required && <Badge variant="outline">Erforderlich</Badge>}
+                      {section.artifact_kinds.includes('image') && (
+                        <Badge variant="secondary">Bildentwurf möglich</Badge>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => openAnalysisEditor(section)}
+                      disabled={readOnly}
+                    >
+                      <Pencil /> Bearbeiten
+                    </Button>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                    {section.instructions}
+                  </p>
+                  <div className="mt-3 border-t pt-3">
+                    <p className="text-xs font-medium">Ergebnis</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+                      {topic.analysis[section.key] || 'Noch nicht ausgearbeitet'}
+                    </p>
+                  </div>
+                </article>
+              ))}
+              {topicType?.default_instructions && (
+                <p className="whitespace-pre-wrap text-sm text-muted-foreground sm:col-span-2">
+                  {topicType.default_instructions}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <TaskSources projectId={topic.project_id} taskId={topic.id} />
+        </>
+      )}
+      {view === 'Aufträge' && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => beginRun('topic', null)} disabled={readOnly || !binding}>
+            Ausarbeitung starten
+          </Button>
+          <Button
+            onClick={() => beginRun('task', self.id)}
+            disabled={readOnly || !binding || !self.is_approved || externalBlockers.size > 0}
+          >
+            Umsetzung starten
+          </Button>
+          {!binding && (
+            <a className="self-center text-sm text-primary underline" href="#/agents">
+              Projekt mit T3 verbinden
+            </a>
+          )}
+          {binding && !self.is_approved && (
+            <span className="self-center text-xs text-muted-foreground">
+              Freigabe für die Umsetzung offen
+            </span>
+          )}
+          {externalBlockers.size > 0 && (
+            <span className="self-center text-xs text-muted-foreground">
+              Wartet auf {Array.from(externalBlockers, (id) => names.get(id)).join(', ')}
+            </span>
+          )}
+        </div>
+      )}
+      {view === 'Aufträge' && showRunForm && (
         <RunRequestCard
           profiles={availableProfiles}
-          nodes={planNodes}
+          nodes={allNodes}
           feedback={feedbackRows}
           defaultProfileId={selectedRunProfileId}
           scope={runScope}
@@ -879,202 +797,198 @@ export default function TopicDetail({
         />
       )}
 
-      <section className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <Card className="min-w-0">
-          <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 sm:px-6">
-            <div>
-              <h2 className="flex items-center gap-2 font-semibold">
-                <MessageCircle className="size-4" />
-                Rückmeldungen
-              </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Feedback bleibt dem Thema oder dem ausgewählten Planpunkt zugeordnet.
-              </p>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4 px-4 sm:px-6">
-            <div className="space-y-3">
-              {feedbackRows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Noch keine Rückmeldungen zu diesem Thema.</p>
-              ) : (
-                feedbackRows.map((feedback) => (
-                  <article key={feedback.id} className="rounded-lg bg-muted/40 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-medium">{nodeName(feedback.node_id)}</p>
-                      <span className="text-xs text-muted-foreground">
-                        Runde {feedback.round} ·{' '}
-                        {feedback.actor.display_name ?? (feedback.actor.kind === 'owner' ? 'Du' : 'Agent')}
-                      </span>
-                    </div>
-                    <p className="mt-2 whitespace-pre-wrap break-words text-sm">{feedback.body}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {displayDate(feedback.created_at)}
-                      {feedback.agent_profile_id
-                        ? ` · für ${profilesQuery.data?.items.find((profile) => profile.id === feedback.agent_profile_id)?.name ?? 'Spezialistenrolle'}`
-                        : ''}
-                    </p>
-                  </article>
-                ))
-              )}
-            </div>
-            <Separator />
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="topic-feedback-target">Bezieht sich auf</Label>
-                <Select value={feedbackTarget} onValueChange={setFeedbackTarget}>
-                  <SelectTrigger id="topic-feedback-target">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="topic">Das ganze Thema</SelectItem>
-                    {planNodes.map((node) => (
-                      <SelectItem key={node.id} value={node.id}>
-                        {node.kind === 'milestone' ? 'Meilenstein' : 'Aufgabe'} · {node.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+      <section className="min-w-0">
+        {view === 'Feedback' && (
+          <Card className="min-w-0">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 px-4 sm:px-6">
+              <div>
+                <h2 className="flex items-center gap-2 font-semibold">
+                  <MessageCircle className="size-4" />
+                  Rückmeldungen
+                </h2>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="topic-feedback-agent">Für die nächste Runde (optional)</Label>
-                <Select
-                  value={feedbackProfileId || '__none__'}
-                  onValueChange={(value) => setFeedbackProfileId(value === '__none__' ? '' : value)}
-                >
-                  <SelectTrigger id="topic-feedback-agent">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">Noch keine Rolle festlegen</SelectItem>
-                    {availableProfiles.map((profile) => (
-                      <SelectItem key={profile.id} value={profile.id}>
-                        {profile.name} · {profile.role}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            </CardHeader>
+            <CardContent className="space-y-4 px-4 sm:px-6">
+              <div className="space-y-3">
+                {feedbackRows.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Noch keine Rückmeldungen zu dieser Aufgabe.</p>
+                ) : (
+                  feedbackRows.map((feedback) => (
+                    <article key={feedback.id} className="rounded-lg bg-muted/40 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-medium">{nodeName(feedback.node_id)}</p>
+                        <span className="text-xs text-muted-foreground">
+                          Runde {feedback.round} ·{' '}
+                          {feedback.actor.display_name ?? (feedback.actor.kind === 'owner' ? 'Du' : 'Agent')}
+                        </span>
+                      </div>
+                      <p className="mt-2 whitespace-pre-wrap break-words text-sm">{feedback.body}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {displayDate(feedback.created_at)}
+                        {feedback.agent_profile_id
+                          ? ` · für ${profilesQuery.data?.items.find((profile) => profile.id === feedback.agent_profile_id)?.name ?? 'Spezialistenrolle'}`
+                          : ''}
+                      </p>
+                    </article>
+                  ))
+                )}
               </div>
-              <Textarea
-                aria-label="Dein Feedback"
-                placeholder="Was soll der Agent überarbeiten oder noch klären?"
-                value={feedbackBody}
-                onChange={(event) => setFeedbackBody(event.target.value)}
-                rows={3}
-              />
-              <Button
-                onClick={() => addFeedback.mutate()}
-                disabled={readOnly || !feedbackBody.trim() || addFeedback.isPending}
-              >
-                <Send /> Feedback senden
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0">
-          <CardHeader className="px-4 sm:px-6">
-            <h2 className="font-semibold">Bilder und Mockups</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Agenten und du können Bilder an das Thema oder einen Planpunkt hängen. Jedes Bild wird einzeln
-              geprüft.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-4 px-4 sm:px-6">
-            {artifacts.length > 0 && (
-              <div className="grid min-w-0 grid-cols-2 gap-3">
-                {artifacts.map((artifact) => (
-                  <ArtifactCard
-                    key={artifact.id}
-                    topicId={topic.id}
-                    artifact={artifact}
-                    nodeLabel={nodeName(artifact.node_id)}
-                    readOnly={readOnly}
-                    onReview={() => {
-                      setReviewArtifact(artifact)
-                      setReviewDecision('approved')
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-            {artifacts.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                Hier erscheinen Mockups, Diagramme und andere Bilder aus der Ausarbeitung.
-              </p>
-            )}
-            <Separator />
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="topic-artifact-target">Bild gehört zu</Label>
-                <Select value={artifactTarget} onValueChange={setArtifactTarget}>
-                  <SelectTrigger id="topic-artifact-target">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="topic">Dem Thema</SelectItem>
-                    {planNodes.map((node) => (
-                      <SelectItem key={node.id} value={node.id}>
-                        {node.title}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="topic-artifact-caption">Bildbeschreibung</Label>
-                <Input
-                  id="topic-artifact-caption"
-                  value={artifactCaption}
-                  onChange={(event) => setArtifactCaption(event.target.value)}
-                  placeholder="Zum Beispiel: Entwurf für die mobile Ausgabe"
+              <Separator />
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="topic-feedback-target">Bezieht sich auf</Label>
+                  <Select value={feedbackTarget} onValueChange={setFeedbackTarget}>
+                    <SelectTrigger id="topic-feedback-target">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="topic">Die Aufgabe</SelectItem>
+                      {planNodes.map((node) => (
+                        <SelectItem key={node.id} value={node.id}>
+                          {'Aufgabe'} · {node.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="topic-feedback-agent">Für die nächste Runde (optional)</Label>
+                  <Select
+                    value={feedbackProfileId || '__none__'}
+                    onValueChange={(value) => setFeedbackProfileId(value === '__none__' ? '' : value)}
+                  >
+                    <SelectTrigger id="topic-feedback-agent">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Noch keine Rolle festlegen</SelectItem>
+                      {availableProfiles.map((profile) => (
+                        <SelectItem key={profile.id} value={profile.id}>
+                          {profile.name} · {profile.role}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Textarea
+                  aria-label="Dein Feedback"
+                  placeholder="Was soll der Agent überarbeiten oder noch klären?"
+                  value={feedbackBody}
+                  onChange={(event) => setFeedbackBody(event.target.value)}
+                  rows={3}
                 />
+                <Button
+                  onClick={() => addFeedback.mutate()}
+                  disabled={readOnly || !feedbackBody.trim() || addFeedback.isPending}
+                >
+                  <Send /> Feedback senden
+                </Button>
               </div>
-              <Input
-                key={artifactFile ? 'image-selected' : 'image-empty'}
-                aria-label="Bild auswählen"
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={(event) => setArtifactFile(event.target.files?.[0] ?? null)}
-              />
-              {artifactFile && (
-                <p className="text-xs text-muted-foreground">
-                  {artifactFile.name} · {Math.ceil(artifactFile.size / 1024)} KB
+            </CardContent>
+          </Card>
+        )}
+
+        {view === 'Bilder' && (
+          <Card className="min-w-0">
+            <CardHeader className="px-4 sm:px-6">
+              <h2 className="font-semibold">Bilder und Mockups</h2>
+            </CardHeader>
+            <CardContent className="space-y-4 px-4 sm:px-6">
+              {artifacts.length > 0 && (
+                <div className="grid min-w-0 grid-cols-2 gap-3">
+                  {artifacts.map((artifact) => (
+                    <ArtifactCard
+                      key={artifact.id}
+                      topicId={topic.id}
+                      artifact={artifact}
+                      nodeLabel={nodeName(artifact.node_id)}
+                      readOnly={readOnly}
+                      onReview={() => {
+                        setReviewArtifact(artifact)
+                        setReviewDecision('approved')
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              {artifacts.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Hier erscheinen Mockups, Diagramme und andere Bilder aus der Ausarbeitung.
                 </p>
               )}
-              <p className="text-xs text-muted-foreground">
-                PNG, JPEG, WebP oder GIF · maximal 4 MB. Neue Bilder warten auf deine Prüfung.
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => uploadArtifact.mutate()}
-                disabled={readOnly || !artifactFile || uploadArtifact.isPending}
-              >
-                <ImagePlus /> Bild anhängen
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="space-y-3">
-        <div>
-          <h2 className="font-semibold">Agentenaufträge</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ausarbeitung, Überarbeitung und Umsetzung starten einzeln auf deinen Auftrag.
-          </p>
-        </div>
-        {topic.runs.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            Für dieses Thema gibt es noch keine Agentenläufe.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {topic.runs.map((run) => (
-              <RunCard key={run.id} run={run} profiles={profilesQuery.data?.items ?? []} nodes={planNodes} />
-            ))}
-          </div>
+              <Separator />
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="topic-artifact-target">Bild gehört zu</Label>
+                  <Select value={artifactTarget} onValueChange={setArtifactTarget}>
+                    <SelectTrigger id="topic-artifact-target">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="topic">Der Aufgabe</SelectItem>
+                      {planNodes.map((node) => (
+                        <SelectItem key={node.id} value={node.id}>
+                          {node.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="topic-artifact-caption">Bildbeschreibung</Label>
+                  <Input
+                    id="topic-artifact-caption"
+                    value={artifactCaption}
+                    onChange={(event) => setArtifactCaption(event.target.value)}
+                    placeholder="Zum Beispiel: Entwurf für die mobile Ausgabe"
+                  />
+                </div>
+                <Input
+                  key={artifactFile ? 'image-selected' : 'image-empty'}
+                  aria-label="Bild auswählen"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={(event) => setArtifactFile(event.target.files?.[0] ?? null)}
+                />
+                {artifactFile && (
+                  <p className="text-xs text-muted-foreground">
+                    {artifactFile.name} · {Math.ceil(artifactFile.size / 1024)} KB
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  PNG, JPEG, WebP oder GIF · maximal 4 MB. Neue Bilder warten auf deine Prüfung.
+                </p>
+                <Button
+                  variant="outline"
+                  onClick={() => uploadArtifact.mutate()}
+                  disabled={readOnly || !artifactFile || uploadArtifact.isPending}
+                >
+                  <ImagePlus /> Bild anhängen
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         )}
       </section>
+
+      {view === 'Aufträge' && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="font-semibold">Agentenaufträge</h2>
+          </div>
+          {topic.runs.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              Für diese Aufgabe gibt es noch keine Agentenläufe.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {topic.runs.map((run) => (
+                <RunCard key={run.id} run={run} profiles={profilesQuery.data?.items ?? []} nodes={allNodes} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <Dialog open={editingBrief} onOpenChange={setEditingBrief}>
         <DialogContent className="sm:max-w-xl">
@@ -1135,7 +1049,7 @@ export default function TopicDetail({
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="topic-brief-type">Themenart</Label>
+              <Label htmlFor="topic-brief-type">Aufgabentyp</Label>
               <Select
                 value={briefTopicTypeId || '__none__'}
                 onValueChange={(value) => setBriefTopicTypeId(value === '__none__' ? '' : value)}
@@ -1144,7 +1058,7 @@ export default function TopicDetail({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">Keine Themenart</SelectItem>
+                  <SelectItem value="__none__">Keine Aufgabentyp</SelectItem>
                   {availableTopicTypes.map((type) => (
                     <SelectItem key={type.id} value={type.id}>
                       {type.name}
@@ -1154,7 +1068,7 @@ export default function TopicDetail({
               </Select>
               {topicTypesQuery.isError && (
                 <p role="alert" className="text-xs text-destructive">
-                  Themenarten konnten nicht geladen werden: {formatError(topicTypesQuery.error)}
+                  Aufgabentypen konnten nicht geladen werden: {formatError(topicTypesQuery.error)}
                 </p>
               )}
             </div>
@@ -1169,11 +1083,12 @@ export default function TopicDetail({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__none__">Keine Vorauswahl</SelectItem>
-                  {briefAgentProfileId && !briefProfiles.some((profile) => profile.id === briefAgentProfileId) && (
-                    <SelectItem value={briefAgentProfileId} disabled>
-                      Gespeicherte Rolle ist für dieses Projekt nicht startbereit
-                    </SelectItem>
-                  )}
+                  {briefAgentProfileId &&
+                    !briefProfiles.some((profile) => profile.id === briefAgentProfileId) && (
+                      <SelectItem value={briefAgentProfileId} disabled>
+                        Gespeicherte Rolle ist für dieses Projekt nicht startbereit
+                      </SelectItem>
+                    )}
                   {briefProfiles.map((profile) => (
                     <SelectItem key={profile.id} value={profile.id}>
                       {profile.name} · {profile.role}
@@ -1217,20 +1132,16 @@ export default function TopicDetail({
       </Dialog>
 
       <Dialog
-        open={newNodeKind !== null}
+        open={addingNode}
         onOpenChange={(open) => {
-          if (!open) setNewNodeKind(null)
+          if (!open) setAddingNode(false)
         }}
       >
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>
-              {newNodeKind === 'milestone' ? 'Meilenstein hinzufügen' : 'Aufgabe hinzufügen'}
-            </DialogTitle>
+            <DialogTitle>Unteraufgabe hinzufügen</DialogTitle>
             <DialogDescription>
-              {newNodeParent
-                ? `Neue Aufgabe für „${nodeName(newNodeParent)}“`
-                : 'Füge einen eigenen Planpunkt ein. Du kannst ihn später bearbeiten und freigeben.'}
+              {newNodeParent ? `Neue Aufgabe für „${nodeName(newNodeParent)}“` : 'Neue Unteraufgabe'}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -1254,7 +1165,7 @@ export default function TopicDetail({
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setNewNodeKind(null)}>
+            <Button variant="outline" onClick={() => setAddingNode(false)}>
               Abbrechen
             </Button>
             <Button onClick={() => addNode.mutate()} disabled={!newNodeTitle.trim() || addNode.isPending}>
@@ -1276,10 +1187,6 @@ export default function TopicDetail({
               {analysisSections.find((section) => section.key === editingAnalysisKey)?.label ??
                 'Ausarbeitung bearbeiten'}
             </DialogTitle>
-            <DialogDescription>
-              Deine Änderung wird mit dem gelesenen Themenstand gespeichert. Bei parallelen Änderungen zeigt
-              Falkenwarte den aktuellen Stand an, statt ihn zu überschreiben.
-            </DialogDescription>
           </DialogHeader>
           <Textarea
             aria-label="Ergebnis dieses Abschnitts"
@@ -1306,33 +1213,63 @@ export default function TopicDetail({
       >
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Planpunkt bearbeiten</DialogTitle>
-            <DialogDescription>Eine Inhaltsänderung kann eine erneute Freigabe erfordern.</DialogDescription>
+            <DialogTitle>Verbindungen</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-topic-node-title">Titel</Label>
+            <Label htmlFor="task-parent">Gehört zu</Label>
+            <select
+              id="task-parent"
+              className="block w-full rounded-md border bg-background p-2"
+              value={parentDraft}
+              onChange={(e) => setParentDraft(e.target.value)}
+            >
+              <option value="">Oberste Ebene</option>
+              {topic.relations
+                .filter((item) => item.id !== editingNode?.id)
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title}
+                  </option>
+                ))}
+            </select>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">Wartet auf</legend>
               <Input
-                id="edit-topic-node-title"
-                value={editNodeTitle}
-                onChange={(event) => setEditNodeTitle(event.target.value)}
+                aria-label="Voraussetzungen suchen"
+                placeholder="Aufgabe suchen"
+                value={relationSearch}
+                onChange={(e) => setRelationSearch(e.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-topic-node-description">Beschreibung und Ergebnis</Label>
-              <Textarea
-                id="edit-topic-node-description"
-                rows={4}
-                value={editNodeDescription}
-                onChange={(event) => setEditNodeDescription(event.target.value)}
-              />
-            </div>
+              <div className="max-h-52 space-y-1 overflow-y-auto">
+                {topic.relations
+                  .filter(
+                    (item) =>
+                      item.id !== editingNode?.id &&
+                      item.title.toLowerCase().includes(relationSearch.toLowerCase()),
+                  )
+                  .map((item) => (
+                    <label key={item.id} className="flex items-center gap-2 p-1 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={dependencyDraft.includes(item.id)}
+                        onChange={(e) =>
+                          setDependencyDraft((current) =>
+                            e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id),
+                          )
+                        }
+                      />
+                      {item.title}
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
+            <FormError error={updateNode.error} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingNode(null)}>
               Abbrechen
             </Button>
-            <Button onClick={() => updateNode.mutate()} disabled={!editNodeTitle.trim() || updateNode.isPending}>
+            <Button onClick={() => updateNode.mutate()} disabled={updateNode.isPending}>
               Änderungen speichern
             </Button>
           </DialogFooter>
@@ -1399,8 +1336,6 @@ export default function TopicDetail({
       <FormError error={updateProgress.error} />
       <FormError error={approveNode.error} />
       <FormError error={addFeedback.error} />
-      <FormError error={assignProfile.error} />
-      <FormError error={updateTopicState.error} />
       <FormError error={startRun.error} />
       <FormError error={uploadArtifact.error} />
       <FormError error={reviewImage.error} />
@@ -1408,103 +1343,7 @@ export default function TopicDetail({
   )
 }
 
-function NodeCard({
-  node,
-  childNodes,
-  onEdit,
-  onProgress,
-  onApprove,
-  onRun,
-  onAddTask,
-  busy,
-  readOnly,
-  runDisabled,
-}: {
-  node: TopicNode
-  childNodes?: TopicNode[]
-  onEdit: (node: TopicNode) => void
-  onProgress: (progress: TopicNode['progress']) => void
-  onApprove: () => void
-  onRun: () => void
-  onAddTask?: () => void
-  busy: boolean
-  readOnly: boolean
-  runDisabled: boolean
-}) {
-  const approved = isApproved(node)
-  const allChildrenApproved = Boolean(childNodes?.length) && (childNodes?.every(isApproved) ?? false)
-  const effectiveApproved = approved || allChildrenApproved
-  const progressIsDerived = node.kind === 'milestone' && Boolean(childNodes?.length)
-  return (
-    <div className="min-w-0">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="break-words font-medium">{node.title}</h3>
-            <Badge variant={node.progress === 'done' ? 'outline' : 'secondary'}>
-              {progressNames[node.progress]}
-            </Badge>
-            <Badge variant={effectiveApproved ? 'default' : 'outline'}>
-              {effectiveApproved ? 'Freigegeben' : 'Freigabe offen'}
-            </Badge>
-            {progressIsDerived && <span className="text-xs text-muted-foreground">Fortschritt aus Aufgaben</span>}
-          </div>
-          {node.description && (
-            <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{node.description}</p>
-          )}
-          {node.progress === 'done' && (
-            <p className="text-xs text-muted-foreground">Zuletzt geändert am {displayDate(node.updated_at)}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onEdit(node)}
-            aria-label={`${node.title} bearbeiten`}
-            disabled={readOnly}
-          >
-            <Pencil /> Bearbeiten
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onRun}
-            disabled={readOnly || runDisabled || !effectiveApproved || busy}
-          >
-            <Play /> Agent beauftragen
-          </Button>
-          {!progressIsDerived && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                onProgress(node.progress === 'done' ? 'open' : node.progress === 'open' ? 'in_progress' : 'done')
-              }
-              disabled={readOnly || busy}
-            >
-              {node.progress === 'done' ? <RotateCcw /> : node.progress === 'open' ? <Play /> : <Check />}
-              {node.progress === 'done' ? 'Wieder öffnen' : node.progress === 'open' ? 'Beginnen' : 'Erledigt'}
-            </Button>
-          )}
-          {!effectiveApproved && (
-            <Button size="sm" onClick={onApprove} disabled={readOnly || busy}>
-              <Check />
-              {node.kind === 'milestone' && childNodes?.length ? 'Meilenstein + Aufgaben freigeben' : 'Freigeben'}
-            </Button>
-          )}
-          {onAddTask && (
-            <Button size="sm" variant="ghost" onClick={onAddTask} disabled={readOnly}>
-              <Plus /> Aufgabe
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-type RunScope = { kind: 'topic' | 'milestone' | 'task'; nodeId: string | null }
+type RunScope = { kind: 'topic' | 'task'; nodeId: string | null }
 type TopicFeedback = NonNullable<Topic['feedback']>[number]
 type TopicRunSummary = {
   id: string
@@ -1549,7 +1388,7 @@ function RunRequestCard({
   onCancel: () => void
   pending: boolean
 }) {
-  const candidates = nodes.filter((node) => node.kind === scope.kind && isPlanNodeApproved(node, nodes))
+  const candidates = nodes.filter((node) => node.is_approved && node.progress !== 'done')
   const selectionValid = scope.kind === 'topic' || candidates.some((node) => node.id === scope.nodeId)
   const availableFeedback = feedback.filter((entry) => feedbackMatchesScope(entry, scope, nodes))
   const selectedFeedback = feedback.find((entry) => entry.id === feedbackId)
@@ -1567,15 +1406,12 @@ function RunRequestCard({
     <Card className="min-w-0 border-primary/30">
       <CardHeader className="px-4 sm:px-6">
         <h2 className="font-semibold">Agentenauftrag vorbereiten</h2>
-        <p className="text-xs text-muted-foreground">
-          Du startest jeden Auftrag selbst. Für Meilensteine und Aufgaben ist eine aktuelle Freigabe nötig.
-        </p>
       </CardHeader>
       <CardContent className="space-y-4 px-4 sm:px-6">
         {!canStart && (
           <p role="status" className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
-            Für dieses Thema fehlt die aktive T3-Projektverbindung. Richte sie unter Agents &amp; T3 ein, bevor du
-            den Auftrag startest.
+            Für diese Aufgabe fehlt die aktive T3-Projektverbindung. Richte sie unter Agents &amp; T3 ein,
+            bevor du den Auftrag startest.
           </p>
         )}
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -1586,8 +1422,8 @@ function RunRequestCard({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="topic">Thema ausarbeiten oder Feedback bearbeiten</SelectItem>
-                <SelectItem value="milestone">Freigegebenen Meilenstein bearbeiten</SelectItem>
+                <SelectItem value="topic">Ausarbeiten</SelectItem>
+
                 <SelectItem value="task">Freigegebene Aufgabe bearbeiten</SelectItem>
               </SelectContent>
             </Select>
@@ -1595,7 +1431,7 @@ function RunRequestCard({
           <div className="space-y-1.5">
             <Label>Agentrolle</Label>
             <Select value={visibleProfileId} onValueChange={onProfileChange} disabled={pending}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Agentrolle">
                 <SelectValue placeholder="Agent auswählen" />
               </SelectTrigger>
               <SelectContent>
@@ -1628,7 +1464,7 @@ function RunRequestCard({
         </div>
         {scope.kind !== 'topic' && (
           <div className="space-y-1.5">
-            <Label>{scope.kind === 'milestone' ? 'Freigegebener Meilenstein' : 'Freigegebene Aufgabe'}</Label>
+            <Label>{'Freigegebene Aufgabe'}</Label>
             <Select
               value={scope.nodeId ?? '__none__'}
               onValueChange={(nodeId) => {
@@ -1638,8 +1474,8 @@ function RunRequestCard({
                   onFeedbackChange('')
               }}
             >
-              <SelectTrigger>
-                <SelectValue placeholder="Planpunkt wählen" />
+              <SelectTrigger aria-label="Aufgabe wählen">
+                <SelectValue placeholder="Aufgabe wählen" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__none__">Planpunkt auswählen</SelectItem>
@@ -1682,7 +1518,7 @@ function RunRequestCard({
                 Bezieht sich auf:{' '}
                 {selectedFeedback.node_id
                   ? (nodes.find((node) => node.id === selectedFeedback.node_id)?.title ?? 'Planpunkt')
-                  : 'das ganze Thema'}
+                  : 'die Aufgabe'}
                 . {feedbackRoleId ? 'Diese Rückmeldung wurde einer Spezialistenrolle zugeordnet.' : ''}
               </p>
             )}
@@ -1745,7 +1581,11 @@ function ArtifactCard({
     <article className="min-w-0 overflow-hidden rounded-lg border">
       <div className="aspect-[4/3] bg-muted/40">
         {source ? (
-          <img className="size-full object-contain" src={source} alt={artifact.caption || 'Bild zum Thema'} />
+          <img
+            className="size-full object-contain"
+            src={source}
+            alt={artifact.caption || 'Bild zur Aufgabe'}
+          />
         ) : (
           <div className="grid size-full place-items-center">
             {imageQuery.isPending ? (
@@ -1765,7 +1605,11 @@ function ArtifactCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Badge
             variant={
-              review.state === 'approved' ? 'default' : review.state === 'rejected' ? 'destructive' : 'outline'
+              review.state === 'approved'
+                ? 'default'
+                : review.state === 'rejected'
+                  ? 'destructive'
+                  : 'outline'
             }
           >
             {review.state === 'approved'
@@ -1811,9 +1655,8 @@ function RunCard({
   const scope = run.topic_scope
   const scopeLabel =
     scope.kind === 'topic'
-      ? 'Themenausarbeitung'
-      : (nodes.find((node) => node.id === scope.node_id)?.title ??
-        (scope.kind === 'milestone' ? 'Meilenstein' : 'Aufgabe'))
+      ? 'Ausarbeitung'
+      : (nodes.find((node) => node.id === scope.node_id)?.title ?? 'Aufgabe')
   return (
     <Card className="min-w-0">
       <CardContent className="space-y-2 px-4 py-3">
@@ -1844,6 +1687,7 @@ function RunCard({
             <p className="mt-1 whitespace-pre-wrap break-words text-sm">{report.summary}</p>
           </div>
         ))}
+        <RunActions id={run.id} />
         <p className="text-xs text-muted-foreground">{displayDate(run.created_at)}</p>
       </CardContent>
     </Card>

@@ -14,11 +14,11 @@ final readonly class DbalLinkNoteRepository implements LinkNoteRepository
     {
     }
 
-    public function forTask(string $projectId, string $taskId): array
+    public function forTask(string $taskId): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT * FROM plg_link_notes_notes WHERE project_id=? AND task_id=? AND deleted_at IS NULL ORDER BY created_at, id',
-            [$projectId, $taskId],
+            'SELECT * FROM plg_link_notes_notes WHERE task_id=? AND deleted_at IS NULL ORDER BY created_at, id',
+            [$taskId],
         );
 
         return array_map(fn (array $row): array => $this->view($row), $rows);

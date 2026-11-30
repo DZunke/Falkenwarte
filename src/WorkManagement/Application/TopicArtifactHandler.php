@@ -17,7 +17,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
 
     private const MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
-    public function __construct(private Store $store)
+    public function __construct(private Store $store, private TopicReadPort $topics)
     {
     }
 
@@ -182,9 +182,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
     /** @param array<string, mixed> $topic */
     private function assertWritable(array $topic, Actor $actor): void
     {
-        if ('done' === ($topic['state'] ?? 'open')) {
-            throw new Problem(409, 'topic_closed', 'Dieses Thema ist erledigt. Ein Eigentümer muss es zuerst wieder öffnen.');
-        }
+        $this->topics->ensureOpen($topic);
         if ($actor->owner) {
             return;
         }
@@ -201,30 +199,13 @@ final readonly class TopicArtifactHandler implements OperationHandler
     /** @param array<string, mixed> $topic */
     private function hasNode(array $topic, string $nodeId): bool
     {
-        if ($this->containsNode($topic['plan']['nodes'] ?? [], $nodeId)) {
-            return true;
-        }
-        foreach (['milestones', 'tasks', 'nodes'] as $key) {
-            if ($this->containsNode($topic[$key] ?? [], $nodeId)) {
+        $current = $this->store->find('topics', $nodeId);
+        while (null !== $current && $current['project_id'] === $topic['project_id']) {
+            if ($current['id'] === $topic['id']) {
                 return true;
             }
-        }
-
-        return false;
-    }
-
-    private function containsNode(mixed $value, string $nodeId): bool
-    {
-        if (!is_array($value)) {
-            return false;
-        }
-        if (($value['id'] ?? null) === $nodeId) {
-            return true;
-        }
-        foreach ($value as $child) {
-            if ($this->containsNode($child, $nodeId)) {
-                return true;
-            }
+            $parent = $current['parent_id'] ?? null;
+            $current = null === $parent ? null : $this->store->find('topics', $parent);
         }
 
         return false;

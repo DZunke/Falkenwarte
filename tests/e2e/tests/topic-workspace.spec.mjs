@@ -184,6 +184,7 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
     });
     expect(captured.isError, JSON.stringify(captured.structuredContent)).toBe(false);
     const capturedTopic = unwrapTopic(captured.structuredContent);
+    expect(capturedTopic.relations).toEqual([]);
     expect(capturedTopic.project_id).toBeNull();
     expect(capturedTopic.state).toBe('open');
 
@@ -197,7 +198,7 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
     }));
     expectMcpFailure(await blindClient.agent.callRaw('topic_plan_add', {
       topic_id: projectTopic.id,
-      kind: 'task',
+
       title: 'A36 Unzulässiger Projektinhalt',
       client_request_id: randomUUID(),
       expected_version: projectTopic.version,
@@ -251,31 +252,31 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
     await ownerPage.goto('/#/dashboard');
     await expect(ownerPage.getByRole('heading', { name: 'Übersicht' })).toBeVisible();
     const quickTitle = 'A36 Schnell erfasster Gedanke aus Chromium';
-    await ownerPage.getByRole('textbox', { name: 'Neues Thema' }).fill(quickTitle);
+    await ownerPage.getByRole('textbox', { name: 'Neue Aufgabe' }).fill(quickTitle);
     await ownerPage.getByRole('button', { name: 'Erfassen', exact: true }).click();
-    await expect(ownerPage.getByText('Thema erfasst', { exact: true })).toBeVisible();
+    await expect(ownerPage.getByText('Aufgabe erfasst', { exact: true })).toBeVisible();
     const capturedFromDashboard = await ownerApi.get(`/topics?q=${encodeURIComponent(quickTitle)}`);
     expect(capturedFromDashboard.response.status(), JSON.stringify(capturedFromDashboard.data)).toBe(200);
     expect(capturedFromDashboard.data.items).toHaveLength(1);
     expect(capturedFromDashboard.data.items[0]).toMatchObject({ title: quickTitle, project_id: null, state: 'open' });
 
     await ownerPage.goto('/#/topics');
-    await expect(ownerPage.getByRole('heading', { name: 'Themen' })).toBeVisible();
+    await expect(ownerPage.getByRole('heading', { name: 'Aufgaben' })).toBeVisible();
     await expect(ownerPage.getByText('A36 Projektbezogene Recherche', { exact: true })).toBeVisible();
     await expect(ownerPage.getByText('A36 Eigentümer-Gedanke ohne Projekt', { exact: true })).toHaveCount(0);
     await expect(ownerPage.getByText(quickTitle, { exact: true })).toBeVisible();
-    const searchFilter = ownerPage.getByRole('textbox', { name: 'Themen und Aufgaben suchen' });
+    const searchFilter = ownerPage.getByRole('textbox', { name: 'Aufgaben suchen' });
     await searchFilter.fill('Projektbezogene Recherche');
     await expect(ownerPage.getByText('A36 Projektbezogene Recherche', { exact: true })).toBeVisible();
     await expect(ownerPage.getByText(quickTitle, { exact: true })).toHaveCount(0);
     await searchFilter.fill('');
-    const typeFilter = ownerPage.getByRole('combobox', { name: 'Themenart filtern' });
+    const typeFilter = ownerPage.getByRole('combobox', { name: 'Aufgabentyp filtern' });
     await typeFilter.click();
     await ownerPage.getByRole('option', { name: topicType.name, exact: true }).click();
     await expect(ownerPage.getByText('A36 Projektbezogene Recherche', { exact: true })).toBeVisible();
     await expect(ownerPage.getByText(quickTitle, { exact: true })).toHaveCount(0);
     await typeFilter.click();
-    await ownerPage.getByRole('option', { name: 'Alle Themenarten', exact: true }).click();
+    await ownerPage.getByRole('option', { name: 'Alle Aufgabentypen', exact: true }).click();
     const projectFilter = ownerPage.getByRole('combobox', { name: 'Projekt filtern' });
     await projectFilter.click();
     await ownerPage.getByRole('option', { name: 'A36 Abnahmeprojekt A', exact: true }).click();
@@ -283,9 +284,9 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
     await expect(ownerPage.getByText(quickTitle, { exact: true })).toHaveCount(0);
     await projectFilter.click();
     await ownerPage.getByRole('option', { name: 'Alle Projekte', exact: true }).click();
-    const stateFilter = ownerPage.getByRole('combobox', { name: 'Themenstatus filtern' });
+    const stateFilter = ownerPage.getByRole('combobox', { name: 'Aufgabenstatus filtern' });
     await stateFilter.click();
-    await ownerPage.getByRole('option', { name: 'Alle Themen', exact: true }).click();
+    await ownerPage.getByRole('option', { name: 'Alle Aufgaben', exact: true }).click();
     await expect(ownerPage.getByText('A36 Eigentümer-Gedanke ohne Projekt', { exact: true })).toBeVisible();
 
     recordEvidence(
@@ -315,14 +316,14 @@ test('E30/A37 agents author plans, the owner adds work, and approval cascades in
     expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['topics_get', 'topic_plan_add', 'topic_plan_update', 'topic_feedback_add']));
 
     let topic = await addNodeAsAgent(ownerApi, client.agent, initial.id, {
-      kind: 'milestone',
+
       title: 'A37 Redaktionelle Quellenbasis',
       description: 'Sammle dokumentierte Themenquellen und Zuständigkeiten.',
     });
-    const milestone = topic.plan.nodes.find((node) => node.kind === 'milestone');
+    const milestone = topic.plan.nodes.find((node) => node.title === 'A37 Redaktionelle Quellenbasis');
     expect(milestone).toBeTruthy();
     topic = await addNodeAsAgent(ownerApi, client.agent, initial.id, {
-      kind: 'task',
+
       parent_id: milestone.id,
       title: 'A37 Nachrichtenquellen erfassen',
       description: 'Liste die bereits dokumentierten Nachrichtenquellen.',
@@ -332,7 +333,7 @@ test('E30/A37 agents author plans, the owner adds work, and approval cascades in
 
     const agentPlanVersion = topic.version;
     topic = await addNodeAsOwner(ownerApi, initial.id, {
-      kind: 'task',
+
       parent_id: milestone.id,
       title: 'A37 Veröffentlichungsgrenzen prüfen',
       description: 'Ergänzung des Eigentümers für die anschließende Abnahme.',
@@ -399,7 +400,8 @@ test('E30/A37 agents author plans, the owner adds work, and approval cascades in
     await ownerPage.goto(`/#/topics/${initial.id}`);
     await expect(ownerPage.getByRole('heading', { name: initial.title })).toBeVisible();
     await expect(ownerPage.getByText('A37 Redaktionelle Quellenbasis', { exact: true })).toBeVisible();
-    await expect(ownerPage.getByRole('heading', { name: 'A37 Veröffentlichungsgrenzen und Quellenrechte prüfen', exact: true })).toBeVisible();
+    await expect(ownerPage.getByText('A37 Veröffentlichungsgrenzen und Quellenrechte prüfen', { exact: true })).toBeVisible();
+    await ownerPage.getByRole('button', { name: 'Feedback', exact: true }).click();
     await expect(ownerPage.getByText('Die Rechteprüfung ist nach der neuen Formulierung noch zu präzisieren.', { exact: true })).toBeVisible();
 
     recordEvidence(
@@ -468,6 +470,7 @@ test('E31/A38 only the owner starts research and approved task work with an exac
 
     await ownerPage.goto(`/#/topics/${topic.id}`);
     await expect(ownerPage.getByRole('heading', { name: topic.title })).toBeVisible();
+    await ownerPage.getByRole('button', { name: 'Aufträge', exact: true }).click();
     await ownerPage.getByRole('button', { name: 'Ausarbeitung starten', exact: true }).click();
     await expect(ownerPage.getByRole('heading', { name: 'Agentenauftrag vorbereiten' })).toBeVisible();
     const instruction = 'Recherchiere die Dokumentation und den Projektcode. Formuliere einen schlanken Vorschlag mit Belegen und offenen Fragen. Ändere keine Dateien.';
@@ -516,10 +519,10 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     const researchRun = await readUntil(ownerApi, `/runs/${researchRunId}`, (run) => run.state === 'verifying', 'Der gespeicherte Launch muss trotz einer während des Retries geänderten Themenrevision abgeglichen werden.');
     expect(researchRun).toMatchObject({
       topic_id: topic.id,
-      task_id: null,
+
       topic_scope: { kind: 'topic' },
       subject_revision: feedbackTopic.version,
-      evidence_ids: [],
+
       snapshot: { agent_profile_id: alternativeRole.id, suggested_agent_profile_id: profile.id },
     });
     expect(researchRun.topic_scope.node_id ?? null).toBeNull();
@@ -548,13 +551,13 @@ test('E31/A38 only the owner starts research and approved task work with an exac
       feedback: expect.arrayContaining([expect.objectContaining({ body: 'A38 Rückmeldung während die bestätigte T3-Annahme noch auf ihren Retry wartet.' })]),
     });
     let authoredPlan = await addNodeAsAgent(ownerApi, agentClient.agent, topic.id, {
-      kind: 'milestone',
+
       title: 'A38 Quellenkontext in Morgenwacht sichtbar machen',
       description: 'Die Ausgabe erhält einen klaren Quellenkontext und einen nachvollziehbaren Abrufzeitpunkt.',
     });
     const milestone = authoredPlan.plan.nodes.find((node) => node.title === 'A38 Quellenkontext in Morgenwacht sichtbar machen');
     authoredPlan = await addNodeAsAgent(ownerApi, agentClient.agent, topic.id, {
-      kind: 'task',
+
       parent_id: milestone.id,
       title: 'A38 Recherchezeitpunkt im Ausgabemodell abbilden',
       description: 'Ein freigegebener Einzelauftrag für die Modelländerung.',
@@ -582,19 +585,19 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     expect(storedReport.response.status(), JSON.stringify(storedReport.data)).toBe(200);
     expect(storedReport.data).toMatchObject({
       subject_revision: feedbackTopic.version,
-      evidence_ids: [],
+
       accepted_for_reconciliation: true,
     });
     expect(storedReport.data).not.toHaveProperty('task_revision');
     await readUntil(ownerApi, `/runs/${researchRunId}`, (run) => run.state === 'succeeded', 'Der Analysebericht muss den T3-Lauf abschließen.');
 
     await ownerPage.goto(`/#/topics/${topic.id}`);
+    await ownerPage.getByRole('button', { name: 'Plan', exact: true }).click();
     await expect(ownerPage.getByText(task.title, { exact: true })).toBeVisible();
-    const taskStart = ownerPage.getByRole('button', { name: 'Agent beauftragen', exact: true }).last();
-    await expect(taskStart).toBeEnabled();
-    await taskStart.click();
-    await expect(ownerPage.getByRole('heading', { name: 'Agentenauftrag vorbereiten' })).toBeVisible();
-    await expect(ownerPage.getByRole('combobox').filter({ hasText: task.title })).toBeVisible();
+    await ownerPage.getByRole('button', { name: 'Aufträge', exact: true }).click();
+    await ownerPage.getByRole('button', { name: 'Umsetzung starten', exact: true }).click();
+    await ownerPage.getByRole('combobox', { name: 'Aufgabe wählen' }).click();
+    await ownerPage.getByRole('option', { name: task.title, exact: true }).click();
     const implementationInstruction = 'Setze ausschließlich diesen freigegebenen Task um, prüfe die betroffenen Tests und melde Änderungen sowie echte Prüfergebnisse.';
     await ownerPage.getByRole('textbox', { name: 'Auftrag für diesen Durchgang' }).fill(implementationInstruction);
     const taskRoleSelector = ownerPage.getByText('Agentrolle', { exact: true }).locator('..').getByRole('combobox');
@@ -618,10 +621,10 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     const taskRun = await readUntil(ownerApi, `/runs/${taskRunId}`, (run) => !['queued', 'dispatching'].includes(run.state), 'Der freigegebene Einzel-Task muss ausdrücklich an T3 gestartet werden.');
     expect(taskRun).toMatchObject({
       topic_id: topic.id,
-      task_id: null,
+
       topic_scope: { kind: 'task', node_id: task.id },
       subject_revision: taskRequest.topic_revision,
-      evidence_ids: [],
+
       snapshot: { agent_profile_id: profile.id, suggested_agent_profile_id: profile.id },
     });
     const finalJournal = await qaMocks.t3Journal();
@@ -631,7 +634,7 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     expect(taskLaunch).toBeTruthy();
     expect(taskLaunch.payload.message).toContain(`Knotentitel: ${task.title}`);
     expect(taskLaunch.payload.message).toContain(implementationInstruction);
-    expect(taskLaunch.payload.message).toContain('genau den freigegebenen Task');
+    expect(taskLaunch.payload.message).toContain('Bearbeite ausschließlich die freigegebenen Aufgaben im eingefrorenen Umfang');
     expect(taskLaunch.payload.message).toContain(profile.prompt_template);
     expect(taskLaunch.payload.message).not.toContain(alternativeRolePrompt);
     await expect(ownerPage.getByText(implementationInstruction, { exact: true })).toBeVisible();
@@ -654,7 +657,7 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
   const project = await ownerApi.createProject({ name: 'A39 Bilder und Mockups' });
   const topic = await createTopic(ownerApi, { title: 'A39 Ausgabemockup gemeinsam prüfen', project_id: project.id });
   const initial = await addNodeAsOwner(ownerApi, topic.id, {
-    kind: 'milestone',
+
     title: 'A39 Ausgabe-Layout',
     description: 'Ein Mockup für die Darstellung im Browser.',
   });
@@ -759,6 +762,7 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
 
     await ownerPage.goto(`/#/topics/${topic.id}`);
     await expect(ownerPage.getByRole('heading', { name: topic.title })).toBeVisible();
+    await ownerPage.getByRole('button', { name: 'Bilder', exact: true }).click();
     await expect(ownerPage.getByRole('img', { name: firstCaption })).toBeVisible();
     await ownerPage.getByRole('button', { name: 'Bild prüfen', exact: true }).click();
     await expect(ownerPage.getByRole('heading', { name: 'Bild prüfen' })).toBeVisible();
@@ -827,9 +831,8 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
     const afterSecondDecision = await getTopic(ownerApi, topic.id);
     expect(afterSecondDecision.artifacts.map((artifact) => artifact.id)).toEqual(expect.arrayContaining([firstArtifact.id, secondArtifact.id]));
 
-    const closed = await ownerApi.patch(`/topics/${topic.id}`, { state: 'done' }, { version: afterSecondDecision.version });
-    expect(closed.response.status(), JSON.stringify(closed.data)).toBe(200);
-    const closedTopic = unwrapTopic(closed.data);
+    const closedTopic = await updateNodeAsOwner(ownerApi, topic.id, afterSecondDecision.plan.nodes[0], { progress: 'done' });
+    expect(closedTopic.state).toBe('done');
     const closedUpload = await client.agent.callRaw('topic_artifact_upload', {
       topic_id: topic.id,
       kind: 'image',
@@ -911,6 +914,7 @@ test('E33/A40 switching a topic type cannot discard an authored analysis section
       analysis: { sources: analysisText },
     });
     await ownerPage.goto(`/#/topics/${topic.id}`);
+    await ownerPage.getByRole('button', { name: 'Ausarbeitung', exact: true }).click();
     await expect(ownerPage.getByRole('heading', { name: 'Quellenlage' })).toBeVisible();
     await expect(ownerPage.getByText(analysisText, { exact: true })).toBeVisible();
     await expect(ownerPage.getByText('Layoutentwurf', { exact: true })).toHaveCount(0);
@@ -922,4 +926,36 @@ test('E33/A40 switching a topic type cannot discard an authored analysis section
   } finally {
     await client.close();
   }
+});
+
+test('E31/A38 a manually dispatched branch includes all depths and allows ready work in dependency order', async ({ownerApi,ownerPage,baseURL,qaMocks}) => {
+  test.setTimeout(90_000);
+  const {project, profile} = await configureTopicT3(ownerApi,ownerPage,baseURL,qaMocks,'Zweigübergabe');
+  const root = await createTopic(ownerApi,{project_id:project.id,title:'Rubrik veröffentlichen'});
+  const outside = await createTopic(ownerApi,{project_id:project.id,title:'Quellenfreigabe'});
+  let detail = await addNodeAsOwner(ownerApi,root.id,{title:'Illustration wählen'});
+  const first = detail.plan.nodes[0];
+  detail = await addNodeAsOwner(ownerApi,root.id,{title:'Seite ausgeben'});
+  const page = detail.plan.nodes.find(node=>node.title==='Seite ausgeben');
+  detail = await addNodeAsOwner(ownerApi,root.id,{parent_id:page.id,title:'Druck prüfen',depends_on:[first.id,outside.id]});
+  const last = detail.plan.nodes.find(node=>node.title==='Druck prüfen');
+  let approved = await ownerApi.approveTask(detail);
+  const denied = await ownerApi.startTask(approved,profile.id);
+  expect(denied.response.status()).toBe(409);
+  expect(denied.data).toMatchObject({code:'task_blocked',blocked_by:[outside.id]});
+  expect((await qaMocks.t3Journal()).accepted_launches).toEqual([]);
+  await updateNodeAsOwner(ownerApi,outside.id,outside.plan.self,{progress:'done'});
+  approved = await ownerApi.getTask(root.id);
+  await qaMocks.setT3Scenario('run_pending');
+  const started = await ownerApi.startTask(approved,profile.id);
+  expect(started.response.status(),JSON.stringify(started.data)).toBe(202);
+  const run = await readUntil(ownerApi,'/runs/'+started.data.run_id,current=>current.state==='running','T3 übernimmt den freigegebenen Zweig.');
+  expect(run.snapshot.scope_nodes.map(node=>node.id)).toEqual([root.id,first.id,page.id,last.id]);
+  expect(run.snapshot.scope_nodes.at(-1)).toMatchObject({depends_on:[first.id,outside.id],blocked_by:[first.id]});
+  const journal = await qaMocks.t3Journal();
+  expect(journal.accepted_launches).toHaveLength(1);
+  expect(journal.accepted_launches[0].payload.message).toContain(last.title);
+  expect(journal.accepted_launches[0].payload.message).toContain(first.id);
+  recordEvidence('Eine offene externe Voraussetzung sperrt den ganzen Auftrag, interne Reihenfolge bleibt Teil der Übergabe.',
+    'Erst nach Abschluss der externen Vorbereitung nahm T3 genau einen Auftrag an. Der Snapshot hielt Wurzel, beide Kinder und Enkel samt deren konkreten Voraussetzungen fest.', {t3:journal});
 });

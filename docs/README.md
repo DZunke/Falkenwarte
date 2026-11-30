@@ -1,12 +1,12 @@
 # Falkenwarte-Handbuch
 
-Falkenwarte hält Themen, Projekte, Aufgaben und Agentenergebnisse an einem Ort. Du entscheidest, welche Pläne freigegeben werden und wann ein Auftrag an T3 startet.
+Falkenwarte hält Aufgaben, Projekte und Agentenergebnisse an einem Ort. Du entscheidest, welche Pläne freigegeben werden und wann ein Auftrag an T3 startet.
 
 ## Falkenwarte benutzen
 
-- [Themen festhalten und ausarbeiten](user/THEMEN.md)
-- [Projekte, Boards und Tickets](user/PROJECTS_AND_TICKETS.md)
-- [Von der T3-Einrichtung zur ersten Themenausarbeitung](user/FIRST_AGENT_TASK.md)
+- [Aufgaben festhalten und ordnen](user/AUFGABEN.md)
+- [Projekte einrichten](user/PROJEKTE.md)
+- [Von der T3-Einrichtung zur ersten Aufgabe](user/FIRST_AGENT_TASK.md)
 - [Den Falkenwarte-Skill und MCP für Agents einrichten](user/AGENT_SKILL.md)
 - [Alle Bedienungsanleitungen](USER_GUIDE.md)
 
@@ -21,10 +21,10 @@ Falkenwarte hält Themen, Projekte, Aufgaben und Agentenergebnisse an einem Ort.
 
 | Frage | Wo du die Antwort findest |
 | --- | --- |
-| Was unterscheiden Thema, Planfreigabe, Ticket und Run? | [Glossar](domain/GLOSSARY.md) |
+| Was bedeuten Aufgabe, Freigabe und Run? | [Glossar](domain/GLOSSARY.md) |
 | Welches Modul entscheidet über eine Änderung? | [Verantwortung der Fachkontexte](domain/BOUNDED_CONTEXTS.md) |
 | Welche Informationen tauschen die Kontexte aus? | [Context Map](domain/CONTEXT_MAP.md) |
-| Wann darf ein Thema, Planpunkt, Ticket oder Run abgeschlossen werden? | [Lebenszyklen und Übergänge](domain/LIFECYCLES.md) |
+| Wann kann eine Aufgabe beginnen und wann ist ein Zweig erledigt? | [Lebenszyklen und Übergänge](domain/LIFECYCLES.md) |
 | Was lässt sich aus einem Ereignis ablesen? | [Ereignisse und Objektgeschichte](domain/EVENTS.md) |
 
 ## Entwickeln und integrieren

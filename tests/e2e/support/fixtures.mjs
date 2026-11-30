@@ -88,69 +88,31 @@ export class OwnerApi {
     return data;
   }
 
-  async createTask(projectId, values = {}) {
-    const { response, data } = await this.post(`/projects/${projectId}/tasks`, {
-      title: values.title ?? 'QA Ticket',
-      description: values.description ?? 'Ein vollständiger Ablauf über die öffentliche JSON-API.',
-      task_type: values.task_type ?? 'task',
-      priority: values.priority ?? 'normal',
-      criteria: values.criteria ?? [],
-      ...(values.status_id ? { status_id: values.status_id } : {}),
-      ...(values.link_collections ? { link_collections: values.link_collections } : {}),
-    });
-    expect([201, 202], JSON.stringify(data)).toContain(response.status());
-    const taskId = data?.task_id ?? data?.id ?? data?.task?.id;
-    expect(taskId, `Task creation response did not contain a task identity: ${JSON.stringify(data)}`).toBeTruthy();
-    return { ...data, id: taskId };
+  async createTask(projectId, { title = 'QA Aufgabe', description = '' } = {}) {
+    const result = await this.post('/topics', { title, description, project_id: projectId });
+    expect(result.response.status(), JSON.stringify(result.data)).toBe(201);
+    return result.data.topic;
   }
 
-  async ensureDefaultBoard(projectId) {
-    let { response: statusResponse, data: statusCollection } = await this.get(`/projects/${projectId}/statuses`);
-    expect(statusResponse.status(), JSON.stringify(statusCollection)).toBe(200);
-    if (statusCollection.items.length === 0) {
-      const { response: projectResponse, data: project } = await this.get(`/projects/${projectId}`);
-      expect(projectResponse.status(), JSON.stringify(project)).toBe(200);
-      const defaults = [
-        ['backlog', 'Backlog', '#88968E'],
-        ['ready', 'Bereit', '#346783'],
-        ['active', 'In Arbeit', '#176447'],
-        ['review', 'Review', '#7754A2'],
-        ['done', 'Erledigt', '#95620B'],
-        ['cancelled', 'Abgebrochen', '#A34545'],
-      ];
-      const replacement = await this.put(`/projects/${projectId}/statuses`, {
-        statuses: defaults.map(([category, name, color], index) => ({
-          id: randomUUID(),
-          category,
-          name,
-          color,
-          is_default: index === 1,
-        })),
-      }, { version: project.version });
-      expect(replacement.response.status(), JSON.stringify(replacement.data)).toBe(200);
-      statusCollection = replacement.data;
-    }
+  async getTask(id) {
+    const result = await this.get('/topics/' + id);
+    expect(result.response.status(), JSON.stringify(result.data)).toBe(200);
+    return result.data.topic;
+  }
 
-    const { response: boardsResponse, data: boardsPage } = await this.get(`/projects/${projectId}/boards`);
-    expect(boardsResponse.status(), JSON.stringify(boardsPage)).toBe(200);
-    if (boardsPage.items.length > 0) return boardsPage.items[0];
+  async approveTask(task) {
+    const result = await this.post('/topics/' + task.id + '/plan/approve', { node_id: task.id }, { version: task.version });
+    expect(result.response.status(), JSON.stringify(result.data)).toBe(200);
+    return result.data.topic;
+  }
 
-    const grouped = ['backlog', 'ready', 'active', 'review', 'done', 'cancelled']
-      .map((category) => statusCollection.items.filter((status) => status.category === category))
-      .filter((statuses) => statuses.length > 0);
-    const board = await this.post(`/projects/${projectId}/boards`, {
-      name: 'QA-Board',
-      config: { filter: {}, sort: 'updated_at', group_by: 'status', swimlane_by: 'none', visible_fields: ['key', 'title', 'priority', 'criteria'] },
-      columns: grouped.map((statuses) => ({
-        name: statuses[0].name,
-        status_ids: statuses.map((status) => status.id),
-        default_drop_status_id: statuses[0].id,
-        wip_limit: null,
-        wip_policy: 'block',
-      })),
-    });
-    expect(board.response.status(), JSON.stringify(board.data)).toBe(201);
-    return board.data;
+  startTask(task, profileId) {
+    return this.post('/topics/' + task.id + '/runs', {
+      agent_profile_id: profileId,
+      topic_revision: task.version,
+      scope: { kind: 'task', node_id: task.id },
+      instruction: 'Bearbeite die freigegebene Aufgabe und melde das Ergebnis.',
+    }, { version: task.version });
   }
 
   async createTechnicalToken({ label, projectIds, capabilities }) {

@@ -15,15 +15,14 @@ import { Textarea } from '@/components/ui/textarea'
 import RecoveryInventoryPanel from '@/features/settings/RecoveryInventoryPanel'
 
 const capabilityOptions = [
-  ['topics.capture', 'Themen erfassen'], ['topics.read', 'Themen lesen'], ['topics.write', 'Themen und Pläne bearbeiten'],
-  ['tasks.read', 'Tickets lesen'], ['tasks.write', 'Tickets bearbeiten'], ['tasks.links.write', 'Ticketlinks melden'],
+  ['topics.capture', 'Aufgaben erfassen'], ['topics.read', 'Aufgaben lesen'], ['topics.write', 'Aufgaben bearbeiten'],
+  ['tasks.links.write', 'Quellenlinks bearbeiten'],
   ['runs.read', 'Aufträge lesen'], ['runs.report', 'Ergebnismeldungen senden'],
-  ['evidence.read', 'Nachweise lesen'], ['evidence.report', 'Nachweise melden'],
 ] as const
 
 function tokenScopeLabel(token: { all_projects?: boolean; project_ids: string[]; capabilities: string[] }) {
   if (token.all_projects) return 'Alle Projekte'
-  if (token.project_ids.length === 0 && token.capabilities.includes('topics.capture')) return 'Themeneingang'
+  if (token.project_ids.length === 0 && token.capabilities.includes('topics.capture')) return 'Aufgabeneingang'
   return token.project_ids.length === 1 ? '1 Projekt' : `${token.project_ids.length} Projekte`
 }
 
@@ -50,7 +49,7 @@ export default function SettingsView() {
   const [tokenLabel, setTokenLabel] = useState('')
   const [tokenProjectIds, setTokenProjectIds] = useState<string[]>([])
   const [tokenAllProjects, setTokenAllProjects] = useState(false)
-  const [tokenCapabilities, setTokenCapabilities] = useState<string[]>(['tasks.read'])
+  const [tokenCapabilities, setTokenCapabilities] = useState<string[]>(['topics.read'])
   const [tokenDays, setTokenDays] = useState('90')
   const [issuedToken, setIssuedToken] = useState<string | null>(null)
   const [secretLabel, setSecretLabel] = useState('')
@@ -200,7 +199,7 @@ export default function SettingsView() {
           <div className="grid gap-3 sm:grid-cols-3"><div className="space-y-1.5"><Label htmlFor="setting-locale">Sprache</Label><Input id="setting-locale" value={locale || settings!.locale} onChange={(event) => setLocale(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor="idempotency-retention">Idempotenz (Tage)</Label><Input id="idempotency-retention" type="number" min={30} max={3650} value={retentionDays || settings!.api_idempotency_retention_days} onChange={(event) => setRetentionDays(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor="event-retention">Live-Hinweise (Std.)</Label><Input id="event-retention" type="number" min={1} max={8760} value={eventRetentionHours || settings!.ui_event_retention_hours} onChange={(event) => setEventRetentionHours(event.target.value)} /></div></div>
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><Label htmlFor="maintenance-mode">Wartungsmodus</Label><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Neue Ticket- und T3-Aufträge pausieren. Laufende Aufträge bleiben beobachtbar; Wiederherstellung bleibt verfügbar.</p></div>
+              <div><Label htmlFor="maintenance-mode">Wartungsmodus</Label><p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Neue T3-Aufträge pausieren. Laufende Aufträge bleiben beobachtbar; Wiederherstellung bleibt verfügbar.</p></div>
               <div className="flex shrink-0 items-center gap-3"><Badge variant={maintenanceEnabled ? 'outline' : 'secondary'}>{maintenanceEnabled ? 'Aktiv' : 'Inaktiv'}</Badge><input id="maintenance-mode" type="checkbox" role="switch" aria-label="Wartungsmodus" checked={maintenanceEnabled} disabled={settingsMutation.isPending} onChange={(event) => setMaintenanceMode(event.target.checked)} className="size-5 cursor-pointer accent-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" /></div>
             </div>
           </div>
@@ -218,7 +217,7 @@ export default function SettingsView() {
 
         <Card><CardHeader>
           <CardTitle className="flex items-center gap-2"><KeyRound className="size-4 text-muted-foreground" />Technische Principals</CardTitle>
-          <CardDescription>Wähle, welche Themen, Pläne oder Tickets ein Agent über MCP lesen oder bearbeiten darf.</CardDescription>
+          <CardDescription>Wähle, welche Aufgaben ein Agent über MCP lesen oder bearbeiten darf.</CardDescription>
         </CardHeader><CardContent className="space-y-4">
           <div className="space-y-1.5"><Label htmlFor="token-label">Tokenname</Label><Input id="token-label" value={tokenLabel} onChange={(event) => setTokenLabel(event.target.value)} placeholder="Agent für Projekt A" maxLength={120} /></div>
           <fieldset className="space-y-2">
@@ -253,7 +252,7 @@ export default function SettingsView() {
             ) : (
               <p className="text-xs text-muted-foreground">Es gibt noch keine Projekte.</p>
             )}
-            {!tokenAllProjects && tokenProjectIds.length === 0 && <p className="text-xs text-muted-foreground">Für den Themeneingang genügt die einzelne Berechtigung „Themen erfassen“. Dafür kannst du die Projektwahl leer lassen.</p>}
+            {!tokenAllProjects && tokenProjectIds.length === 0 && <p className="text-xs text-muted-foreground">Für den Aufgabeneingang genügt die einzelne Berechtigung „Aufgaben erfassen“. Dafür kannst du die Projektwahl leer lassen.</p>}
           </fieldset>
           <fieldset className="space-y-2"><legend className="text-sm font-medium">Berechtigungen</legend><div className="grid gap-2 sm:grid-cols-2">{capabilityOptions.map(([key, label]) => <label key={key} className="flex items-center gap-2 rounded-md border p-2 text-sm"><input type="checkbox" checked={tokenCapabilities.includes(key)} onChange={(event) => setTokenCapabilities((current) => event.target.checked ? [...current, key] : current.filter((item) => item !== key))} />{label}</label>)}</div></fieldset>
           <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div className="space-y-1.5"><Label htmlFor="token-days">Gültigkeit (Tage)</Label><Input id="token-days" type="number" min={1} max={3650} value={tokenDays} onChange={(event) => setTokenDays(event.target.value)} /></div><Button disabled={!tokenLabel.trim() || !hasTokenScope || tokenCapabilities.length === 0 || createToken.isPending} onClick={() => createToken.mutate()}>Token ausstellen</Button></div>

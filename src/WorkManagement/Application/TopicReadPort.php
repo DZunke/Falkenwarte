@@ -9,6 +9,10 @@ use App\Shared\Application\Actor;
 /** Authorized topic read operations shared with orchestration. */
 interface TopicReadPort
 {
+    public function ensureOpen(array $task): void;
+
+    public function openCount(string $projectId): int;
+
     /** @return array<string, mixed> */
     public function getForRun(string $topicId, Actor $actor): array;
 

@@ -1,15 +1,15 @@
 ---
 name: falkenwarte-orchestration
-description: Diagnostiziere und ändere den Weg eines ausdrücklich gestarteten Themen- oder Ticketauftrags über T3 bis zum Agentenergebnis.
+description: Diagnostiziere und ändere den Weg eines ausdrücklich gestarteten Aufgabenauftrags über T3 bis zum Agentenergebnis.
 ---
 
 # Einen manuellen T3-Auftrag untersuchen
 
 ## Ein Themenlauf startet nicht oder hat den falschen Umfang
 
-Ein Themenrun enthält `topic_id`, `run_id`, Versuch und `subject_revision`; ein Ticketrun verwendet dagegen Ticket-ID und Ticketrevision. Verwechsle die Kontexte nicht und rufe für Themen weder `task_handoff_get` noch Ticketkriterien auf. Der Agent liest das Thema mit `topics_get`, erhält die Anweisung für Thema, Meilenstein oder Task und meldet über `runs_report_result` zum übergebenen Themenstand.
+Jeder Agentenauftrag enthält topic_id, run_id, Versuch und subject_revision. Der Snapshot einer Umsetzung enthält den ausgewählten Zweig und seine Voraussetzungen. Prüfe den Umfang gegen die zuletzt gültige Freigabe.
 
-Nur der Eigentümer startet einen Themenrun. Eine Gesamtthemen-Ausarbeitung darf Analyseabschnitte, Feedbackantworten und einen Planvorschlag ergänzen, benötigt aber keine Planfreigabe und startet keine Umsetzung. Ein Lauf für einen Meilenstein oder Task verlangt die Freigabe des aktuellen Knoteninhalts. Der Agent kann weder Planfreigaben erteilen noch einen weiteren Run starten.
+Nur der Eigentümer startet einen Themenrun. Eine Gesamtthemen-Ausarbeitung darf Analyseabschnitte, Feedbackantworten und einen Planvorschlag ergänzen, benötigt aber keine Planfreigabe und startet keine Umsetzung. Ein Lauf für einen Aufgabe oder Zweig verlangt die Freigabe des aktuellen Knoteninhalts. Der Agent kann weder Planfreigaben erteilen noch einen weiteren Run starten.
 
 Prüfe bei einer Ablehnung die Projektbindung des Themas, das Recht des technischen Principals (`topics.read`/`topics.write`), die Projektfreigabe der Agentrolle, T3-Verbindung, Modell und Ausführungsziel. Ein ungebundenes Thema bleibt owner-only, auch wenn ein Principal für alle Projekte freigegeben ist; `topics.capture` allein erlaubt nur die Erfassung ohne anschließendes Lesen oder Auflisten.
 
@@ -17,21 +17,15 @@ Bei einer fehlenden Bildfassung prüfe die Authentifizierung am Themenartefakten
 
 ## Ein Auftrag startet nicht oder erscheint doppelt
 
-Verfolge Ticket-ID, Run-ID und Versuch durch den gespeicherten Dispatchauftrag. Vergleiche den Idempotenzschlüssel, den Snapshot und die OAuth-Generation `auth_epoch` mit dem T3-Journal. Wenn eine Antwort verloren ging, muss derselbe Startauftrag dieselbe Request-ID wiederverwenden. Bei einer geänderten OAuth-Generation muss Falkenwarte den alten Ausgang mit T3 abgleichen, statt einen neuen Start daraus abzuleiten. [RunHandler](../../../src/Orchestration/Application/RunHandler.php) · [T3-Bridge](../../../src/Orchestration/Infrastructure/T3McpBridge.php)
+Verfolge Aufgaben-ID, Run-ID und Versuch durch den gespeicherten Dispatchauftrag. Vergleiche den Idempotenzschlüssel, den Snapshot und die OAuth-Generation `auth_epoch` mit dem T3-Journal. Wenn eine Antwort verloren ging, muss derselbe Startauftrag dieselbe Request-ID wiederverwenden. Bei einer geänderten OAuth-Generation muss Falkenwarte den alten Ausgang mit T3 abgleichen, statt einen neuen Start daraus abzuleiten. [RunHandler](../../../src/Orchestration/Application/RunHandler.php) · [T3-Bridge](../../../src/Orchestration/Infrastructure/T3McpBridge.php)
 
 ## Eine Agentrolle verwendet ein anderes Ausführungsziel
 
 Lies im Snapshot des Runs die gewählte Agentrolle, Providerinstanz und Modell-ID. Vergleiche Instanz-Slug und Modell mit der Auswahlliste aus derselben T3-Verbindung. Beim Projektstandard sendet Falkenwarte keine `modelSelection`. T3-Modelle und Providerparameter bleiben in T3 verwaltet. [T3-Integration](../../../docs/T3_INTEGRATION.md) · [Providerwahl](../../../docs/adr/0016.md)
 
-## Ein Ticket-Ergebnisbericht oder eine Nachweisübergabe fehlt
+## Einen Ergebnisbericht prüfen
 
-Vergleiche T3-Threadstatus, Versuch, Aufgabenrevision und aktuellen Run-Bericht. Ein Agent liest Ticket, Kriterien und Links über `task_handoff_get`, prüft den aktuellen Run über `runs_get` und meldet das tatsächliche Ergebnis mit `runs_report_result`. Beim erneuten Versuch derselben MCP-Meldung bleiben Payload und Idempotenzschlüssel gleich.
-
-Kriterienbestätigung, Runabschluss und Ticketstatus sind getrennte Änderungen. Der Agentenbericht ist keine vom Eigentümer bestätigte Prüfung. [MCP-Vertrag](../../../contracts/mcp-tools.json) · [Skill für Agents](../../../skills/falkenwarte/SKILL.md)
-
-## Ein Agent kann keinen Auftrag starten
-
-Das ist beabsichtigt. Nur der Eigentümer kann aus einem Thema oder Ticket einen T3-Auftrag starten. Für einen Agenten-Token gibt es keine MCP-Berechtigung zum Dispatch. Prüfe die Owner-Session, CSRF-Antwort, Rolle, Projektbindung und T3-Verbindung der Startoperation. [OpenAPI](../../../contracts/openapi.yaml)
+Vergleiche Versuch und eingefrorene subject_revision mit dem MCP-Bericht. Ein T3-Abschluss, die Meldung des Agenten und der Fortschritt im Aufgabenbaum sind getrennte Zustände. Für eine umgesetzte Aufgabe hakt der Agent die bearbeiteten Blätter ausdrücklich mit topic_plan_update ab. Nur der Eigentümer kann freigeben oder einen neuen Auftrag starten. [MCP-Vertrag](../../../contracts/mcp-tools.json)
 
 ## Ein Lauf bleibt nach einer Wiederherstellung ungeklärt
 

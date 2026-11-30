@@ -32,8 +32,8 @@ final class RunHandler implements OperationHandler
     public function handles(string $op): bool
     {
         return in_array($op, [
-            'runs_list', 'runs_get', 'runs_request', 'topic_runs_request', 'runs_cancel', 'runs_input', 'runs_reconcile', 'runs_abandon', 'runs_report_result', 'run_result_report_get',
-            'task_handoff_get',
+            'runs_list', 'runs_get', 'topic_runs_request', 'runs_cancel', 'runs_input', 'runs_reconcile', 'runs_abandon', 'runs_report_result', 'run_result_report_get',
+
             'recovery_inventory_get', 'recovery_inventory_decide',
         ], true);
     }
@@ -44,7 +44,7 @@ final class RunHandler implements OperationHandler
         return match ($op) {
             'runs_list' => $this->listRuns($p, $actor),
             'runs_get' => $this->getRun($this->pathId($p, 'run_id'), $actor),
-            'runs_request' => $this->requestRun($this->pathId($p, 'task_id'), $body, $actor),
+
             'topic_runs_request' => $this->requestTopicRun($this->pathId($p, 'topic_id'), $body, $actor),
             'runs_cancel' => $this->cancelRun($this->pathId($p, 'run_id'), $body, $actor),
             'runs_input' => $this->sendInput($this->pathId($p, 'run_id'), $body, $actor),
@@ -52,7 +52,7 @@ final class RunHandler implements OperationHandler
             'runs_abandon' => $this->abandonRun($this->pathId($p, 'run_id'), $body, $actor),
             'runs_report_result' => $this->reportResult($this->pathId($p, 'run_id'), $body, $actor),
             'run_result_report_get' => $this->getReport($this->pathId($p, 'run_id'), $this->pathId($p, 'report_id'), $actor),
-            'task_handoff_get' => $this->getHandoff($this->pathId($p, 'task_id'), $p, $actor),
+
             'recovery_inventory_get' => $this->getRecoveryInventory($actor),
             'recovery_inventory_decide' => $this->decideRecoveryInventory($body, $actor),
             default => throw new Problem(404, 'operation_not_found', 'Unbekannte Orchestrierungsoperation.'),
@@ -123,7 +123,7 @@ final class RunHandler implements OperationHandler
                 }
             }));
         }
-        foreach (['task_id', 'topic_id', 'agent_profile_id', 'state'] as $filter) {
+        foreach (['topic_id', 'agent_profile_id', 'state'] as $filter) {
             if (isset($p[$filter])) {
                 $items = array_values(array_filter(
                     $items,
@@ -172,113 +172,18 @@ final class RunHandler implements OperationHandler
     }
 
     /** @param array<string, mixed> $body @return array<string, mixed> */
-    private function requestRun(string $taskId, array $body, Actor $actor): array
-    {
-        $actor->requireOwner();
-        $task = $this->record('tasks', $taskId);
-        $projectId = (string) $task['project_id'];
-        $actor->requireProject($projectId);
-        $this->assertTaskCanStart($task);
-        if ((int) $task['version'] !== (int) $body['task_revision']) {
-            throw new Problem(412, 'version_conflict', 'Die Aufgabe hat sich seit dem gelesenen Stand geändert.');
-        }
-
-        return $this->store->atomic(function () use ($task, $body, $projectId, $actor): array {
-            $task = $this->record('tasks', (string) $task['id']);
-            if ((int) $task['version'] !== (int) $body['task_revision']) {
-                throw new Problem(412, 'version_conflict', 'Die Aufgabe hat sich seit dem gelesenen Stand geändert.');
-            }
-            $this->assertTaskCanStart($task);
-            $profile = $this->agentCatalog->profile((string) $body['agent_profile_id']);
-            if (!$profile['enabled'] || !$profile['configuration_valid']) {
-                throw new Problem(409, 'agent_profile_unavailable', (string) ($profile['configuration_error'] ?? 'Das Agentprofil ist nicht startbereit.'));
-            }
-            $providerId = $profile['bridge_plugin_id'] ?? null;
-            if (!is_string($providerId) || '' === $providerId || !$this->agentCatalog->providerEnabled($providerId)) {
-                throw new Problem(409, 'capability_unavailable', 'Der registrierte Ausführungsprovider nimmt keine neuen T3-Aufträge an.');
-            }
-            if (!$this->agentCatalog->profileAllowsProject($profile, $projectId)) {
-                throw new Problem(403, 'forbidden', 'Dieses Agentprofil ist für das Projekt nicht freigegeben.');
-            }
-            $binding = $this->agentCatalog->bindingForProject($projectId);
-            if (null === $binding) {
-                throw new Problem(409, 't3_project_unbound', 'Das Projekt ist noch keinem vorhandenen T3-Projekt zugeordnet.');
-            }
-            $connection = $this->agentCatalog->connection((string) $binding['connection_id']);
-            if ('valid' !== $connection['auth_status'] || 'incompatible' === $connection['health']) {
-                throw new Problem(409, 't3_connection_unavailable', 'Die T3-Verbindung ist nicht startbereit. Prüfe Verbindung und Anmeldung.');
-            }
-            if (($profile['connection_id'] ?? null) !== $connection['id']) {
-                throw new Problem(409, 'agent_connection_mismatch', 'Agentprofil und Projektbindung verwenden unterschiedliche T3-Verbindungen.');
-            }
-            $this->assertCapabilities($connection, ['t3_thread_launch', 't3_thread_read']);
-
-            foreach ($this->store->all('runs') as $existing) {
-                if (($existing['snapshot']['project_binding_id'] ?? null) === $binding['id'] && in_array($existing['state'], self::ACTIVE_RUN_STATES, true)) {
-                    throw new Problem(409, 'execution_slot_occupied', 'Für dieses T3-Projekt ist bereits ein Auftrag aktiv oder ungeklärt.');
-                }
-            }
-
-            $runId = $this->store->id();
-            $dispatchId = $this->store->id();
-            $run = $this->store->save('runs', [
-                'id' => $runId,
-                'project_id' => $projectId,
-                'task_id' => $task['id'],
-                'state' => 'queued',
-                'snapshot' => [
-                    'task_revision' => (int) $task['version'],
-                    'title' => (string) $task['title'],
-                    'description' => (string) $task['description'],
-                    'criteria' => array_values($task['criteria'] ?? []),
-                    'agent_profile_id' => $profile['id'],
-                    'agent_profile_version' => (int) $profile['version'],
-                    'project_binding_id' => $binding['id'],
-                    'prompt_template_version' => (int) $profile['prompt_template_version'],
-                    'execution_target' => $profile['execution_target'],
-                    'bridge_plugin_id' => $profile['bridge_plugin_id'] ?? null,
-                ],
-                'attempt_no' => 1,
-                'attempts' => [[
-                    'attempt_no' => 1,
-                    'dispatch_id' => $dispatchId,
-                    'connection_id' => $connection['id'],
-                    'auth_epoch' => max(1, (int) $connection['auth_epoch']),
-                    'external_thread_id' => null,
-                    'external_dispatch_run_id' => null,
-                    'external_observed_run_id' => null,
-                    'external_result_run_id' => null,
-                    'external_message_id' => null,
-                    'external_url' => null,
-                    'remote_status' => null,
-                    'last_observed_at' => null,
-                    'started_at' => null,
-                    'ended_at' => null,
-                    'request_sha256' => hash('sha256', ''),
-                ]],
-                '_requested_by' => $actor->ref(),
-                '_prompt_template' => (string) ($profile['prompt_template'] ?? ''),
-                'pending_input' => null,
-                'result_digest' => null,
-                'evidence_ids' => [],
-                'report_ids' => [],
-                'last_observed_at' => null,
-                'status_reason' => null,
-                '_dispatch_request' => null,
-            ], 'run.queued');
-            $this->store->enqueue('run.dispatch', ['run_id' => $run['id']]);
-
-            return $this->store->accepted(['resource_type' => 'run', 'id' => $run['id']], $run['id']);
-        });
-    }
-
-    /** @param array<string, mixed> $body @return array<string, mixed> */
     private function requestTopicRun(string $topicId, array $body, Actor $actor): array
     {
         $actor->requireOwner();
         $scope = $this->normalizeTopicScope($body['scope'] ?? null);
 
         return $this->store->atomic(function () use ($topicId, $body, $scope, $actor): array {
+            if (null !== $this->activeRecoveryGate()) {
+                throw new Problem(409, 'recovery_inventory_required', 'Schließe zuerst den T3-Abgleich nach der Wiederherstellung ab.');
+            }
+            if ($this->maintenanceMode()) {
+                throw new Problem(409, 'maintenance_mode', 'Neue Aufträge sind während der Wartung angehalten.');
+            }
             $topic = $this->topics->getForRun($topicId, $actor);
             $projectId = $topic['project_id'] ?? null;
             if (!is_string($projectId) || '' === $projectId) {
@@ -322,8 +227,8 @@ final class RunHandler implements OperationHandler
             }
 
             $subjectRevision = (int) $topic['version'];
-            $nodeSnapshot = null === $node ? null : $this->topicNodeSnapshot($node);
-            $scopeNodes = $this->topicScopeNodes($topic, $scope, $node);
+
+            $scopeNodes = $this->topicScopeNodes($topic, $node);
             $instruction = trim((string) $body['instruction']);
             $snapshot = [
                 'subject_revision' => $subjectRevision,
@@ -335,7 +240,7 @@ final class RunHandler implements OperationHandler
                 'topic_type_id' => $topic['topic_type_id'] ?? null,
                 'topic_type_snapshot' => $topic['topic_type_snapshot'] ?? null,
                 'topic_scope' => $scope,
-                'node' => $nodeSnapshot,
+                'node' => $node,
                 'scope_nodes' => $scopeNodes,
                 'instruction' => $instruction,
                 'feedback' => $feedback,
@@ -352,7 +257,6 @@ final class RunHandler implements OperationHandler
             $run = $this->store->save('runs', [
                 'id' => $runId,
                 'project_id' => $projectId,
-                'task_id' => null,
                 'topic_id' => $topicId,
                 'topic_scope' => $scope,
                 'subject_revision' => $subjectRevision,
@@ -380,7 +284,6 @@ final class RunHandler implements OperationHandler
                 '_prompt_template' => (string) ($profile['prompt_template'] ?? ''),
                 'pending_input' => null,
                 'result_digest' => null,
-                'evidence_ids' => [],
                 'report_ids' => [],
                 'last_observed_at' => null,
                 'status_reason' => null,
@@ -392,19 +295,19 @@ final class RunHandler implements OperationHandler
         });
     }
 
-    /** @return array{kind: 'topic'|'milestone'|'task', node_id: ?string} */
+    /** @return array{kind: 'topic'|'task', node_id: ?string} */
     private function normalizeTopicScope(mixed $raw): array
     {
-        if (!is_array($raw) || !in_array($raw['kind'] ?? null, ['topic', 'milestone', 'task'], true)) {
+        if (!is_array($raw) || !in_array($raw['kind'] ?? null, ['topic', 'task'], true)) {
             throw new Problem(422, 'validation_failed', 'Der Themenlauf benötigt einen gültigen Themenbereich.');
         }
         $kind = $raw['kind'];
         $nodeId = $raw['node_id'] ?? null;
         if ('topic' === $kind && null !== $nodeId) {
-            throw new Problem(422, 'validation_failed', 'Ein Themenlauf darf keinen Meilenstein oder Task als Knoten enthalten.');
+            throw new Problem(422, 'validation_failed', 'Für eine Ausarbeitung genügt die Aufgaben-ID im Pfad.');
         }
         if ('topic' !== $kind && (!is_string($nodeId) || !Uuid::isValid($nodeId))) {
-            throw new Problem(422, 'validation_failed', 'Ein Meilenstein- oder Tasklauf benötigt eine gültige Knoten-ID.');
+            throw new Problem(422, 'validation_failed', 'Wähle die auszuführende Aufgabe.');
         }
 
         return ['kind' => $kind, 'node_id' => $nodeId];
@@ -431,24 +334,9 @@ final class RunHandler implements OperationHandler
             if (($feedback['id'] ?? null) === $feedbackId) {
                 $feedbackNodeId = $feedback['node_id'] ?? null;
                 if ('topic' !== $scope['kind'] && null !== $feedbackNodeId) {
-                    $scopeNodeId = $scope['node_id'] ?? null;
-                    $relevantNode = $feedbackNodeId === $scopeNodeId;
-                    if (!$relevantNode && 'task' === $scope['kind']) {
-                        foreach (($topic['plan']['nodes'] ?? []) as $candidate) {
-                            if (($candidate['id'] ?? null) === $scopeNodeId && ($candidate['parent_id'] ?? null) === $feedbackNodeId) {
-                                $relevantNode = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!$relevantNode && 'milestone' === $scope['kind']) {
-                        foreach (($topic['plan']['nodes'] ?? []) as $candidate) {
-                            if (($candidate['id'] ?? null) === $feedbackNodeId && ($candidate['parent_id'] ?? null) === $scopeNodeId) {
-                                $relevantNode = true;
-                                break;
-                            }
-                        }
-                    }
+                    $parents = array_column([$topic['plan']['self'], ...$topic['plan']['nodes']], 'parent_id', 'id');
+                    $relevantNode = $this->withinBranch($feedbackNodeId, $scope['node_id'], $parents)
+                        || $this->withinBranch($scope['node_id'], $feedbackNodeId, $parents);
                     if (!$relevantNode) {
                         throw new Problem(409, 'feedback_scope_mismatch', 'Die ausgewählte Rückmeldung bezieht sich auf einen anderen Planbereich.');
                     }
@@ -461,32 +349,34 @@ final class RunHandler implements OperationHandler
         throw new Problem(404, 'resource_not_found', 'Die ausgewählte Rückmeldung gehört nicht zu diesem Thema.');
     }
 
-    /** @param array<string, mixed> $node @return array<string, mixed> */
-    private function topicNodeSnapshot(array $node): array
-    {
-        return array_intersect_key($node, array_flip(['id', 'kind', 'parent_id', 'title', 'description', 'position', 'progress', 'content_version', 'approved_version', 'is_approved', 'approved_at', 'approved_by', 'created_at', 'updated_at', 'completed_at']));
-    }
-
-    /** @param array<string, mixed> $topic @param array{kind: 'topic'|'milestone'|'task', node_id: ?string} $scope @param array<string, mixed>|null $node @return list<array<string, mixed>> */
-    private function topicScopeNodes(array $topic, array $scope, ?array $node): array
+    /** @return list<array<string, mixed>> */
+    private function topicScopeNodes(array $topic, ?array $node): array
     {
         if (null === $node) {
             return [];
         }
-        if ('task' === $scope['kind']) {
-            return [$this->topicNodeSnapshot($node)];
-        }
-        if ('milestone' !== $scope['kind']) {
-            return [];
+        $included = [$node['id'] => true];
+        $scope = [];
+        foreach ([$topic['plan']['self'], ...$topic['plan']['nodes']] as $candidate) {
+            if (isset($included[$candidate['id']]) || isset($included[$candidate['parent_id']])) {
+                $included[$candidate['id']] = true;
+                $scope[] = $candidate;
+            }
         }
 
-        $children = array_values(array_filter(
-            $topic['plan']['nodes'] ?? [],
-            static fn (array $candidate): bool => 'task' === ($candidate['kind'] ?? null)
-                && ($candidate['parent_id'] ?? null) === $node['id'],
-        ));
+        return $scope;
+    }
 
-        return array_map($this->topicNodeSnapshot(...), $children);
+    private function withinBranch(?string $id, string $root, array $parents): bool
+    {
+        while (null !== $id) {
+            if ($id === $root) {
+                return true;
+            }
+            $id = $parents[$id] ?? null;
+        }
+
+        return false;
     }
 
     /** @param array<string, mixed> $body @return array<string, mixed> */
@@ -577,14 +467,10 @@ final class RunHandler implements OperationHandler
         $run = $this->record('runs', $id);
         $actor->requireProject((string) $run['project_id']);
         $attempt = $this->attempt($run, (int) $body['attempt_no']);
-        $topicRun = is_string($run['topic_id'] ?? null);
-        $revisionField = $topicRun ? 'subject_revision' : 'task_revision';
-        $otherRevisionField = $topicRun ? 'task_revision' : 'subject_revision';
-        if (!isset($body[$revisionField]) || array_key_exists($otherRevisionField, $body)) {
-            throw new Problem(422, 'validation_failed', 'Der Ergebnisbericht muss die passende Fachrevision des Laufs enthalten.');
+        if (!isset($body['subject_revision']) || array_key_exists('task_revision', $body)) {
+            throw new Problem(422, 'validation_failed', 'Gib die unveränderliche Auftragsrevision an.');
         }
-        $reportRevision = (int) $body[$revisionField];
-        $task = $topicRun ? [] : $this->record('tasks', (string) $run['task_id']);
+        $reportRevision = (int) $body['subject_revision'];
         $encoding = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
         $digest = hash('sha256', json_encode(CanonicalData::sorted($body), $encoding));
         $reportId = (string) $body['report_id'];
@@ -597,75 +483,18 @@ final class RunHandler implements OperationHandler
 
             return $this->store->accepted(['resource_type' => 'run', 'id' => $id], $id);
         }
-        $snapshotCriteriaIds = [];
-        foreach (($topicRun ? [] : ($run['snapshot']['criteria'] ?? [])) as $criterion) {
-            if (isset($criterion['id']) && is_string($criterion['id'])) {
-                $snapshotCriteriaIds[strtolower($criterion['id'])] = $criterion['id'];
-            }
+        if ([] !== ($body['artifacts'] ?? [])) {
+            throw new Problem(422, 'validation_failed', 'Bilder werden mit topic_artifact_upload hochgeladen.');
         }
-        $artifacts = $body['artifacts'] ?? [];
-        if (!is_array($artifacts) || !array_is_list($artifacts) || count($artifacts) > 100) {
-            throw new Problem(422, 'validation_failed', 'Der Bericht darf höchstens 100 Nachweise als Liste enthalten.');
-        }
-        if ($topicRun && [] !== $artifacts) {
-            throw new Problem(422, 'validation_failed', 'Themenartefakte müssen über topic_artifact_upload angelegt werden, nicht als Ticketnachweise.');
-        }
-        $artifactCriterionIds = [];
-        foreach ($artifacts as $artifact) {
-            $criterionIds = $artifact['criterion_ids'] ?? [];
-            if (!is_array($criterionIds) || !array_is_list($criterionIds) || count($criterionIds) > 100) {
-                throw new Problem(422, 'validation_failed', 'criterion_ids muss eine Liste mit höchstens 100 UUIDs sein.');
-            }
-            $seenCriterionIds = [];
-            $normalizedCriterionIds = [];
-            foreach ($criterionIds as $criterionId) {
-                if (!is_string($criterionId) || !Uuid::isValid($criterionId)) {
-                    throw new Problem(422, 'validation_failed', 'criterion_ids muss eindeutige UUIDs enthalten.');
-                }
-                $normalizedCriterionId = strtolower($criterionId);
-                if (isset($seenCriterionIds[$normalizedCriterionId])) {
-                    throw new Problem(422, 'validation_failed', 'criterion_ids muss eindeutige UUIDs enthalten.');
-                }
-                if (!isset($snapshotCriteriaIds[$normalizedCriterionId])) {
-                    throw new Problem(409, 'criterion_not_found', 'Ein Nachweis verweist auf ein unbekanntes Kriterium im eingefrorenen Run-Snapshot.');
-                }
-                $seenCriterionIds[$normalizedCriterionId] = true;
-                $normalizedCriterionIds[] = $snapshotCriteriaIds[$normalizedCriterionId];
-            }
-            $artifactCriterionIds[] = $normalizedCriterionIds;
-        }
-        $isCurrent = $reportRevision === (int) ($topicRun ? $run['snapshot']['subject_revision'] : $run['snapshot']['task_revision'])
-            && ($topicRun || $reportRevision === (int) $task['version'])
+        $isCurrent = $reportRevision === (int) $run['snapshot']['subject_revision']
             && $attempt['attempt_no'] === (int) $run['attempt_no']
             && !in_array($run['state'], ['succeeded', 'failed', 'cancelled', 'abandoned'], true);
-        $linksById = [];
-        foreach ($topicRun ? [] : $artifacts as $artifact) {
-            foreach (($artifact['link_ids'] ?? []) as $linkId) {
-                $linksById[$linkId] ??= $this->taskLink((string) $task['id'], (string) $linkId);
-            }
-        }
-        $evidenceIds = [];
-        foreach ($topicRun ? [] : $artifacts as $artifactIndex => $artifact) {
-            $artifactLinks = $artifact['link_ids'] ?? [];
-            $evidence = $this->store->save('evidence', [
-                'project_id' => $run['project_id'], 'task_id' => $run['task_id'], 'run_id' => $id,
-                'attempt_no' => $attempt['attempt_no'], 'task_revision' => (int) $body['task_revision'],
-                'kind' => (string) $artifact['kind'], 'label' => trim((string) $artifact['label']),
-                'text' => $artifact['text'] ?? null, 'link_ids' => $artifactLinks, 'review_status' => 'reported',
-                'reported_by' => $actor->ref(),
-                'reviewed_at' => null, 'reviewed_by' => null, 'review_reason' => null,
-                'criterion_ids' => $artifactCriterionIds[$artifactIndex],
-                'link_snapshot' => array_map(static fn (string $linkId): array => $linksById[$linkId], $artifactLinks),
-            ], 'evidence.reported');
-            $evidenceIds[] = $evidence['id'];
-        }
         $report = [
             'id' => $reportId,
             'run_id' => $id,
             'attempt_no' => (int) $body['attempt_no'],
             'outcome' => (string) $body['outcome'],
             'summary' => trim((string) $body['summary']),
-            'evidence_ids' => $evidenceIds,
             'received_at' => $this->store->now(),
             'rejection_reason' => $isCurrent ? null : 'Die Meldung bezieht sich auf einen überholten oder beendeten Versuch.',
             'accepted_for_reconciliation' => $isCurrent,
@@ -673,13 +502,12 @@ final class RunHandler implements OperationHandler
             '_reporter_id' => $actor->id,
             '_open_questions' => array_values($body['open_questions'] ?? []),
         ];
-        $report[$revisionField] = $reportRevision;
+        $report['subject_revision'] = $reportRevision;
         $this->store->save('run_reports', $report, 'run.result_reported');
         if ($isCurrent) {
             $run['state'] = 'result_reported';
             $run['result_digest'] = $digest;
             $run['report_ids'][] = $reportId;
-            $run['evidence_ids'] = array_values(array_unique(array_merge($run['evidence_ids'] ?? [], $evidenceIds)));
             $run['status_reason'] = null;
             $this->store->save('runs', $run, 'run.result_reported');
             $this->store->enqueue('run.reconcile', ['run_id' => $id]);
@@ -713,20 +541,6 @@ final class RunHandler implements OperationHandler
             return;
         }
         $attempt = $this->attempt($run, (int) $run['attempt_no']);
-        $topicRun = is_string($run['topic_id'] ?? null);
-        if ($topicRun) {
-            $task = null;
-        } else {
-            $task = $this->record('tasks', (string) $run['task_id']);
-            if ((int) $task['version'] !== (int) $run['snapshot']['task_revision']) {
-                $run['state'] = 'failed';
-                unset($run['_dispatch_retryable']);
-                $run['status_reason'] = 'Die Aufgabe wurde nach Annahme des Auftrags geändert. Der eingefrorene Auftrag wurde nicht gestartet.';
-                $this->store->save('runs', $run, 'run.dispatch_rejected_stale_task');
-
-                return;
-            }
-        }
         if (null !== $attempt['external_thread_id']) {
             $this->observe($runId);
 
@@ -781,15 +595,10 @@ final class RunHandler implements OperationHandler
         $payload = $run['_dispatch_request'] ?? null;
         if (!is_array($payload)) {
             $template = $run['_prompt_template'] ?? $this->agentCatalog->profile((string) $run['snapshot']['agent_profile_id'])['prompt_template'] ?? '';
-            $message = $topicRun
-                ? $this->topicDispatchMessage($run, (string) $template)
-                : $this->dispatchMessage($run, (string) $task['key'], (string) $template);
+            $message = $this->topicDispatchMessage($run, (string) $template);
             $payload = [
                 'projectId' => (string) $binding['external_project_id'],
-                'title' => ($topicRun
-                    ? 'Falkenwarte · '.(string) $run['snapshot']['topic_title']
-                    : 'Falkenwarte '.$task['key'])
-                    .' · Versuch '.$attempt['attempt_no'],
+                'title' => 'Falkenwarte · '.(string) $run['snapshot']['topic_title'].' · Versuch '.$attempt['attempt_no'],
                 'message' => $message,
                 'clientRequestId' => (string) $attempt['dispatch_id'],
             ];
@@ -945,61 +754,49 @@ final class RunHandler implements OperationHandler
             }
             $dispatchRequest = DispatchRequest::fromPayload($payload);
             $payload = $dispatchRequest->payload;
-            if ($topicRun) {
-                $run = $this->store->atomic(function () use ($runId, $dispatchRequest, $attempt): ?array {
-                    $current = $this->store->find('runs', $runId);
-                    if (null === $current
-                        || (int) $current['attempt_no'] !== (int) $attempt['attempt_no']
-                        || !in_array($current['state'], ['queued', 'dispatching', 'reconciling', 'result_reported'], true)
-                        || (in_array($current['state'], ['dispatching', 'reconciling', 'result_reported'], true) && empty($current['_dispatch_retryable']))) {
-                        return null;
-                    }
-
-                    $currentAttempt = $this->attempt($current, (int) $current['attempt_no']);
-                    if (($currentAttempt['dispatch_id'] ?? null) !== ($attempt['dispatch_id'] ?? null)
-                        || null !== ($currentAttempt['external_thread_id'] ?? null)) {
-                        return null;
-                    }
-
-                    // A concurrent dispatcher may already have frozen this
-                    // attempt. Its exact payload and key are authoritative.
-                    if (is_array($current['_dispatch_request'] ?? null)) {
-                        return $current;
-                    }
-
-                    // Revalidate approval and topic revision in the same
-                    // transaction that freezes the first external payload.
-                    if (!$this->topicRunIsCurrentForDispatch($current)) {
-                        return null;
-                    }
-
-                    $currentAttempt['request_sha256'] = $dispatchRequest->sha256();
-                    $attempts = $current['attempts'];
-                    $attempts[$currentAttempt['attempt_no'] - 1] = $currentAttempt;
-                    $current['attempts'] = $attempts;
-                    $current['_dispatch_request'] = $dispatchRequest->payload;
-                    $current['state'] = 'dispatching';
-                    $current['_dispatch_retryable'] = true;
-                    $current['status_reason'] = null;
-
-                    return $this->store->save('runs', $current, 'run.dispatch_prepared');
-                });
-                if (null === $run) {
-                    return;
+            $run = $this->store->atomic(function () use ($runId, $dispatchRequest, $attempt): ?array {
+                $current = $this->store->find('runs', $runId);
+                if (null === $current
+                    || (int) $current['attempt_no'] !== (int) $attempt['attempt_no']
+                    || !in_array($current['state'], ['queued', 'dispatching', 'reconciling', 'result_reported'], true)
+                    || (in_array($current['state'], ['dispatching', 'reconciling', 'result_reported'], true) && empty($current['_dispatch_retryable']))) {
+                    return null;
                 }
-                $attempt = $this->attempt($run, (int) $run['attempt_no']);
-                $payload = $run['_dispatch_request'];
-            } else {
-                $attempt['request_sha256'] = $dispatchRequest->sha256();
-                $attempts = $run['attempts'];
-                $attempts[$attempt['attempt_no'] - 1] = $attempt;
-                $run['attempts'] = $attempts;
-                $run['_dispatch_request'] = $payload;
-                $run['state'] = 'dispatching';
-                $run['_dispatch_retryable'] = true;
-                $run['status_reason'] = null;
-                $run = $this->store->save('runs', $run, 'run.dispatch_prepared');
+
+                $currentAttempt = $this->attempt($current, (int) $current['attempt_no']);
+                if (($currentAttempt['dispatch_id'] ?? null) !== ($attempt['dispatch_id'] ?? null)
+                    || null !== ($currentAttempt['external_thread_id'] ?? null)) {
+                    return null;
+                }
+
+                // A concurrent dispatcher may already have frozen this
+                // attempt. Its exact payload and key are authoritative.
+                if (is_array($current['_dispatch_request'] ?? null)) {
+                    return $current;
+                }
+
+                // Revalidate approval and topic revision in the same
+                // transaction that freezes the first external payload.
+                if (!$this->topicRunIsCurrentForDispatch($current)) {
+                    return null;
+                }
+
+                $currentAttempt['request_sha256'] = $dispatchRequest->sha256();
+                $attempts = $current['attempts'];
+                $attempts[$currentAttempt['attempt_no'] - 1] = $currentAttempt;
+                $current['attempts'] = $attempts;
+                $current['_dispatch_request'] = $dispatchRequest->payload;
+                $current['state'] = 'dispatching';
+                $current['_dispatch_retryable'] = true;
+                $current['status_reason'] = null;
+
+                return $this->store->save('runs', $current, 'run.dispatch_prepared');
+            });
+            if (null === $run) {
+                return;
             }
+            $attempt = $this->attempt($run, (int) $run['attempt_no']);
+            $payload = $run['_dispatch_request'];
         }
         $dispatchRequest = DispatchRequest::fromPayload($payload);
         if (!hash_equals((string) $attempt['request_sha256'], $dispatchRequest->sha256())) {
@@ -1576,9 +1373,7 @@ final class RunHandler implements OperationHandler
         $run['attempts'] = $attempts;
         if (empty($report['accepted_for_reconciliation'])) {
             $run['state'] = 'failed';
-            $run['status_reason'] = isset($run['topic_id'])
-                ? 'Die Agentmeldung bezieht sich nicht auf die unveränderliche Themenrevision dieses Laufs.'
-                : 'Die Agentmeldung bezieht sich auf einen überholten Ticketstand.';
+            $run['status_reason'] = 'Der Bericht gehört zu einer anderen Auftragsrevision.';
             $this->store->save('runs', $run, 'run.report_stale');
 
             return;
@@ -1614,51 +1409,6 @@ final class RunHandler implements OperationHandler
         if ($exception->authenticationFailure) {
             $this->removeObservationSchedule((string) $run['id']);
         }
-    }
-
-    /** @param array<string, mixed> $p @return array<string, mixed> */
-    private function getHandoff(string $taskId, array $p, Actor $actor): array
-    {
-        $task = $this->record('tasks', $taskId);
-        $actor->requireProject((string) $task['project_id']);
-        $run = isset($p['source_run_id']) ? $this->store->find('runs', (string) $p['source_run_id']) : null;
-        if (isset($p['source_run_id']) && (null === $run || $run['task_id'] !== $taskId || $run['project_id'] !== $task['project_id'])) {
-            throw new Problem(404, 'resource_not_found', 'Der angeforderte Ausgangslauf gehört nicht zu dieser Aufgabe.');
-        }
-        $report = null === $run ? null : $this->currentReport($run, false);
-        $evidence = array_values(array_filter(
-            $this->store->all('evidence', (string) $task['project_id']),
-            static fn (array $item): bool => $item['task_id'] === $taskId
-                && (null === $run || $item['run_id'] === $run['id'])
-                && 'rejected' !== ($item['review_status'] ?? null),
-        ));
-        $collections = array_values(array_filter(
-            $this->store->all('link_collections', (string) $task['project_id']),
-            static fn (array $collection): bool => $collection['task_id'] === $taskId,
-        ));
-        $taskFields = [
-            'id', 'project_id', 'key', 'title', 'description', 'task_type', 'priority', 'due_at',
-            'status_id', 'status_category', 'criteria', 'depends_on_task_ids', 'blocked', 'blocker_reason',
-            'requested_role', 'agent_profile_id', 'custom_fields', 'link_collection_ids', 'version',
-            'created_at', 'updated_at',
-        ];
-        $publicTask = $this->store->redact(array_intersect_key($task, array_flip($taskFields)));
-        $publicReport = null === $report ? null : [
-            'id' => $report['id'],
-            'outcome' => $report['outcome'],
-            'summary' => $report['summary'],
-            'evidence_ids' => array_values($report['evidence_ids'] ?? []),
-            'open_questions' => array_values($report['_open_questions'] ?? []),
-        ];
-
-        return [
-            'task' => $publicTask,
-            'source_run_id' => $run['id'] ?? null,
-            'previous_report' => $publicReport,
-            'context_summary' => trim((string) $task['title']."\n\n".(string) $task['description']),
-            'reported_evidence' => array_map($this->store->redact(...), $evidence),
-            'link_collections' => array_map($this->store->redact(...), $collections),
-        ];
     }
 
     /** @param array<string, mixed> $payload */
@@ -1963,26 +1713,6 @@ final class RunHandler implements OperationHandler
         return is_string($providerId) && '' !== $providerId && $this->agentCatalog->providerEnabled($providerId);
     }
 
-    private function assertTaskCanStart(array $task): void
-    {
-        if ($this->maintenanceMode()) {
-            throw new Problem(409, 'maintenance_mode', 'Der Wartungsmodus hält neue Agentenläufe vorübergehend an. Beobachtung und Wiederherstellung bleiben verfügbar.');
-        }
-        $project = $this->record('projects', (string) $task['project_id']);
-        if (!empty($project['archived'])) {
-            throw new Problem(409, 'project_archived', 'In einem archivierten Projekt kann kein neuer Auftrag gestartet werden.');
-        }
-        if (!empty($task['blocked'])) {
-            throw new Problem(409, 'task_blocked', 'Die Aufgabe ist blockiert und kann nicht gestartet werden.');
-        }
-        if (!in_array($task['status_category'], ['ready', 'active', 'review'], true)) {
-            throw new Problem(409, 'task_not_ready', 'Die Aufgabe muss zuerst in einen bearbeitbaren Projektstatus verschoben werden.');
-        }
-        if (null !== $this->activeRecoveryGate()) {
-            throw new Problem(409, 'recovery_inventory_required', 'Nach der Wiederherstellung muss zuerst die externe T3-Inventur ausdrücklich abgeschlossen werden.');
-        }
-    }
-
     private function maintenanceMode(): bool
     {
         $settings = $this->store->find('settings', '00000000-0000-4000-8000-000000000001');
@@ -2073,11 +1803,10 @@ final class RunHandler implements OperationHandler
 
     private function currentReport(array $run, bool $required = true): ?array
     {
-        $revisionField = isset($run['topic_id']) ? 'subject_revision' : 'task_revision';
-        $snapshotRevision = $run['snapshot'][$revisionField] ?? null;
+        $snapshotRevision = $run['snapshot']['subject_revision'] ?? null;
         foreach (array_reverse($run['report_ids'] ?? []) as $reportId) {
             $report = $this->store->find('run_reports', (string) $reportId);
-            if (null !== $report && (int) $report['attempt_no'] === (int) $run['attempt_no'] && (int) ($report[$revisionField] ?? 0) === (int) $snapshotRevision) {
+            if (null !== $report && (int) $report['attempt_no'] === (int) $run['attempt_no'] && (int) ($report['subject_revision'] ?? 0) === (int) $snapshotRevision) {
                 return $report;
             }
         }
@@ -2086,56 +1815,6 @@ final class RunHandler implements OperationHandler
         }
 
         return null;
-    }
-
-    private function taskLink(string $taskId, string $linkId): array
-    {
-        $task = $this->record('tasks', $taskId);
-        foreach ($this->store->all('link_collections', (string) $task['project_id']) as $collection) {
-            if ($collection['task_id'] !== $taskId) {
-                continue;
-            }
-            foreach (($collection['links'] ?? []) as $link) {
-                if (($link['id'] ?? null) === $linkId) {
-                    return $link;
-                }
-            }
-        }
-
-        throw new Problem(422, 'resource_not_found', 'Ein gemeldeter Ergebnislink gehört nicht zu diesem Aufgabenkontext.');
-    }
-
-    private function dispatchMessage(array $run, string $taskKey, string $template): string
-    {
-        $snapshot = $run['snapshot'];
-        $template = strtr($template, ['{{task.title}}' => (string) $snapshot['title'], '{{task.description}}' => (string) $snapshot['description']]);
-        $criteria = array_map(static fn (array $criterion): string => '- '.$criterion['text'].' (ID: '.$criterion['id'].')', $snapshot['criteria'] ?? []);
-        $handoffArguments = 'task_id='.(string) $run['task_id'];
-        $body = "Falkenwarte-Auftrag\n"
-            ."Projekt-ID: {$run['project_id']}\n"
-            ."Ticket-ID: {$run['task_id']}\n"
-            ."Ticket-Key: {$taskKey}\n"
-            ."Run-ID: {$run['id']}\n"
-            ."Versuch: {$run['attempt_no']}\n"
-            ."Aufgabenrevision: {$snapshot['task_revision']}\n\n"
-            ."Aufgabe: {$snapshot['title']}\n\n"
-            .(string) $snapshot['description'];
-        if ([] !== $criteria) {
-            $body .= "\n\nAkzeptanzkriterien:\n".implode("\n", $criteria);
-            $body .= "\nOrdne jeden Nachweis unter artifacts[].criterion_ids den Kriterien zu, die er tatsächlich belegt. Nenne ausgeführte Prüfungen mit ihren tatsächlichen Ergebnissen.";
-        }
-        if ('' !== trim($template)) {
-            $body .= "\n\nRollenhinweise:\n".$template;
-        }
-        $body .= "\n\nArbeitsbeginn:\n"
-            .'Nutze den Skill falkenwarte, falls er in deiner T3-Umgebung verfügbar ist; andernfalls arbeite anhand dieses Auftrags weiter.'
-            ."\nMit tasks.read: task_handoff_get({$handoffArguments}) liest das Ticket und den ausgewählten Kontext."
-            .' Wenn der Auftrag ausdrücklich frühere Arbeit einbezieht, ermittle passende frühere Läufe mit runs_list(task_id='.$run['task_id'].') und lies den vom Auftrag gemeinten Bericht über task_handoff_get(task_id='.$run['task_id'].', source_run_id=<run-id>). Frühere Läufe sind kein automatischer Teil dieses Auftrags.'
-            .' Zum Berichten nutze runs.read: runs_get(run_id='.$run['id'].') für expected_version; sende deinen Ergebnisbericht mit runs.report an '
-            .'runs_report_result mit run_id='.$run['id'].', attempt_no='.$run['attempt_no'].', task_revision='.$snapshot['task_revision']
-            .'. Berichte nur tatsächlich ausgeführte Arbeiten und Prüfungen.';
-
-        return $body;
     }
 
     /** @param array<string, mixed> $run */
@@ -2150,9 +1829,9 @@ final class RunHandler implements OperationHandler
             if (null !== $node && ($node['kind'] ?? null) !== $scope['kind']) {
                 throw new Problem(409, 'topic_node_unapproved', 'Der Themenknoten passt nicht mehr zum gestarteten Auftrag.');
             }
-            $nodeSnapshot = null === $node ? null : $this->topicNodeSnapshot($node);
-            $scopeNodes = $this->topicScopeNodes($topic, $scope, $node);
-            if ($nodeSnapshot !== ($run['snapshot']['node'] ?? null) || $scopeNodes !== ($run['snapshot']['scope_nodes'] ?? [])) {
+
+            $scopeNodes = $this->topicScopeNodes($topic, $node);
+            if ($node !== ($run['snapshot']['node'] ?? null) || $scopeNodes !== ($run['snapshot']['scope_nodes'] ?? [])) {
                 throw new Problem(409, 'topic_node_unapproved', 'Der Themenknoten wurde nach dem Start geändert. Der eingefrorene Auftrag wurde nicht an T3 gesendet.');
             }
 
@@ -2181,7 +1860,6 @@ final class RunHandler implements OperationHandler
             '{{task.description}}' => (string) $snapshot['topic_description'],
         ]);
         $scopeName = match ($scope['kind']) {
-            'milestone' => 'Meilenstein',
             'task' => 'Task',
             default => 'Thema / Analyse',
         };
@@ -2212,7 +1890,7 @@ final class RunHandler implements OperationHandler
                     continue;
                 }
                 $body .= "\n- Task-ID: ".(string) ($scopeNode['id'] ?? '')
-                    .' · '.(string) ($scopeNode['title'] ?? 'Task')."\n"
+                     .' · '.(string) ($scopeNode['title'] ?? 'Aufgabe').' · Voraussetzungen: '.implode(', ', $scopeNode['depends_on'] ?? [])."\n"
                     .(string) ($scopeNode['description'] ?? '');
             }
         }
@@ -2264,12 +1942,10 @@ final class RunHandler implements OperationHandler
             .'Nutze den Skill falkenwarte, wenn er in deiner T3-Umgebung verfügbar ist. Lies zuerst topics_get(topic_id='.$topicId.') und prüfe den Plan, die Analyse, das Feedback und die vorhandenen topic_artifacts.';
         if ('topic' === $scope['kind']) {
             $body .= ' Dies ist eine Analyse- und Planungsrunde. Recherchiere im Projektcode und, wenn der Auftrag es verlangt, im Internet. Ändere keine Projektdateien. Schreibe die Ergebnisse in die konfigurierten Analyseabschnitte mit topics_update(topic_id='.$topicId.', analysis={...}); ergänze oder überarbeite den Plan mit topic_plan_add/topic_plan_update und halte offene Fragen oder gewünschtes Feedback mit topic_feedback_add fest. Belege externe Aussagen im Analyse- oder Feedbacktext mit Quellentitel, URL und Abrufdatum.';
-        } elseif ('milestone' === $scope['kind']) {
-            $body .= ' Dies ist ein Implementierungsauftrag für den freigegebenen Meilenstein. Arbeite nur die im eingefrorenen Auftrag enthaltenen freigegebenen Tasks im Projektcode ab. Setze den jeweiligen Task vor Beginn auf in_progress, prüfe die Änderungen mit passenden Tests und setze ihn erst nach erfolgreicher Umsetzung auf done. Aktualisiere den Fortschritt mit topic_plan_update(progress="in_progress"|"done", expected_content_version=...).';
         } else {
-            $body .= ' Dies ist ein Implementierungsauftrag für genau den freigegebenen Task. Setze ihn vor Beginn auf in_progress. Implementiere ihn im Projektcode, führe passende Prüfungen aus und setze ihn erst nach erfolgreicher Umsetzung auf done. Aktualisiere den Fortschritt mit topic_plan_update(progress="in_progress"|"done", expected_content_version=...).';
+            $body .= ' Bearbeite ausschließlich die freigegebenen Aufgaben im eingefrorenen Umfang. Lies für jede Aufgabe topics_get. Beginne bei offenen Blättern mit leerem blocked_by. Aktualisiere ihren Fortschritt mit topic_plan_update, zuerst auf in_progress und nach der Prüfung auf done. Der Fortschritt übergeordneter Aufgaben ergibt sich aus den Unteraufgaben.';
         }
-        $body .= ' Nichts davon genehmigt einen Plan oder ändert eine Genehmigung; das bleibt dem Eigentümer vorbehalten. Erzeuge kein Ticket und keine task evidence für diesen Themenauftrag.'
+        $body .= ' Nichts davon genehmigt einen Plan oder ändert eine Genehmigung; das bleibt dem Eigentümer vorbehalten.'
             .' Hänge ausschließlich Bilder und Mockups am Thema mit topic_artifact_upload(topic_id='.$topicId.', ...) an; Quellen und Text gehören in die Analyse oder Rückmeldung. Vorhandene Bilder lassen sich mit topic_artifact_get lesen.'
             .' Für den Lauf lies runs_get(run_id='.$run['id'].') und verwende dessen aktuelle version als expected_version sowie die unveränderliche subject_revision dieses Auftrags.'
             .' Melde dein tatsächliches Ergebnis mit runs_report_result für run_id='.$run['id'].', attempt_no='.$run['attempt_no'].', subject_revision='.$snapshot['subject_revision'].', expected_version=<aktuelle Run-Version>, frischer report_id und client_request_id, outcome, summary und artifacts=[]. Bei einer verlorenen Antwort wiederhole exakt dieselbe Meldung mit denselben IDs.'

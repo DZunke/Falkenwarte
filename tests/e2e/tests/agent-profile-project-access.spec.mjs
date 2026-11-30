@@ -71,13 +71,7 @@ async function createProfile(ownerApi, { connection, name, projectIds, allProjec
 
 async function assignProfile(ownerApi, projectId, profileId, title) {
   const task = await ownerApi.createTask(projectId, { title });
-  const current = await ownerApi.get(`/tasks/${task.id}`);
-  expect(current.response.status(), JSON.stringify(current.data)).toBe(200);
-  const assigned = await ownerApi.post(`/tasks/${task.id}/assignment`, {
-    agent_profile_id: profileId,
-    requested_role: null,
-  }, { version: current.data.version });
-
+  const assigned = await ownerApi.patch(`/topics/${task.id}`, { agent_profile_id: profileId }, { version: task.version });
   return { task, assigned };
 }
 
@@ -141,7 +135,7 @@ test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkr
   const explicitAllowed = await assignProfile(ownerApi, projectA.id, scopedRole.id, 'Explizit freigegebene Aufgabe');
   expect(explicitAllowed.assigned.response.status(), JSON.stringify(explicitAllowed.assigned.data)).toBe(200);
   const explicitDenied = await assignProfile(ownerApi, projectB.id, scopedRole.id, 'Nicht freigegebene Aufgabe');
-  expect(explicitDenied.assigned.response.status(), JSON.stringify(explicitDenied.assigned.data)).toBe(409);
+  expect(explicitDenied.assigned.response.status(), JSON.stringify(explicitDenied.assigned.data)).toBe(422);
 
   await ownerPage.reload();
   const roleArticle = ownerPage.getByRole('article').filter({ hasText: scopedRole.name });
@@ -177,13 +171,13 @@ test('Agentrollen können alle aktuellen und künftigen Projekte oder eine konkr
   const switchedAllowed = await assignProfile(ownerApi, projectB.id, scopedRole.id, 'Neu ausgewähltes Projekt');
   expect(switchedAllowed.assigned.response.status(), JSON.stringify(switchedAllowed.assigned.data)).toBe(200);
   const switchedDenied = await assignProfile(ownerApi, projectA.id, scopedRole.id, 'Nicht mehr freigegebenes Projekt');
-  expect(switchedDenied.assigned.response.status(), JSON.stringify(switchedDenied.assigned.data)).toBe(409);
+  expect(switchedDenied.assigned.response.status(), JSON.stringify(switchedDenied.assigned.data)).toBe(422);
   const futureDenied = await assignProfile(ownerApi, anotherFutureProject.id, scopedRole.id, 'Globale Freigabe zurückgenommen');
-  expect(futureDenied.assigned.response.status(), JSON.stringify(futureDenied.assigned.data)).toBe(409);
+  expect(futureDenied.assigned.response.status(), JSON.stringify(futureDenied.assigned.data)).toBe(422);
 
   recordEvidence(
     'Rollen können alle aktuellen und später angelegten Projekte freigeben; eine explizite Auswahl bleibt auf ihre Projekt-IDs begrenzt und lässt sich bei bestehenden Rollen ändern.',
-    `Der Browser erstellte eine globale Rolle mit all_projects=true und leerer Projekt-ID-Liste. Aufgaben aus dem bestehenden Projekt ${projectA.id} und dem erst danach angelegten Projekt ${futureProject.id} ließen sich ihr zuweisen. Die bestehende Rolle ${scopedRole.id} wechselte im Browser von Projekt A zu allen Projekten und anschließend zu Projekt B; ihre konkreten Zuweisungen wurden jeweils mit HTTP 200 bzw. 409 geprüft. Ihr Ausführungsziel blieb ${target.provider_instance_id}/${target.model}.`,
+    `Der Browser erstellte eine globale Rolle mit all_projects=true und leerer Projekt-ID-Liste. Aufgaben aus dem bestehenden Projekt ${projectA.id} und dem erst danach angelegten Projekt ${futureProject.id} ließen sich ihr zuweisen. Die bestehende Rolle ${scopedRole.id} wechselte im Browser von Projekt A zu allen Projekten und anschließend zu Projekt B; ihre konkreten Zuweisungen wurden jeweils mit HTTP 200 bzw. 422 geprüft. Ihr Ausführungsziel blieb ${target.provider_instance_id}/${target.model}.`,
   );
 });
 
@@ -191,13 +185,7 @@ test('Eine globale Agentrolle erscheint nur bei passender aktiver T3-Projektbind
   test.setTimeout(120_000);
   const suffix = randomUUID().slice(0, 6);
   const project = await ownerApi.createProject({ name: `Globale Rollenauswahl ${suffix}` });
-  const board = await ownerApi.ensureDefaultBoard(project.id);
-  const statusPage = await ownerApi.get(`/projects/${project.id}/statuses`);
-  expect(statusPage.response.status()).toBe(200);
-  const backlog = statusPage.data.items.find((status) => status.category === 'backlog');
-  expect(backlog).toBeTruthy();
-  await ownerApi.createTask(project.id, { title: `Globale Rollenwahl ${suffix}`, status_id: backlog.id });
-
+  const task = await ownerApi.createTask(project.id, { title: `Globale Rollenwahl ${suffix}` });
   const matchingConnection = await createReadyBoundConnection(ownerApi, ownerPage, baseURL, qaMocks, project, `QA passende Verbindung ${suffix}`);
   const otherConnection = await createConnection(ownerApi);
   const globalRole = await createProfile(ownerApi, {
@@ -215,17 +203,14 @@ test('Eine globale Agentrolle erscheint nur bei passender aktiver T3-Projektbind
   expect(globalRole).toMatchObject({ all_projects: true, allowed_project_ids: [], connection_id: matchingConnection.id });
   expect(otherConnectionRole).toMatchObject({ all_projects: true, allowed_project_ids: [], connection_id: otherConnection.id });
 
-  await ownerPage.goto(`/#/project/${project.id}/board`);
-  await ownerPage.getByRole('button', { name: board.name, exact: true }).click();
-  await ownerPage.getByText(`Globale Rollenwahl ${suffix}`, { exact: true }).click();
-  await expect(ownerPage.getByRole('heading', { name: `Globale Rollenwahl ${suffix}` })).toBeVisible();
-  await ownerPage.getByRole('tab', { name: 'Ausführung' }).click();
-  const executionPanel = ownerPage.getByRole('tabpanel', { name: 'Ausführung' });
-  const rolePicker = executionPanel.getByRole('combobox', { name: 'Agentrolle' });
+  await ownerPage.goto('/#/topics/' + task.id);
+  await ownerPage.getByRole('button', { name: 'Aufträge', exact: true }).click();
+  await ownerPage.getByRole('button', { name: 'Ausarbeitung starten', exact: true }).click();
+  const rolePicker = ownerPage.getByRole('combobox', { name: 'Agentrolle' });
   await expect(rolePicker).toBeVisible();
   await rolePicker.click();
   const roleOptions = ownerPage.getByRole('option');
-  await expect(roleOptions).toHaveText([`${globalRole.name} · Startbereit`]);
+  await expect(roleOptions).toHaveText(['Agent auswählen', `${globalRole.name} · ${globalRole.role}`]);
   await expect(ownerPage.getByRole('option', { name: new RegExp(otherConnectionRole.name) })).toHaveCount(0);
   await ownerPage.keyboard.press('Escape');
 

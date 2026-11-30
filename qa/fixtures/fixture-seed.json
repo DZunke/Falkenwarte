@@ -18,28 +18,18 @@
       "color": "#7C97B6"
     }
   ],
-  "expected_status_categories": [
-    "backlog",
-    "ready",
-    "active",
-    "review",
-    "done",
-    "cancelled"
-  ],
   "tasks": [
     {
       "key": "overview_ticket",
       "project_key": "falkenwarte",
       "title": "Projektübersicht aktuell halten",
-      "description": "Ein offenes Ticket für die Übersicht der Projekte.",
-      "priority": "normal"
+      "description": "Eine offene Aufgabe für die Übersicht der Projekte."
     },
     {
       "key": "archive_ticket",
       "project_key": "hausarchiv",
       "title": "Archivordnung beschreiben",
-      "description": "Ein offenes Ticket für das Hausarchiv.",
-      "priority": "normal"
+      "description": "Eine offene Aufgabe für das Hausarchiv."
     }
   ],
   "production_allowed": false

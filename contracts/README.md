@@ -1,6 +1,6 @@
 # Öffentliche Verträge
 
-Diese Dateien beschreiben die Schnittstellen, über die Falkenwarte JSON-HTTP und MCP anbietet. Für Aufrufe, Authentifizierung, Ticket-Eingang, Wiederholungen und Links siehe das [Integrationshandbuch](../docs/API.md).
+Diese Dateien beschreiben die Schnittstellen, über die Falkenwarte JSON-HTTP und MCP anbietet. Für Aufrufe, Authentifizierung, Aufgabenerfassung, Wiederholungen und Links siehe das [Integrationshandbuch](../docs/API.md).
 
 ## Ressourcen
 
@@ -8,8 +8,8 @@ Diese Dateien beschreiben die Schnittstellen, über die Falkenwarte JSON-HTTP un
 |---|---|
 | [openapi.yaml](openapi.yaml) | HTTP-Endpunkte, JSON-Eingaben und -Antworten, Authentifizierung und Versionsregeln |
 | [mcp-tools.json](mcp-tools.json) | MCP-Tools, Eingabeschemas, erforderliche Fähigkeiten und die jeweilige HTTP/Application-Zuordnung |
-| [Ticket-Receipt](schemas/ticket-receipt.schema.json), [Link-Collections](schemas/task-links.schema.json), [Ereignishülle](schemas/event-envelope.schema.json) | JSON-Schemas für häufige HTTP- und MCP-Antworten |
-| [Neu angelegtes Ticket](examples/ticket-created.json), [Link-Collections](examples/task-link-collections.json), [Task-Move](examples/task-moved.json) | Beispielpayloads zu den öffentlichen Schemas |
+| [Link-Collections](schemas/task-links.schema.json), [Ereignishülle](schemas/event-envelope.schema.json) | JSON-Schemas für häufige HTTP- und MCP-Antworten |
+| [Link-Collections](examples/task-link-collections.json) | Beispielpayloads zu den öffentlichen Schemas |
 
 ## Lokale Prüfung
 

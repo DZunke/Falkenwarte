@@ -1,8 +1,8 @@
 {
   "catalog_version": "0.3.0",
   "status": "implemented_contract",
-  "title": "Falkenwarte MCP für Tickets und T3-Aufträge",
-  "description": "Implementierter MCP-Toolkatalog für Projekte, manuelle Tickets und Agentenberichte. Alle Tools verwenden dieselben Application-Operationen wie JSON-HTTP. Kein Code- oder Repositoryzugriff und keine externe Issue-Synchronisierung.",
+  "title": "Falkenwarte MCP für Aufgaben und T3-Aufträge",
+  "description": "Projektbezogene Werkzeuge für Aufgaben, Recherche, Quellen und Ergebnisberichte.",
   "schema_dialect": "https://json-schema.org/draft/2020-12/schema",
   "transport": {
     "type": "streamable_http",
@@ -43,8 +43,7 @@
     "project_scope": "Nur ausdrücklich dem technischen Principal zugewiesene Projekte.",
     "tool_visibility": "Tools nach aktiven Plugins und Principal-Capabilities filtern; direkte verborgene Aufrufe bleiben serverseitig verweigert.",
     "passive_links": "Registrierte Links werden nicht abgerufen.",
-    "owner_only_run_start": true,
-    "automatic_ticket_execution": false
+    "owner_only_run_start": true
   },
   "tools": [
     {
@@ -135,1132 +134,6 @@
       "output_schema_ref": "openapi.yaml#/components/schemas/Project"
     },
     {
-      "name": "boards_list",
-      "description": "Projektboards lesen",
-      "operation_id": "boards_list",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/projects/{project_id}/boards"
-      },
-      "required_capabilities": [
-        "boards.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "project_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "cursor": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512,
-            "description": "Opaque Cursor; nicht selbst zusammensetzen."
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "default": 50
-          },
-          "archived": {
-            "type": "boolean",
-            "default": false
-          }
-        },
-        "required": [
-          "project_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/BoardPage"
-    },
-    {
-      "name": "boards_get",
-      "description": "Boardkonfiguration lesen",
-      "operation_id": "boards_get",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/boards/{board_id}"
-      },
-      "required_capabilities": [
-        "boards.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "board_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "board_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Board"
-    },
-    {
-      "name": "tasks_list",
-      "description": "Projektübergreifend erlaubte Aufgaben suchen",
-      "operation_id": "tasks_list",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/tasks"
-      },
-      "required_capabilities": [
-        "tasks.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "cursor": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 512,
-            "description": "Opaque Cursor; nicht selbst zusammensetzen."
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "default": 50
-          },
-          "project_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "q": {
-            "type": "string",
-            "maxLength": 300
-          },
-          "status_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "maxItems": 40
-          },
-          "agent_profile_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "blocked": {
-            "type": "boolean"
-          },
-          "sort": {
-            "type": "string",
-            "enum": [
-              "updated_at",
-              "created_at",
-              "priority",
-              "due_at",
-              "title"
-            ]
-          },
-          "direction": {
-            "type": "string",
-            "enum": [
-              "asc",
-              "desc"
-            ]
-          }
-        },
-        "required": []
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/TaskPage"
-    },
-    {
-      "name": "tasks_get",
-      "description": "Aufgabe mit Kriterien und Zuweisung lesen",
-      "operation_id": "tasks_get",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/tasks/{task_id}"
-      },
-      "required_capabilities": [
-        "tasks.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "tasks_create",
-      "description": "Ein Ticket im Standardstatus des Projekts anlegen. Es startet keinen Agenten.",
-      "operation_id": "tasks_create",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/projects/{project_id}/tasks",
-        "client_request_id_header": "Idempotency-Key"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "project_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 50000
-          },
-          "task_type": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "priority": {
-            "type": "string",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ]
-          },
-          "due_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "status_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "criteria": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "text": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 2000
-                },
-                "is_required": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "text",
-                "is_required"
-              ]
-            },
-            "maxItems": 100
-          },
-          "requested_role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "agent_profile_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "custom_fields": {
-            "type": "object",
-            "description": "Einziger typisierter Erweiterungspunkt an Aufgaben. Jeder namespaced Key benötigt eine aktive oder historisch lesbare Definition.",
-            "propertyNames": {
-              "pattern": "^[a-z][a-z0-9_.-]*\\.[a-z][a-z0-9_-]*$"
-            },
-            "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "text"
-                    },
-                    "value": {
-                      "type": "string",
-                      "maxLength": 10000
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "number"
-                    },
-                    "value": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "boolean"
-                    },
-                    "value": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "date"
-                    },
-                    "value": {
-                      "type": "string",
-                      "format": "date"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "choice"
-                    },
-                    "value": {
-                      "type": "string",
-                      "maxLength": 100
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "multi_choice"
-                    },
-                    "value": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 100
-                      },
-                      "maxItems": 40
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                }
-              ]
-            },
-            "maxProperties": 50
-          },
-          "link_collections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "maxLength": 100,
-                  "minLength": 1
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "source",
-                    "delivery",
-                    "reference"
-                  ]
-                },
-                "links": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "title": {
-                        "type": "string",
-                        "maxLength": 300,
-                        "minLength": 1
-                      },
-                      "url": {
-                        "type": "string",
-                        "format": "uri",
-                        "pattern": "^https?://",
-                        "maxLength": 4000
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "source_issue",
-                          "pull_request",
-                          "merge_request",
-                          "documentation",
-                          "other"
-                        ]
-                      },
-                      "relation": {
-                        "type": "string",
-                        "enum": [
-                          "source",
-                          "part_of",
-                          "delivers",
-                          "references"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "title",
-                      "url",
-                      "kind",
-                      "relation"
-                    ],
-                    "description": "kind und relation sind Pflichtfelder; other ist der neutrale Linktyp. Links werden in stabiler Erfassungsreihenfolge angezeigt. Keine Umordnung und kein position-/before_id-Feld im Konzeptumfang."
-                  },
-                  "minItems": 0,
-                  "maxItems": 100
-                }
-              },
-              "required": [
-                "name",
-                "kind",
-                "links"
-              ]
-            },
-            "minItems": 0,
-            "maxItems": 30
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          }
-        },
-        "required": [
-          "client_request_id",
-          "project_id",
-          "title"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/TicketReceipt"
-    },
-    {
-      "name": "tasks_update",
-      "description": "Ticketinhalt ändern.",
-      "operation_id": "tasks_update",
-      "http_mapping": {
-        "method": "PATCH",
-        "path": "/api/v1/tasks/{task_id}",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "path aggregate"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 50000
-          },
-          "task_type": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "priority": {
-            "type": "string",
-            "enum": [
-              "low",
-              "normal",
-              "high",
-              "urgent"
-            ]
-          },
-          "due_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "custom_fields": {
-            "type": "object",
-            "description": "Einziger typisierter Erweiterungspunkt an Aufgaben. Jeder namespaced Key benötigt eine aktive oder historisch lesbare Definition.",
-            "propertyNames": {
-              "pattern": "^[a-z][a-z0-9_.-]*\\.[a-z][a-z0-9_-]*$"
-            },
-            "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "text"
-                    },
-                    "value": {
-                      "type": "string",
-                      "maxLength": 10000
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "number"
-                    },
-                    "value": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "boolean"
-                    },
-                    "value": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "date"
-                    },
-                    "value": {
-                      "type": "string",
-                      "format": "date"
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "choice"
-                    },
-                    "value": {
-                      "type": "string",
-                      "maxLength": 100
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "type": {
-                      "const": "multi_choice"
-                    },
-                    "value": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 100
-                      },
-                      "maxItems": 40
-                    }
-                  },
-                  "required": [
-                    "type",
-                    "value"
-                  ]
-                }
-              ]
-            },
-            "maxProperties": 50
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "expected_version",
-          "task_id"
-        ],
-        "anyOf": [
-          {
-            "required": [
-              "title"
-            ]
-          },
-          {
-            "required": [
-              "description"
-            ]
-          },
-          {
-            "required": [
-              "task_type"
-            ]
-          },
-          {
-            "required": [
-              "priority"
-            ]
-          },
-          {
-            "required": [
-              "due_at"
-            ]
-          },
-          {
-            "required": [
-              "custom_fields"
-            ]
-          }
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "tasks_move",
-      "description": "Ticketstatus ändern. Erledigt setzt nur der Eigentümer; aktive Läufe und unbestätigte Pflichtkriterien verhindern den Abschluss.",
-      "operation_id": "tasks_move",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/move",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "status_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "board_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "before_task_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "after_task_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "expected_version",
-          "status_id",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "tasks_assign",
-      "description": "Zuweisung startet keinen Agent. Das Profil muss das Projekt erlauben.",
-      "operation_id": "tasks_assign",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/assignment",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "agent_profile_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "requested_role": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "agent_profile_id",
-          "client_request_id",
-          "expected_version",
-          "requested_role",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "criteria_update",
-      "description": "Definitionsänderungen invalidieren passende menschliche Bestätigungen. Technische Agents können kein human_confirmed setzen.",
-      "operation_id": "criteria_update",
-      "http_mapping": {
-        "method": "PUT",
-        "path": "/api/v1/tasks/{task_id}/criteria",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "criteria": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "text": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 2000
-                },
-                "is_required": {
-                  "type": "boolean"
-                }
-              },
-              "required": [
-                "text",
-                "is_required"
-              ]
-            },
-            "maxItems": 100
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "criteria",
-          "expected_version",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "task_dependencies_update",
-      "description": "Nur gleiches Projekt; Zyklen und Selbstabhängigkeit sind 409.",
-      "operation_id": "task_dependencies_update",
-      "http_mapping": {
-        "method": "PUT",
-        "path": "/api/v1/tasks/{task_id}/dependencies",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "depends_on_task_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "maxItems": 100
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "depends_on_task_ids",
-          "expected_version",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "tasks_report_blocker",
-      "description": "Blockade setzen oder beenden",
-      "operation_id": "tasks_report_blocker",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/blocker",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "tasks.write"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "blocked": {
-            "type": "boolean"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 2000
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "expected_version",
-          "task_id"
-        ],
-        "oneOf": [
-          {
-            "properties": {
-              "blocked": {
-                "const": true
-              },
-              "reason": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
-              }
-            },
-            "required": [
-              "blocked",
-              "reason"
-            ]
-          },
-          {
-            "properties": {
-              "blocked": {
-                "const": false
-              },
-              "reason": {
-                "type": "string",
-                "maxLength": 2000
-              }
-            },
-            "required": [
-              "blocked"
-            ]
-          }
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
-      "name": "task_handoff_get",
-      "description": "Ticket, Kriterien, gemeldete Nachweise und Links lesen; optional den ausdrücklich ausgewählten früheren Bericht einbeziehen.",
-      "operation_id": "task_handoff_get",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/tasks/{task_id}/handoff"
-      },
-      "required_capabilities": [
-        "tasks.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "source_run_id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "Optionaler Lauf auf diesem Ticket, dessen früherer Ergebnisbericht mitgeliefert wird."
-          }
-        },
-        "required": [
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/TaskHandoff"
-    },
-    {
       "name": "runs_get",
       "description": "Run, Versuche und externe Beobachtung lesen",
       "operation_id": "runs_get",
@@ -1295,7 +168,7 @@
     },
     {
       "name": "runs_report_result",
-      "description": "Ergebnis eines Attempts melden. Ticketläufe melden task_revision, Themenläufe subject_revision; genau eines davon muss gesetzt sein.",
+      "description": "Ergebnis des beauftragten Versuchs für seine eingefrorene Revision melden.",
       "operation_id": "runs_report_result",
       "http_mapping": {
         "method": "POST",
@@ -1330,10 +203,6 @@
             "type": "integer",
             "minimum": 1
           },
-          "task_revision": {
-            "type": "integer",
-            "minimum": 1
-          },
           "outcome": {
             "type": "string",
             "enum": [
@@ -1350,84 +219,8 @@
           },
           "artifacts": {
             "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "kind": {
-                  "oneOf": [
-                    {
-                      "type": "string",
-                      "enum": [
-                        "test_report",
-                        "document",
-                        "review",
-                        "note"
-                      ]
-                    },
-                    {
-                      "type": "string",
-                      "pattern": "^[a-z][a-z0-9_-]*(?:[.][a-z][a-z0-9_-]*)+$",
-                      "maxLength": 160
-                    }
-                  ],
-                  "description": "Art einer gemeldeten Information oder eines Links; keine von Falkenwarte ausgeführte Codeprüfung."
-                },
-                "label": {
-                  "type": "string",
-                  "maxLength": 200,
-                  "minLength": 1
-                },
-                "link_ids": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "minItems": 0,
-                  "maxItems": 100
-                },
-                "text": {
-                  "type": "string",
-                  "maxLength": 10000,
-                  "minLength": 1
-                },
-                "criterion_ids": {
-                  "type": "array",
-                  "items": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "minItems": 0,
-                  "maxItems": 100,
-                  "uniqueItems": true,
-                  "description": "IDs von Kriterien aus dem eingefrorenen Snapshot dieses Runs, die dieser Nachweis belegt."
-                }
-              },
-              "required": [
-                "kind",
-                "label"
-              ],
-              "description": "Agentenmeldung mit Text und/oder bereits registrierten Ticketlinks. criterion_ids ordnet den Nachweis optional Kriterien des eingefrorenen Run-Snapshots zu. Die Anwendung lädt keinen Linkinhalt.",
-              "anyOf": [
-                {
-                  "required": [
-                    "text"
-                  ]
-                },
-                {
-                  "required": [
-                    "link_ids"
-                  ],
-                  "properties": {
-                    "link_ids": {
-                      "minItems": 1
-                    }
-                  }
-                }
-              ]
-            },
-            "maxItems": 100
+            "maxItems": 0,
+            "description": "Bilder werden separat mit topic_artifact_upload hochgeladen."
           },
           "open_questions": {
             "type": "array",
@@ -1459,256 +252,24 @@
           "outcome",
           "report_id",
           "run_id",
-          "summary"
-        ],
-        "oneOf": [
-          {
-            "required": [
-              "task_revision"
-            ],
-            "not": {
-              "required": [
-                "subject_revision"
-              ]
-            }
-          },
-          {
-            "required": [
-              "subject_revision"
-            ],
-            "not": {
-              "required": [
-                "task_revision"
-              ]
-            }
-          }
+          "summary",
+          "subject_revision"
         ],
         "examples": [
           {
             "run_id": "00000000-0000-4000-8000-000000000000",
             "report_id": "00000000-0000-4000-8000-000000000001",
             "attempt_no": 1,
-            "task_revision": 1,
             "outcome": "reported_success",
             "summary": "Changes completed and reviewed.",
             "artifacts": [],
             "client_request_id": "run-report-task-001",
-            "expected_version": 1
+            "expected_version": 1,
+            "subject_revision": 1
           }
         ]
       },
       "output_schema_ref": "openapi.yaml#/components/schemas/ActionAccepted"
-    },
-    {
-      "name": "evidence_register",
-      "description": "If-Match prüft Task. task_id im Body muss dem Pfad entsprechen. Notizen und registrierte Links erzeugen ausschließlich reported; keine Datei- oder Codeprüfung.",
-      "operation_id": "evidence_register",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/evidence",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "evidence.report"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "task_revision": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "attempt_no": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 1
-          },
-          "artifact": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "test_report",
-                      "document",
-                      "review",
-                      "note"
-                    ]
-                  },
-                  {
-                    "type": "string",
-                    "pattern": "^[a-z][a-z0-9_-]*(?:[.][a-z][a-z0-9_-]*)+$",
-                    "maxLength": 160
-                  }
-                ],
-                "description": "Art einer gemeldeten Information oder eines Links; keine von Falkenwarte ausgeführte Codeprüfung."
-              },
-              "label": {
-                "type": "string",
-                "maxLength": 200,
-                "minLength": 1
-              },
-              "link_ids": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "minItems": 0,
-                "maxItems": 100
-              },
-              "text": {
-                "type": "string",
-                "maxLength": 10000,
-                "minLength": 1
-              }
-            },
-            "required": [
-              "kind",
-              "label"
-            ],
-            "description": "Agentenmeldung mit Text und/oder bereits registrierten Ticketlinks. Die Anwendung lädt keinen Linkinhalt.",
-            "anyOf": [
-              {
-                "required": [
-                  "text"
-                ]
-              },
-              {
-                "required": [
-                  "link_ids"
-                ],
-                "properties": {
-                  "link_ids": {
-                    "minItems": 1
-                  }
-                }
-              }
-            ]
-          },
-          "criterion_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 0,
-            "maxItems": 100
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "artifact",
-          "client_request_id",
-          "expected_version",
-          "task_id",
-          "task_revision"
-        ],
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "run_id": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "run_id"
-              ]
-            },
-            "then": {
-              "required": [
-                "attempt_no"
-              ],
-              "properties": {
-                "attempt_no": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
-            },
-            "else": {
-              "properties": {
-                "attempt_no": {
-                  "type": "null"
-                }
-              }
-            }
-          }
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Evidence"
-    },
-    {
-      "name": "evidence_get",
-      "description": "Einzelnen Nachweis lesen",
-      "operation_id": "evidence_get",
-      "http_mapping": {
-        "method": "GET",
-        "path": "/api/v1/evidence/{evidence_id}"
-      },
-      "required_capabilities": [
-        "evidence.read"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "evidence_id": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "evidence_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Evidence"
     },
     {
       "name": "history_get",
@@ -1767,7 +328,7 @@
     },
     {
       "name": "dashboard_get",
-      "description": "Kompakte Projektübersicht mit offenen Tickets, aktiven Agentenläufen und tatsächlichen Laufproblemen.",
+      "description": "Kompakte Projektübersicht mit offenen Aufgaben, aktiven Agentenläufen und tatsächlichen Laufproblemen.",
       "operation_id": "dashboard_get",
       "http_mapping": {
         "method": "GET",
@@ -1843,68 +404,6 @@
       "output_schema_ref": "openapi.yaml#/components/schemas/AgentProfilePage"
     },
     {
-      "name": "tasks_link_evidence",
-      "description": "Nachweise einem Kriterium als reported zuordnen",
-      "operation_id": "tasks_link_evidence",
-      "http_mapping": {
-        "method": "POST",
-        "path": "/api/v1/tasks/{task_id}/criteria/{criterion_id}/evidence",
-        "client_request_id_header": "Idempotency-Key",
-        "expected_version_header": "If-Match",
-        "version_resource": "task"
-      },
-      "required_capabilities": [
-        "evidence.report"
-      ],
-      "default_enabled": true,
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "task_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "criterion_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "evidence_ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "minItems": 1,
-            "maxItems": 100
-          },
-          "client_request_id": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "client_request_id",
-          "criterion_id",
-          "evidence_ids",
-          "expected_version",
-          "task_id"
-        ]
-      },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
-    },
-    {
       "name": "actions_get",
       "description": "Eigentümer oder derselbe authentifizierte Action-Ersteller innerhalb seiner Projektrechte. Keine rohen Command-Payloads oder Secrets. succeeded beschreibt lokale Command-Wirkung, nicht externen Runabschluss.",
       "operation_id": "actions_get",
@@ -1939,14 +438,14 @@
     },
     {
       "name": "tasks_links_list",
-      "description": "Alle Link-Collections eines Tickets lesen",
+      "description": "Alle Link-Collections einer Aufgabe lesen",
       "operation_id": "tasks_links_list",
       "http_mapping": {
         "method": "GET",
         "path": "/api/v1/tasks/{task_id}/link-collections"
       },
       "required_capabilities": [
-        "tasks.read"
+        "topics.read"
       ],
       "default_enabled": true,
       "annotations": {
@@ -2149,7 +648,7 @@
           "task_id"
         ]
       },
-      "output_schema_ref": "openapi.yaml#/components/schemas/Task"
+      "output_schema_ref": "openapi.yaml#/components/schemas/TaskLinkCollections"
     },
     {
       "name": "tasks_link_register",
@@ -2387,7 +886,7 @@
     },
     {
       "name": "topics_list",
-      "description": "Themen und offene Planpunkte in freigegebenen Projekten suchen. Unzugeordnete Eingänge bleiben dem Eigentümer vorbehalten.",
+      "description": "Aufgabenbäume aus erlaubten Projekten suchen. matched_ids enthält die passenden Aufgaben je Baum.",
       "operation_id": "topics_list",
       "http_mapping": {
         "method": "GET",
@@ -2717,7 +1216,7 @@
     },
     {
       "name": "topic_plan_add",
-      "description": "Einen Meilenstein oder Task zum Themenplan hinzufügen.",
+      "description": "Eine Unteraufgabe unter der gewählten Aufgabe anlegen. Ohne parent_id ist topic_id die übergeordnete Aufgabe.",
       "operation_id": "topic_plan_add",
       "http_mapping": {
         "method": "POST",
@@ -2743,13 +1242,6 @@
           "topic_id": {
             "type": "string",
             "format": "uuid"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "milestone",
-              "task"
-            ]
           },
           "title": {
             "type": "string",
@@ -2783,11 +1275,18 @@
           "expected_version": {
             "type": "integer",
             "minimum": 1
+          },
+          "depends_on": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
           "topic_id",
-          "kind",
           "title",
           "client_request_id",
           "expected_version"
@@ -2797,7 +1296,7 @@
     },
     {
       "name": "topic_plan_update",
-      "description": "Einen Planpunkt oder Fortschritt bearbeiten. expected_content_version schützt vor veralteten Schreibvorgängen.",
+      "description": "Aufgabeninhalt, Elternpunkt, Voraussetzungen oder Fortschritt ändern. Den aktuellen Inhaltsstand mit expected_content_version angeben.",
       "operation_id": "topic_plan_update",
       "http_mapping": {
         "method": "PATCH",
@@ -2872,6 +1371,14 @@
           "expected_version": {
             "type": "integer",
             "minimum": 1
+          },
+          "depends_on": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -2881,7 +1388,17 @@
           "client_request_id",
           "expected_version"
         ],
-        "oneOf": [
+        "examples": [
+          {
+            "topic_id": "00000000-0000-4000-8000-000000000000",
+            "node_id": "00000000-0000-4000-8000-000000000001",
+            "progress": "in_progress",
+            "expected_content_version": 1,
+            "client_request_id": "topic-node-update-001",
+            "expected_version": 1
+          }
+        ],
+        "anyOf": [
           {
             "required": [
               "title"
@@ -2906,16 +1423,11 @@
             "required": [
               "progress"
             ]
-          }
-        ],
-        "examples": [
+          },
           {
-            "topic_id": "00000000-0000-4000-8000-000000000000",
-            "node_id": "00000000-0000-4000-8000-000000000001",
-            "progress": "in_progress",
-            "expected_content_version": 1,
-            "client_request_id": "topic-node-update-001",
-            "expected_version": 1
+            "required": [
+              "depends_on"
+            ]
           }
         ]
       },
@@ -3149,13 +1661,5 @@
       },
       "output_schema_ref": "openapi.yaml#/components/schemas/TopicArtifact"
     }
-  ],
-  "business_outcomes": {
-    "schema_ref": "openapi.yaml#/components/schemas/TicketReceipt",
-    "isError": false,
-    "outcomes": [
-      "created"
-    ],
-    "follow_up": "tasks_get liest das angelegte Ticket. Ein T3-Auftrag startet erst der Eigentümer ausdrücklich in der Weboberfläche."
-  }
+  ]
 }

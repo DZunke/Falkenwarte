@@ -73,8 +73,8 @@ watcher=''
 docker cp "$runner:/app/qa/results.json" "$control/acceptance-input.json"
 docker cp "$runner:/qa-results/." "$control/reports"
 python3 scripts/prepare-evidence.py "$control/reports" var/ci-evidence "$control/acceptance-input.json"
-if [[ -f "$control/reports/public/board.png" ]]; then
-    cp "$control/reports/public/board.png" var/ci-evidence/board.png
+if [[ -d "$control/reports/public" ]]; then
+    cp -r "$control/reports/public" var/ci-evidence/
 fi
 if (( status == 0 )); then
     python3 scripts/check-e2e-evidence.py qa/scenarios.json var/ci-evidence/acceptance.json \

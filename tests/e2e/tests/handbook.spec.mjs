@@ -11,9 +11,9 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   expect(documentPaths).toContain('API.md');
   expect(documentPaths).toContain('ARCHITECTURE.md');
   expect(documentPaths).toContain('adr/0001.md');
-  expect(documentPaths).toContain('user/PROJECTS_AND_TICKETS.md');
+  expect(documentPaths).toContain('user/PROJEKTE.md');
   expect(documentPaths).toContain('user/FIRST_AGENT_TASK.md');
-  expect(documentPaths).toContain('user/THEMEN.md');
+  expect(documentPaths).toContain('user/AUFGABEN.md');
   expect(documentPaths).toContain('operations/DEPLOYMENT_AND_CONFIGURATION.md');
   expect(documentPaths).not.toContain('PRODUCT_CONCEPT.md');
   expect(documentPaths).not.toContain('MOCKUPS.md');
@@ -43,9 +43,9 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   const staticPageHrefs = await staticNavigation.locator('.handbook-nav-mobile a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect(staticPageHrefs).toContain('/docs/API.html');
   expect(staticPageHrefs).toContain('/docs/adr/0001.html');
-  expect(staticPageHrefs).toContain('/docs/user/PROJECTS_AND_TICKETS.html');
+  expect(staticPageHrefs).toContain('/docs/user/PROJEKTE.html');
   expect(staticPageHrefs).toContain('/docs/user/FIRST_AGENT_TASK.html');
-  expect(staticPageHrefs).toContain('/docs/user/THEMEN.html');
+  expect(staticPageHrefs).toContain('/docs/user/AUFGABEN.html');
   expect(staticPageHrefs).toContain('/docs/operations/DEPLOYMENT_AND_CONFIGURATION.html');
   const pageResponses = await Promise.all(staticPageHrefs.map((href) => ownerPage.request.get(href)));
   expect(pageResponses.every((response) => response.status() === 200)).toBe(true);
@@ -111,9 +111,9 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
 
   await ownerPage.goto('/#/docs/user/FIRST_AGENT_TASK.md');
   const firstTaskGuide = ownerPage.locator('main article');
-  await expect(firstTaskGuide.getByRole('heading', { level: 1, name: 'Von der T3-Einrichtung zur ersten Themenausarbeitung' })).toBeVisible();
+  await expect(firstTaskGuide.getByRole('heading', { level: 1, name: 'Von der T3-Einrichtung zur ersten Aufgabe' })).toBeVisible();
   await expect(firstTaskGuide).toContainText('die Auswahl startet noch keinen Auftrag.');
-  await expect(firstTaskGuide).toContainText('Die Themenausarbeitung starten');
+  await expect(firstTaskGuide).toContainText('Die Ausarbeitung starten');
   await expect(firstTaskGuide).not.toContainText(/Workflowverwaltung|Labelverwaltung|automatisch starten/i);
 
   await ownerPage.goto('/#/docs/USER_GUIDE.md');

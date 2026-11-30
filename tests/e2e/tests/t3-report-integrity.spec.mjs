@@ -17,10 +17,10 @@ function reportArguments(run, task, reportId, clientRequestId = randomUUID(), ex
     run_id: run.id,
     report_id: reportId,
     attempt_no: run.attempt_no,
-    task_revision: task.version,
+    subject_revision: run.subject_revision,
     outcome: 'reported_success',
     summary: 'Der T3-Agent meldet den eingefrorenen Auftrag abgeschlossen.',
-    artifacts: [{ kind: 'note', label: 'Agentmeldung', text: 'Vom Agenten gemeldeter Ergebnisstand; keine unabhängige Codeprüfung.' }],
+    artifacts: [],
     client_request_id: clientRequestId,
     expected_version: expectedVersion,
   };
@@ -70,17 +70,8 @@ test('A12 MCP rejects a wrong attempt and deduplicates the same result report', 
   });
   expect(profileResult.response.status(), JSON.stringify(profileResult.data)).toBe(201);
 
-  await ownerApi.ensureDefaultBoard(project.id);
-  const statuses = await ownerApi.get(`/projects/${project.id}/statuses`);
-  expect(statuses.response.status(), JSON.stringify(statuses.data)).toBe(200);
-  const readyStatus = statuses.data.items.find((status) => status.category === 'ready');
-  expect(readyStatus).toBeTruthy();
-  const taskResult = await ownerApi.createTask(project.id, { title: 'A12 Bericht korrekt zuordnen', status_id: readyStatus.id });
-  const task = (await ownerApi.get(`/tasks/${taskResult.id}`)).data;
-  const started = await ownerApi.post(`/tasks/${task.id}/runs`, {
-    agent_profile_id: profileResult.data.id,
-    task_revision: task.version,
-  }, { version: task.version });
+  const task = await ownerApi.approveTask(await ownerApi.createTask(project.id, { title: 'A12 Bericht zuordnen' }));
+  const started = await ownerApi.startTask(task, profileResult.data.id);
   expect(started.response.status(), JSON.stringify(started.data)).toBe(202);
   const runId = started.data.run_id ?? started.data.resource?.id;
   const run = await readUntil(ownerApi, `/runs/${runId}`, (item) => item.state === 'verifying', 'T3 hat den Lauf beendet; die Agentmeldung muss noch unabhängig zugeordnet werden.');
@@ -119,12 +110,12 @@ test('A12 MCP rejects a wrong attempt and deduplicates the same result report', 
     const storedReport = await ownerApi.get(`/runs/${runId}/result-reports/${reportId}`);
     expect(storedReport.response.status(), JSON.stringify(storedReport.data)).toBe(200);
     expect(storedReport.data.accepted_for_reconciliation).toBe(true);
-    expect(storedReport.data.evidence_ids).toHaveLength(1);
+
     const finalRun = (await ownerApi.get(`/runs/${runId}`)).data;
     expect(finalRun.report_ids).toEqual([reportId]);
-    expect(finalRun.evidence_ids).toHaveLength(1);
 
-    const listedRuns = await ownerApi.get('/runs?task_id=' + task.id + '&limit=10');
+
+    const listedRuns = await ownerApi.get('/runs?topic_id=' + task.id + '&limit=10');
     expect(listedRuns.response.status(), JSON.stringify(listedRuns.data)).toBe(200);
     expect(listedRuns.data.items).toHaveLength(1);
     expect(listedRuns.data.items[0]).toMatchObject({

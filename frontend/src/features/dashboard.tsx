@@ -26,7 +26,7 @@ function Section({ title, icon, link, children }: { title: string; icon: ReactNo
   </Card>
 }
 
-export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenBoard }: { onOpenTopic: (topicId: string) => void; onOpenTopics: () => void; onOpenBoard: (projectId: string) => void }) {
+export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenProject }: { onOpenTopic: (topicId: string) => void; onOpenTopics: () => void; onOpenProject: (projectId: string) => void }) {
   const query = useDashboard()
   const projectsQuery = useProjects()
   if (query.isPending || projectsQuery.isPending) return <Skeleton aria-label="Übersicht wird geladen" className="h-32" />
@@ -37,20 +37,19 @@ export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenBoard }
   const openTasks = dashboard.projects.reduce((total, project) => total + project.open_tasks, 0)
   const completedRuns = dashboard.projects.reduce((total, project) => total + project.completed_runs, 0)
   const runLink = (run: (typeof dashboard.active_runs)[number]) => {
-    if (run.topic_id) return { label: 'Thema öffnen', onClick: () => onOpenTopic(run.topic_id!) }
-    if (run.project_id && run.task_id) return { label: 'Ticket öffnen', onClick: () => { window.location.hash = `#/project/${run.project_id}/board?task=${run.task_id}` } }
-    return { label: 'Themen öffnen', onClick: onOpenTopics }
+    if (run.topic_id) return { label: 'Aufgabe öffnen', onClick: () => onOpenTopic(run.topic_id!) }
+    return { label: 'Aufgaben öffnen', onClick: onOpenTopics }
   }
 
   return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-2xl font-semibold tracking-tight">Übersicht</h1><p className="mt-1 text-sm text-muted-foreground">Deine Projekte und manuell gestarteten T3-Aufträge.</p></div>
-      <Button variant="outline" onClick={onOpenTopics}>Alle Themen ansehen<ArrowRight /></Button>
+      <div><h1 className="text-2xl font-semibold tracking-tight">Übersicht</h1></div>
+      <Button variant="outline" onClick={onOpenTopics}>Alle Aufgaben<ArrowRight /></Button>
     </header>
     <TopicQuickCapture />
     <dl aria-label="Arbeitsstand" className="grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border bg-card sm:grid-cols-4 sm:divide-y-0">
       {[
-        ['Offene Tickets', openTasks],
+        ['Offene Aufgaben', openTasks],
         ['Aktive T3-Aufträge', dashboard.active_runs.length],
         ['Abgeschlossene Aufträge', completedRuns],
         ['T3-Aufträge mit Problem', dashboard.problem_runs.length],
@@ -63,22 +62,22 @@ export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenBoard }
             <span className="grid size-9 shrink-0 place-items-center rounded-lg border" style={{ color: project.color, backgroundColor: `${project.color}14`, borderColor: `${project.color}40` }}><ProjectIcon iconKey={project.icon_key} className="size-4" /></span>
             <div className="min-w-0">
               <p className="truncate font-medium group-hover:text-primary">{project.name}{project.archived && <Badge variant="outline" className="ml-2">Archiv</Badge>}</p>
-              <p className="text-xs text-muted-foreground">{summary?.open_tasks ?? 0} {summary?.open_tasks === 1 ? 'offenes Ticket' : 'offene Tickets'} · Aufträge: {summary?.active_runs ?? 0} aktiv · {summary?.completed_runs ?? 0} abgeschlossen</p>
+              <p className="text-xs text-muted-foreground">{summary?.open_tasks ?? 0} {summary?.open_tasks === 1 ? 'offene Aufgabe' : 'offene Aufgaben'} · Aufträge: {summary?.active_runs ?? 0} aktiv · {summary?.completed_runs ?? 0} abgeschlossen</p>
               {project.description && <p className="truncate text-xs text-muted-foreground">{project.description}</p>}
             </div>
           </a>
           {summary && summary.problem_runs > 0 && <Badge variant="destructive">{summary.problem_runs} Problem{summary.problem_runs === 1 ? '' : 'e'}</Badge>}
-          <Button variant="ghost" size="sm" className="shrink-0 px-2 text-xs" onClick={() => onOpenBoard(project.id)}>Board</Button>
+          <Button variant="ghost" size="sm" className="shrink-0 px-2 text-xs" onClick={() => onOpenProject(project.id)}>Aufgaben</Button>
         </div>})}
-        {!projects.length && <p className="py-4 text-sm text-muted-foreground">Lege ein Projekt an, um Themen zuzuordnen.</p>}
+        {!projects.length && <p className="py-4 text-sm text-muted-foreground">Noch keine Projekte.</p>}
       </Section>
       <div className="min-w-0 space-y-5">
         <Section title="Aktive T3-Aufträge" icon={<Play className="size-4 text-primary" />}>
-          {dashboard.active_runs.map((run) => { const link = runLink(run); return <div key={run.id} className="flex min-w-0 items-center justify-between gap-3 py-3"><button onClick={link.onClick} className="min-w-0 text-left hover:text-primary"><p className="truncate font-medium">{run.title}</p><p className="mt-1 truncate text-xs text-muted-foreground">{[run.task_key, run.agent_profile_name, run.state].filter(Boolean).join(' · ')}</p></button><Badge variant="secondary">{runLabels[run.state] ?? run.state}</Badge></div>})}
+          {dashboard.active_runs.map((run) => { const link = runLink(run); return <div key={run.id} className="flex min-w-0 items-center justify-between gap-3 py-3"><button onClick={link.onClick} className="min-w-0 text-left hover:text-primary"><p className="truncate font-medium">{run.title}</p><p className="mt-1 truncate text-xs text-muted-foreground">{[run.agent_profile_name].filter(Boolean).join(' · ')}</p></button><Badge variant="secondary">{runLabels[run.state] ?? run.state}</Badge></div>})}
           {!dashboard.active_runs.length && <p className="flex gap-2 py-4 text-sm text-muted-foreground"><CheckCheck className="size-4 text-primary" />Derzeit laufen keine T3-Aufträge.</p>}
         </Section>
         <Section title="T3-Aufträge mit Problem" icon={<CircleAlert className="size-4 text-amber-600" />}>
-          {dashboard.problem_runs.map((run) => { const link = runLink(run); return <div key={run.id} className="block min-w-0 break-words py-3"><button onClick={link.onClick} className="text-left hover:text-primary"><p className="font-medium">{run.task_key ? `${run.task_key} · ` : ''}{run.title}</p><p className="mt-1 text-xs text-muted-foreground">{[run.agent_profile_name, run.state, run.last_observed_at ? time.format(new Date(run.last_observed_at)) : undefined].filter(Boolean).join(' · ')}</p></button>
+          {dashboard.problem_runs.map((run) => { const link = runLink(run); return <div key={run.id} className="block min-w-0 break-words py-3"><button onClick={link.onClick} className="text-left hover:text-primary"><p className="font-medium">{run.title}</p><p className="mt-1 text-xs text-muted-foreground">{[run.agent_profile_name, run.state, run.last_observed_at ? time.format(new Date(run.last_observed_at)) : undefined].filter(Boolean).join(' · ')}</p></button>
             {run.problem && <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{run.problem}</p>}
           </div>})}
           {!dashboard.problem_runs.length && <p className="flex gap-2 py-4 text-sm text-muted-foreground"><CheckCheck className="size-4 text-primary" />Keine gemeldeten T3-Probleme.</p>}

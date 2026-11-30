@@ -3,11 +3,10 @@ import { createAgentSimulator, expect, recordEvidence, test } from '../support/f
 test('A35 workflow and label management are absent from the browser, JSON API, and MCP catalog', async ({ baseURL, ownerApi, ownerPage }) => {
   test.info().annotations.push({ type: 'acceptance', description: 'A35' });
   const project = await ownerApi.createProject({ name: 'Entfernte Produktoberflächen A35' });
-  const board = await ownerApi.ensureDefaultBoard(project.id);
   const task = await ownerApi.createTask(project.id, { title: 'Ticket ohne Workflows und Labels' });
 
   for (const route of [
-    '/workflows',
+    '/workflows', '/tasks', `/projects/${project.id}/boards`, `/projects/${project.id}/statuses`, `/tasks/${task.id}`,
     `/projects/${project.id}/labels`,
     `/projects/${project.id}/routing-rules`,
     `/tasks/${task.id}/flow`,
@@ -20,17 +19,17 @@ test('A35 workflow and label management are absent from the browser, JSON API, a
   const token = await ownerApi.createTechnicalToken({
     label: 'A35 entfernte Werkzeuge',
     projectIds: [project.id],
-    capabilities: ['projects.read', 'tasks.read', 'tasks.write', 'runs.read', 'runs.report'],
+    capabilities: ['projects.read', 'topics.capture', 'topics.read', 'topics.write', 'runs.read', 'runs.report'],
   });
   const simulator = await createAgentSimulator(baseURL, token.token);
   try {
     const tools = await simulator.agent.listTools();
     const names = tools.map((tool) => tool.name);
-    expect(names).toContain('tasks_list');
-    expect(names).toContain('tasks_get');
-    expect(names).toContain('tasks_create');
+    expect(names).toContain('topics_list');
+    expect(names).toContain('topics_get');
+    expect(names).toContain('topics_capture');
     expect(names).toContain('runs_report_result');
-    expect(names.some((name) => /^(workflow_|labels_|tasks_labels_|tasks_reclassify)/.test(name))).toBe(false);
+    expect(names.some((name) => /^(workflow_|labels_|tasks_labels_|tasks_reclassify|tasks_get|tasks_create|boards_|tasks_move)/.test(name))).toBe(false);
   } finally {
     await simulator.close();
   }
@@ -38,9 +37,8 @@ test('A35 workflow and label management are absent from the browser, JSON API, a
   await ownerPage.goto('/#/projects');
   const navigation = ownerPage.getByRole('navigation', { name: 'Hauptnavigation' });
   await expect(navigation.getByText(/Workflows?|Labels?/i)).toHaveCount(0);
-  await ownerPage.goto(`/#/project/${project.id}/board`);
-  await ownerPage.getByRole('button', { name: board.name, exact: true }).click();
-  await ownerPage.getByRole('button', { name: 'Neues Ticket' }).click();
+  await ownerPage.goto('/#/topics?project=' + project.id);
+  await ownerPage.getByRole('button', { name: 'Aufgabe anlegen', exact: true }).click();
   const createDialog = ownerPage.getByRole('dialog');
   await expect(createDialog.getByLabel('Titel', { exact: true })).toBeVisible();
   await expect(createDialog.getByText(/Workflows?|Labels?/i)).toHaveCount(0);

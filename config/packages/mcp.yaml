@@ -3,7 +3,7 @@ mcp:
     falkenwarte:
       name: Falkenwarte
       version: '%falkenwarte.app_version%'
-      description: Ticket operations for Falkenwarte projects
+      description: Task operations for Falkenwarte projects
       transports:
         http: true
         stdio: false

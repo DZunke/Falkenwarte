@@ -8,6 +8,7 @@ use App\Shared\Application\Actor;
 use App\Shared\Application\OperationHandler;
 use App\Shared\Application\Store;
 use App\Shared\Domain\Problem;
+use App\WorkManagement\Application\TopicReadPort;
 
 final readonly class MetricsHandler implements OperationHandler
 {
@@ -15,7 +16,7 @@ final readonly class MetricsHandler implements OperationHandler
 
     private const PROBLEM_RUN_STATES = ['waiting_input', 'auth_blocked', 'failed', 'abandoned'];
 
-    public function __construct(private Store $store)
+    public function __construct(private Store $store, private TopicReadPort $topics)
     {
     }
 
@@ -37,7 +38,6 @@ final readonly class MetricsHandler implements OperationHandler
 
         foreach ($projects as $project) {
             $projectId = (string) $project['id'];
-            $tasks = $this->store->all('tasks', $projectId);
             $runs = $this->store->all('runs', $projectId);
             $activeForProject = 0;
             $completedForProject = 0;
@@ -69,7 +69,7 @@ final readonly class MetricsHandler implements OperationHandler
                 'slug' => (string) ($project['slug'] ?? $this->slug((string) ($project['name'] ?? 'projekt'))),
                 'icon_key' => (string) ($project['icon_key'] ?? $project['icon'] ?? 'folder'),
                 'color' => (string) ($project['color'] ?? '#7C97B6'),
-                'open_tasks' => count(array_filter($tasks, static fn (array $task): bool => !in_array($task['status_category'] ?? null, ['done', 'cancelled'], true))),
+                'open_tasks' => $this->topics->openCount($projectId),
                 'active_runs' => $activeForProject,
                 'completed_runs' => $completedForProject,
                 'problem_runs' => $problemsForProject,
@@ -120,9 +120,7 @@ final readonly class MetricsHandler implements OperationHandler
     private function runSummary(array $run, string $projectId, ?array $report, bool $hasProblem): array
     {
         $topicId = $run['topic_id'] ?? null;
-        $subject = $topicId
-            ? $this->store->find('topics', $topicId)
-            : $this->store->find('tasks', $run['task_id']);
+        $subject = $this->store->find('topics', $topicId);
         $profileId = $run['snapshot']['agent_profile_id'] ?? $run['agent_profile_id'] ?? null;
         $profile = null === $profileId ? null : $this->store->find('agent_profiles', $profileId);
         $problem = $hasProblem ? trim((string) ($run['status_reason'] ?? $report['summary'] ?? '')) : '';
@@ -139,9 +137,7 @@ final readonly class MetricsHandler implements OperationHandler
         return [
             'id' => (string) $run['id'],
             'project_id' => $projectId,
-            'task_id' => $run['task_id'] ?? null,
             'topic_id' => $topicId,
-            'task_key' => (string) ($subject['key'] ?? ''),
             'title' => (string) ($subject['title'] ?? 'Aufgabe'),
             'agent_profile_name' => (string) ($profile['name'] ?? $run['agent_profile_name'] ?? 'Agent'),
             'state' => (string) ($run['state'] ?? 'unknown'),

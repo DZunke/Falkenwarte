@@ -12,7 +12,7 @@
   "scenarios": [
     {
       "id": "E01",
-      "name": "Manueller Ticketablauf mit Board und Historie",
+      "name": "Aufgabenbaum, Voraussetzungen und Historie",
       "acceptance_ids": [
         "A01",
         "A04",
@@ -24,9 +24,9 @@
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Owner legt Projekt, Board und Ticket an und bearbeitet Status, Kriterien und Historie.",
-        "Ticketanlage und Statuswechsel starten keine Agenten.",
-        "Gleichzeitige Änderungen melden einen Konflikt."
+        "Der Eigentümer ordnet unabhängig erfasste Aufgaben in einem Projekt ein.",
+        "Ein Zweig erbt seine Voraussetzungen und schließt mit dem letzten Blatt.",
+        "Konkurrierende oder zyklische Änderungen bleiben atomar. Projektmetadaten lassen sich mit Begründung wiederherstellen."
       ]
     },
     {
@@ -39,8 +39,8 @@
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Owner legt in Projekt B ein Ticket und Link-Collections an.",
-        "Ein technischer Principal mit Zugriff auf Projekt A kann Ticket, Links, Historie und Live-Events aus B weder lesen noch verändern.",
+        "Owner legt in Projekt B eine Aufgabe und Link-Collections an.",
+        "Ein technischer Principal mit Zugriff auf Projekt A kann Aufgabe, Links, Historie und Live-Events aus B weder lesen noch verändern.",
         "Der Owner liest dieselben Daten in B und widerruft das technische Token."
       ]
     },
@@ -61,7 +61,7 @@
       "expected_flow": [
         "Owner autorisiert die T3-Verbindung, bindet ein Projekt und weist ein verfügbares Ausführungsziel einer Agentrolle zu.",
         "Erst der ausdrückliche Owner-Start legt einen T3-Thread an.",
-        "Der Agent liest Ticket und Berichtswerkzeuge über Falkenwarte-MCP und meldet das Ergebnis.",
+        "Der Agent liest Aufgabe und Berichtswerkzeuge über Falkenwarte-MCP und meldet das Ergebnis.",
         "Eine Agentenrückfrage wird durch eine ausdrückliche Owner-Antwort im selben Lauf fortgesetzt; T3-Berechtigungsfreigaben bleiben in T3."
       ]
     },
@@ -156,22 +156,19 @@
       ],
       "expected_flow": [
         "Ein verzögerter Auftrag bleibt als ausstehend sichtbar.",
-        "Weder Ticketabschluss noch ein zweiter automatischer Start werden behauptet."
+        "Weder Aufgabeabschluss noch ein zweiter automatischer Start werden behauptet."
       ]
     },
     {
       "id": "E16",
-      "name": "Agentenbericht und menschliche Ticketabnahme",
+      "name": "Agentenbericht und ausstehende Meldung",
       "acceptance_ids": [
-        "A12",
-        "A28"
+        "A12"
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Der Agent meldet Ergebnis und Belege über MCP für einen konkreten Lauf.",
-        "Der Owner prüft Bericht und Belege und bestätigt Ticketkriterien getrennt.",
-        "Ein beendeter T3-Lauf ohne aktuellen Bericht bleibt in Prüfung, bis der Owner ihn mit Begründung ausdrücklich aufgibt; es startet kein Folgelauf.",
-        "Agentenstatus und menschlicher Ticketabschluss bleiben unterscheidbar."
+        "Agentenberichte gehören zum Auftrag, Versuch und eingefrorenen Stand.",
+        "Ein abgeschlossener T3-Versuch wartet auf seinen Bericht oder die ausdrückliche Entscheidung des Eigentümers."
       ]
     },
     {
@@ -209,7 +206,7 @@
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Offene Ticketzahlen entsprechen den gespeicherten Projektdaten.",
+        "Offene Aufgabezahlen entsprechen den gespeicherten Projektdaten.",
         "Aktive, abgeschlossene und problematische Läufe entsprechen dem gespeicherten Stand.",
         "Das Lesen der Übersicht startet keine T3-Ausführung."
       ]
@@ -226,7 +223,7 @@
         "run_pending"
       ],
       "expected_flow": [
-        "Ein Linux-Neustart erhält Ticket- und Run-Daten.",
+        "Ein Linux-Neustart erhält Aufgabe- und Run-Daten.",
         "Nach einer Wiederherstellung wird ungeklärte externe Arbeit abgeglichen und nicht automatisch erneut gestartet."
       ]
     },
@@ -240,7 +237,7 @@
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Gleichwertige erlaubte Ticket- und Linkänderungen über JSON und MCP erzeugen dieselbe Version und Historie.",
+        "Gleichwertige erlaubte Aufgabe- und Linkänderungen über JSON und MCP erzeugen dieselbe Version und Historie.",
         "Ein technischer Principal kann keine fremde Projektreichweite angeben."
       ]
     },
@@ -252,22 +249,20 @@
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Ticketanlage durch Owner oder Agent, Statuswechsel und Agentenbericht erzeugen keinen T3-Launch.",
-        "Ein Agent kann ein Ticket weder direkt im Done-Status anlegen noch mit tasks_move abschließen.",
-        "Der Owner startet einen einzelnen Lauf ausdrücklich mit einer zugewiesenen und startbereiten Agentrolle.",
-        "Der Abschluss des Einzelauftrags startet keinen Folgelauf."
+        "Der Agent erfasst eine Aufgabe per MCP und kann ihren Fortschritt erst nach der menschlichen Freigabe melden.",
+        "Planen und Abhaken lösen keinen T3-Start aus."
       ]
     },
     {
       "id": "E27",
-      "name": "Entfernte Workflow- und Labeloberflächen",
+      "name": "Entfernte Board-, Ticket-, Workflow- und Labeloberflächen",
       "acceptance_ids": [
         "A35"
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Browsernavigation und Ticketformulare bieten weder Workflows noch Labels an.",
-        "JSON-Routen und MCP-Werkzeuge für Workflows und Labels sind nicht verfügbar."
+        "Die Aufgabenliste bietet den Einstieg in die Arbeitsplanung.",
+        "Die abgelösten Oberflächen, Endpunkte und Werkzeuge fehlen im Produkt."
       ]
     },
     {
@@ -285,7 +280,7 @@
     },
     {
       "id": "E29",
-      "name": "Themen schnell erfassen, filtern und projektbezogen lesen",
+      "name": "Aufgaben schnell erfassen, filtern und projektbezogen lesen",
       "acceptance_ids": [
         "A36"
       ],
@@ -305,16 +300,16 @@
       ],
       "fault_ids": [],
       "expected_flow": [
-        "Agenten und Eigentümer ergänzen oder überarbeiten Themen, Meilensteine und Tasks.",
+        "Agenten und Eigentümer ergänzen oder überarbeiten Themen, Aufgaben und Unteraufgaben.",
         "Eine Planänderung mit veralteter Themenversion wird per MCP und HTTP mit 412 abgewiesen; der neuere Planstand bleibt lesbar.",
-        "Die Freigabe eines Meilensteins umfasst seine Tasks; Einzelfreigaben betreffen jeweils nur den gewählten Task.",
-        "Wenn alle Tasks aktuell freigegeben sind, ist auch der Meilenstein freigegeben.",
-        "Eine Inhaltsänderung entzieht die betroffene Freigabe und aktualisiert die Ableitung des Meilensteins."
+        "Die Freigabe eines Zweigs umfasst seine Tasks; Einzelfreigaben betreffen jeweils nur den gewählten Task.",
+        "Wenn alle Tasks aktuell freigegeben sind, ist auch der Zweig freigegeben.",
+        "Eine Inhaltsänderung entzieht die betroffene Freigabe und aktualisiert die Ableitung des Zweigs."
       ]
     },
     {
       "id": "E31",
-      "name": "Themen und freigegebene Aufgaben ausdrücklich an T3 übergeben",
+      "name": "Aufgaben und freigegebene Aufgaben ausdrücklich an T3 übergeben",
       "acceptance_ids": [
         "A38"
       ],
@@ -344,7 +339,7 @@
     },
     {
       "id": "E33",
-      "name": "Themenartwechsel schützt bereits ausgearbeitete Abschnitte",
+      "name": "Aufgabenartwechsel schützt bereits ausgearbeitete Abschnitte",
       "acceptance_ids": [
         "A40"
       ],

@@ -141,7 +141,7 @@
     },
     {
       "id": "R08",
-      "requirement": "Flexible Boards mit gemeinsamen Tickets und konsistentem WIP",
+      "requirement": "Rekursive Aufgaben mit Baum, Fortschritt und zyklusfreien Voraussetzungen",
       "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A01",
@@ -158,7 +158,7 @@
     },
     {
       "id": "R09",
-      "requirement": "Falkenwarte-MCP für Tickets, Link-Collections und Agentenberichte",
+      "requirement": "Projektbezogener MCP-Zugang zu Aufgaben, Quellen und Agentenberichten",
       "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A02",
@@ -198,7 +198,7 @@
     },
     {
       "id": "R11",
-      "requirement": "Projektübersicht mit nachvollziehbaren Ticket- und Run-Ständen",
+      "requirement": "Projektübersicht mit offenen Blattaufgaben und Run-Zuständen",
       "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A16"
@@ -426,7 +426,7 @@
     },
     {
       "id": "R29",
-      "requirement": "Link-Collections für Ticketquellen und Ergebnisse",
+      "requirement": "Link-Collections für Quellen und Arbeitsergebnisse",
       "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A02",
@@ -579,7 +579,7 @@
     },
     {
       "id": "R39",
-      "requirement": "Themen schnell erfassen, gemeinsam als freizugebende Pläne bearbeiten und explizit an Agenten übergeben",
+      "requirement": "Aufgaben erfassen, gemeinsam ausarbeiten, beliebige Zweige freigeben und ausdrücklich an Agenten übergeben",
       "specification": "Aktueller Produktumfang",
       "acceptance": [
         "A36",

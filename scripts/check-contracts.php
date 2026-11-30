@@ -239,10 +239,8 @@ foreach ($mcp['tools'] ?? [] as $tool) {
 
 $exampleSchemas = [
     'action-succeeded.json' => 'action-event.schema.json',
-    'ticket-created.json' => 'ticket-receipt.schema.json',
     'plugin-manifest.json' => 'plugin-manifest.schema.json',
     'task-link-collections.json' => 'task-links.schema.json',
-    'task-moved.json' => 'task-moved.schema.json',
     'ui-change.json' => 'ui-change.schema.json',
 ];
 

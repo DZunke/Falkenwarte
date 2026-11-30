@@ -7,7 +7,7 @@ Falkenwarte speichert Befehlsannahme, fachliche Änderung, Hintergrundauftrag un
 | Vertrag | Bedeutung | Ablage oder Beispiel |
 |---|---|---|
 | Operation / Kommando | Ein Akteur fordert eine lesende oder mutierende Anwendungshandlung an. | OpenAPI-`operationId`, `OperationHandler`, `commands`-Auftrag für Hintergrundarbeit. |
-| Domain-Ereignis | Ein Datensatz wurde lokal erstellt, geändert oder entfernt. | Umschlag `kind=domain` in `events`. Beispiele sind Ticketänderung und manuell gestarteter Run. |
+| Domain-Ereignis | Ein Datensatz wurde lokal erstellt, geändert oder entfernt. | Umschlag `kind=domain` in `events`. Beispiele sind Aufgabenänderung und manuell gestarteter Run. |
 | Action-Ereignis | Ein Anwendungsaufruf wurde angenommen, gestartet oder abgeschlossen. | `action.accepted`, `action.started`, `action.succeeded` und `action.failed`. |
 | UI-Änderungshinweis | Der Client soll die Ressource erneut laden. | `change_json` mit Ressourcentyp, ID, Projekt, Version und Änderung. |
 
@@ -17,7 +17,7 @@ Ein Auftragsdatensatz in `commands` ist kein Domain-Ereignis. Er veranlasst eine
 
 Das [Event-Envelope-Schema v1](../../contracts/schemas/event-envelope.schema.json) benennt Event-ID, Typ, Schema-Version, Zeitpunkt, Projekt, Akteur, Korrelations- und Action-ID, optionale Causation-ID, Aggregate-Referenz und Nutzdaten.
 
-`DbalStore::journal()` leitet die meisten `event_type`-Werte aus dem Journalnamen des Handlers ab. Punkte bleiben erhalten, CamelCase wird in Kleinbuchstaben mit Unterstrichen umgewandelt. Ein Aufgabenstatuswechsel erhält den festen Typ `work.task_moved` aus dem [Task-Moved-Schema v1](../../contracts/schemas/task-moved.schema.json).
+`DbalStore::journal()` leitet die meisten `event_type`-Werte aus dem Journalnamen des Handlers ab. Punkte bleiben erhalten, CamelCase wird in Kleinbuchstaben mit Unterstrichen umgewandelt.
 
 `DbalStore` setzt `correlation_id` und `action_id` auf dieselbe Action-ID. Der Store schreibt `causation_id` als `null`, sodass die Ereignisse keine Verursachungskette enthalten.
 
@@ -49,4 +49,4 @@ Das [UI-Change-Schema v1](../../contracts/schemas/ui-change.schema.json) ist dah
 
 ## Dashboard
 
-`MetricsHandler` bildet eine kompakte Übersicht aus zugänglichen Projekten, offenen Tickets und gespeicherten Runs. Er liest weder Journalereignisse für einen Metrik-Rebuild noch startet er Agentenaufträge.
+`MetricsHandler` bildet eine kompakte Übersicht aus zugänglichen Projekten, offenen Blattaufgaben und gespeicherten Runs. Er liest weder Journalereignisse für einen Metrik-Rebuild noch startet er Agentenaufträge.

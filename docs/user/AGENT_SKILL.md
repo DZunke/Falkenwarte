@@ -47,10 +47,10 @@ Die T3-Verbindung erlaubt Falkenwarte, einen Agenten zu starten. Für den Rückw
 
 1. Öffne **Einstellungen → Technische Principals**. Gib unter **Tokenname** einen für dich erkennbaren Namen ein, etwa „Entwickler für Projekt A“.
 2. Wähle unter **Projektzugriff** die Projekte, deren Themen der Agent lesen oder bearbeiten darf. **Alle Projekte** schließt jedes künftig angelegte Falkenwarte-Projekt ein. Die Projektfreigabe der Agentrolle und der Zugriff dieses Tokens lassen sich unabhängig einstellen.
-3. Wähle unter **Berechtigungen** die Aufgaben, die der Agent ausführen darf. Für eine reine Schnellerfassung genügt **Themen erfassen** (`topics.capture`); lass dafür die Projektwahl leer, wenn das Thema noch keinem Projekt zugeordnet ist. Dieser Token darf das erfasste Inbox-Thema danach nicht auflisten oder lesen.
+3. Wähle unter **Berechtigungen** die Aufgaben, die der Agent ausführen darf. Für eine reine Schnellerfassung genügt **Aufgaben erfassen** (`topics.capture`); lass dafür die Projektwahl leer, wenn das Thema noch keinem Projekt zugeordnet ist. Dieser Token darf das erfasste Inbox-Thema danach nicht auflisten oder lesen.
 4. Klicke auf **Token ausstellen**. Erst jetzt erzeugt Falkenwarte den geheimen Wert und zeigt ihn einmal an. Kopiere ihn in deinen Passwortmanager und verwende ihn für die unten beschriebene Providerkonfiguration.
 
-Für eine Themenausarbeitung braucht der Agent **Themen lesen** (`topics.read`), **Themen und Pläne bearbeiten** (`topics.write`), **Aufträge lesen** (`runs.read`) und **Ergebnismeldungen senden** (`runs.report`). Wähle dafür die passenden Projektfreigaben. Soll der Agent ein Thema unabhängig von einem Run erfassen, braucht er zusätzlich **Themen erfassen** (`topics.capture`).
+Für eine Ausarbeitung braucht der Agent **Aufgaben lesen** (`topics.read`), **Aufgaben bearbeiten** (`topics.write`), **Aufträge lesen** (`runs.read`) und **Ergebnismeldungen senden** (`runs.report`). Wähle dafür die passenden Projektfreigaben. Soll der Agent ein Thema unabhängig von einem Run erfassen, braucht er zusätzlich **Aufgaben erfassen** (`topics.capture`).
 
 **Alle Projekte** umfasst nur Themen, die einem vorhandenen oder künftigen Projekt zugeordnet sind. Ein Thema ohne Projekt bleibt owner-only und wird von keinem technischen Token gelistet oder gelesen.
 
@@ -126,10 +126,10 @@ Bei einer privaten Zertifizierungsstelle benötigt der Provider ihr öffentliche
 
 ## Verbindung im Zielprojekt prüfen
 
-Öffne in Falkenwarte **Themen** und wähle im Projektfilter das Projekt, in dem der Agent arbeiten soll. Kopiere die Projekt-ID aus der Themenadresse hinter `project=`. Ersetze in diesem Text `<Projekt-ID>` durch die kopierte ID und sende ihn im neuen T3-Thread mit der Providerinstanz deiner Agentrolle.
+Öffne in Falkenwarte **Aufgaben** und wähle im Projektfilter das Projekt, in dem der Agent arbeiten soll. Kopiere die Projekt-ID aus der Aufgabenadresse hinter `project=`. Ersetze in diesem Text `<Projekt-ID>` durch die kopierte ID und sende ihn im neuen T3-Thread mit der Providerinstanz deiner Agentrolle.
 
 > Rufe beim MCP-Server falkenwarte das Werkzeug `topics_list` mit `project_id <Projekt-ID>` und `limit 1` auf. Zeige mir das Ergebnis des Werkzeugaufrufs. Ändere nichts.
 
 Bei einem Projekt ohne offene Themen zeigt die Werkzeugantwort `isError: false` und `items: []`. Gibt es offene Themen, kann `items` ein Thema enthalten. Beide Antworten bestätigen, dass dieser Agent die Themen dieses Projekts lesen kann.
 
-Wenn der Server fehlt, prüfe die MCP-Konfiguration des gewählten Providers. Bei einem Zertifikatsfehler prüfe die CA im Providerprozess. Bei abgewiesenem Zugriff prüfe dort die Tokenvariable und in Falkenwarte die Gültigkeit, die Projektfreigabe und die Rechte **Themen lesen** sowie bei einer Ausarbeitung **Themen und Pläne bearbeiten**. Ein Token mit nur **Themen erfassen** kann keine Liste lesen. [MCP-Werkzeuge](../API.md#mcp-werkzeuge)
+Wenn der Server fehlt, prüfe die MCP-Konfiguration des gewählten Providers. Bei einem Zertifikatsfehler prüfe die CA im Providerprozess. Bei abgewiesenem Zugriff prüfe dort die Tokenvariable und in Falkenwarte die Gültigkeit, die Projektfreigabe und die Rechte **Aufgaben lesen** sowie bei einer Ausarbeitung **Aufgaben bearbeiten**. Ein Token mit nur **Aufgaben erfassen** kann keine Liste lesen. [MCP-Werkzeuge](../API.md#mcp-werkzeuge)

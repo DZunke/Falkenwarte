@@ -132,7 +132,7 @@ export default function PluginsView() {
           </div>
           {plugin.state === 'removed' && plugin.configuration_retained && <p className="text-sm text-muted-foreground">Die gespeicherte Pluginkonfiguration bleibt erhalten; der entfernte Code wird nicht geladen.</p>}
 
-          {plugin.id === 'falkenwarte.link-notes' && <p className="border-t pt-4 text-sm text-muted-foreground">Die Erweiterung speichert lokale Notizen zu Ticketlinks. URLs werden nicht abgerufen.</p>}
+          {plugin.id === 'falkenwarte.link-notes' && <p className="border-t pt-4 text-sm text-muted-foreground">Die Erweiterung speichert lokale Notizen zu Quellen einer Aufgabe. URLs werden nicht abgerufen.</p>}
         </CardContent></Card>}
       </section>
 

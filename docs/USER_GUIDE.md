@@ -1,37 +1,21 @@
 # Benutzerhandbuch
 
-Falkenwarte sammelt Themen, Projekte, Pläne und Agentenergebnisse. Du kannst Arbeit erst als Thema festhalten, die Planung mit Agents ausarbeiten und einzelne freigegebene Schritte manuell an T3 übergeben.
+Öffne **Aufgaben**, um deine offene Arbeit zu sehen. Auf der **Übersicht** kannst du einen Gedanken sofort erfassen und ein Projekt öffnen.
 
-## Erste Schritte
+## Die erste Aufgabe
 
-1. Melde dich mit dem Eigentümerpasswort an. Beim ersten Aufruf richtest du das Eigentümerkonto mit dem Einrichtungstoken ein.
-2. Öffne **Themen** oder **Übersicht**. Trage in **Neues Thema** einen Titel ein und klicke auf **Erfassen**; Details und Projekt kannst du gleich oder später ergänzen.
-3. Lege unter **Themenarten** eine Ausarbeitungsvorlage an, wenn du für wiederkehrende Aufgaben feste Analyseabschnitte oder Bildentwürfe brauchst.
-4. Öffne ein Thema, ergänze den Auftrag und starte **Ausarbeitung starten**, wenn ein Agent recherchieren und einen Plan vorschlagen soll.
-5. Prüfe die Planpunkte, ergänze bei Bedarf selbst Meilensteine oder Tasks und gib frei, was ein Agent bearbeiten darf. **Agent beauftragen** startet den nächsten Auftrag erst nach deiner Auswahl.
+Gib einen Titel ein und klicke auf **Erfassen**. Öffne den Titel, wenn du die Aufgabe bearbeiten, aufteilen oder mit einer anderen Aufgabe verbinden möchtest. Unter **Plan** findest du Unteraufgaben, Voraussetzungen und die Freigabe. [Aufgaben festhalten und ordnen](user/AUFGABEN.md)
 
-## T3 und Agenten verbinden
+## Mit Projekten arbeiten
 
-Unter **Agents & T3** verbindest du Falkenwarte mit deiner T3-Instanz. Unter **Agentrollen** legst du Agenten mit einer Providerinstanz und einem Modell an. Jede Agentrolle kann nur für die erlaubten Projekte gestartet werden.
+Im **Eingang** sammelst du lose Gedanken. Ein Projekt gibt seinen Aufgaben einen gemeinsamen Kontext und regelt den Zugang für Agenten. [Projekte einrichten](user/PROJEKTE.md)
 
-Ein Agent benötigt zusätzlich einen eigenen Falkenwarte-MCP-Zugang, um Themen im erlaubten Projekt zu lesen, den Plan auszuarbeiten und sein Ergebnis zurückzumelden. Richte dafür Token, Projekt-Skill und MCP-Server im T3-Projekt ein. [Erste Themenausarbeitung mit T3](user/FIRST_AGENT_TASK.md) · [Themen festhalten und ausarbeiten](user/THEMEN.md) · [Agent-Skill und MCP einrichten](user/AGENT_SKILL.md)
+## Einen Agenten einrichten
 
-## Projekte und Boards
-
-Ein Projekt ist der Arbeitskontext für Themen und kann mit einem T3-Projekt verbunden sein. Das Board bleibt als zusätzliche Ansicht für bestehende Tickets verfügbar. [Projekte, Boards und Tickets](user/PROJECTS_AND_TICKETS.md)
-
-Die Arbeitsübersicht **Themen** zeigt standardmäßig offene Arbeit über Projekte hinweg. Suche und Filter gelten für Themen sowie ihre Meilensteine und Tasks. Unter **Ohne Projekt** findest du Ideen, die du noch keinem Arbeitskontext zugeordnet hast. Die separate **Übersicht** zeigt Projekt- und T3-Statistiken sowie eine Schnellerfassung.
+Verbinde dein Projekt mit T3, wähle eine Agentrolle und richte den Falkenwarte-MCP-Zugang im Zielprojekt ein. Danach kannst du in einer Aufgabe selbst eine Ausarbeitung oder die Umsetzung starten. [Von der T3-Einrichtung zur ersten Aufgabe](user/FIRST_AGENT_TASK.md) · [Agent-Skill installieren](user/AGENT_SKILL.md)
 
 ## Navigation
 
-Die Hauptnavigation enthält **Themen**, **Übersicht**, **Themenarten**, **Projekte**, **Agents & T3**, **Agentrollen** und **Erweiterungen**. **Einstellungen** und **Dokumentation** stehen am unteren Rand.
+Mit **Ctrl+K** oder **⌘K** suchst du nach Projekten und Aufgaben. Auf kleinen Bildschirmen öffnet die Menüschaltfläche oben links die Navigation. Über **Dokumentation** erreichst du dieses Handbuch direkt in Falkenwarte.
 
-Mit **Ctrl+K** oder **⌘K** öffnest du die Volltextsuche über Themen, Meilensteine, Tasks, Projekte und Tickets. Die Themenübersicht hat zusätzlich Filter für Zustand, Projekt und Themenart.
-
-## Wenn etwas nicht klappt
-
-Öffne bei einem Fehler den angezeigten Hinweis und lade den aktuellen Stand neu, bevor du eine Änderung wiederholst. Bei einem Versionskonflikt zeigt Falkenwarte den neueren Stand und behält den eigenen Entwurf soweit möglich. Vergleiche beide Fassungen, bevor du speicherst.
-
-Wenn T3 nicht erreichbar ist, prüfe unter **Agents & T3** den Verbindungsstatus und das Ergebnis der Verbindungsprüfung. Wenn ein Agent ein Thema nicht lesen kann, prüfe den MCP-Servereintrag im Zielprojekt, die Tokenfreigabe und den Zugriff auf das betreffende Projekt.
-
-Wenn die Oberfläche nicht geladen werden kann, wähle **Erneut versuchen** oder **Erneut laden**. Bleibt Falkenwarte nicht erreichbar, prüfe die [Anleitung zur Statusprüfung](OPERATIONS.md#status-prüfen) oder bitte den Betreiber um Hilfe.
+Wenn die App nach dem Neuladen keine Verbindung bekommt, prüfe den Dienst. [Anleitung zur Statusprüfung](OPERATIONS.md#status-prüfen)

@@ -4,14 +4,14 @@ Falkenwarte nutzt das Symfony MCP Bundle für den MCP-Server, den Agents aufrufe
 
 | Richtung | Symfony-Komponenten | Aufgabe |
 |---|---|---|
-| Agent → Falkenwarte | MCP Bundle als Streamable-HTTP-Server auf `/mcp` und das MCP-PHP-SDK | Berechtigungen prüfen, passende Themen-, Plan-, Bild-, Ticket- und Ergebniswerkzeuge bereitstellen und Application-Handler aufrufen |
+| Agent → Falkenwarte | MCP Bundle als Streamable-HTTP-Server auf `/mcp` und das MCP-PHP-SDK | Berechtigungen prüfen, passende Aufgaben-, Bild- und Ergebniswerkzeuge bereitstellen und Application-Handler aufrufen |
 | Falkenwarte → T3 | MCP Bundle `TransportFactory` und `ServerConnection` | Gespeicherte Verbindung und OAuth-Zugang verwenden, Providerlisten abfragen, Agentenauftrag starten und Threadstatus beobachten |
 
 ## Eingehendes MCP
 
-Das MCP Bundle stellt die Paketkonfiguration bereit. Der Loader erstellt Werkzeugbeschreibungen aus dem aktuellen Vertrag und dem Zugriff des technischen Principals. Ein Agent kann im freigegebenen Projekt Themen und Themenarten lesen, Themen erfassen, Analyseabschnitte, Planpunkte und Rückmeldungen bearbeiten, Bilder anhängen sowie Tickets und Agentenergebnisse verwalten.
+Das MCP Bundle stellt die Paketkonfiguration bereit. Der Loader erstellt Werkzeugbeschreibungen aus dem aktuellen Vertrag und dem Zugriff des technischen Principals. Ein Agent kann im freigegebenen Projekt Aufgaben und Aufgabentypen lesen, Aufgaben erfassen, Analyseabschnitte, Planpunkte und Rückmeldungen bearbeiten, Bilder anhängen und Ergebnisberichte abgeben.
 
-Der MCP-Vertrag stellt keinen Planfreigabe-, Bildfreigabe- oder Run-Start für Agenten bereit. Nur der Eigentümer kann einen Themenlauf oder Ticketauftrag starten und Plan- oder Bildfassungen freigeben. Eine Themenausarbeitung kann den Plan ergänzen, führt aber keine Umsetzung automatisch aus.
+Der MCP-Vertrag stellt keinen Planfreigabe-, Bildfreigabe- oder Run-Start für Agenten bereit. Nur der Eigentümer kann einen Agentenauftrag starten und Plan- oder Bildfassungen freigeben. Eine Ausarbeitung kann den Plan ergänzen, führt aber keine Umsetzung automatisch aus.
 
 Jedes Werkzeug führt über denselben Gateway und Application-Handler wie der HTTP-Zugriff. So gelten die Projektberechtigungen und fachlichen Regeln unabhängig vom Transport. [MCP-Konfiguration](../config/packages/mcp.yaml) · [Werkzeugkatalog](../src/Presentation/McpToolCatalogLoader.php) · [Öffentliche Verträge](API.md)
 
