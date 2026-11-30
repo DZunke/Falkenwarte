@@ -268,12 +268,11 @@ export default function TopicsView({
         <div className="grid min-w-0 gap-2">
           {topics.map((topic) => (
             <TopicCard
-              key={topic.id}
+              key={JSON.stringify([topic.id, debouncedSearch, stateFilter, typeFilter])}
               topic={topic}
               projects={projects}
               types={types}
-              stateFilter={stateFilter}
-              search={debouncedSearch}
+              expandMatches={Boolean(debouncedSearch) || stateFilter === 'done' || typeFilter !== allValue}
               onOpen={openTopic}
             />
           ))}
@@ -313,15 +312,13 @@ function TopicCard({
   topic,
   projects,
   types,
-  stateFilter,
-  search,
+  expandMatches,
   onOpen,
 }: {
   topic: TopicSummary
   projects: Project[]
   types: TopicType[]
-  stateFilter: string
-  search: string
+  expandMatches: boolean
   onOpen: (id: string) => void
 }) {
   const root = topic.plan.self
@@ -336,9 +333,7 @@ function TopicCard({
         parent={null}
         onOpen={onOpen}
         matches={topic.matched_ids}
-        expandMatches={
-          Boolean(search) || stateFilter === 'done' || topic.matched_ids.length < topic.plan.nodes.length + 1
-        }
+        expandMatches={expandMatches}
       />
     </article>
   )

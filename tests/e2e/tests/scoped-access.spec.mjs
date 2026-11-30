@@ -23,12 +23,12 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
 
   const projectA = await ownerApi.createProject({ name: 'A02 Principal Projekt A', color: '#B8914C' });
   const projectB = await ownerApi.createProject({ name: 'A02 Principal Projekt B', color: '#7C97B6' });
-  const taskA = await ownerApi.createTask(projectA.id, { title: 'A02 erlaubtes Ticket A' });
+  const taskA = await ownerApi.createTask(projectA.id, { title: 'A02 erlaubte Aufgabe A' });
   const cursorState = await ownerApi.get('/live/config');
   expect(cursorState.response.status(), JSON.stringify(cursorState.data)).toBe(200);
   const taskB = await ownerApi.createTask(projectB.id, {
-    title: 'A02 fremdes Ticket B',
-    description: 'Ein manuell angelegtes Ticket im nicht freigegebenen Projekt.',
+    title: 'A02 fremde Aufgabe B',
+    description: 'Eine manuell angelegte Aufgabe im nicht freigegebenen Projekt.',
   });
   const agentA = await createAgent(ownerApi, baseURL, projectA.id);
 
@@ -135,7 +135,7 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
 
     const ownerTask = await ownerApi.get(`/topics/${taskB.id}`);
     expect(ownerTask.response.status()).toBe(200);
-    expect(ownerTask.data.topic.title).toBe('A02 fremdes Ticket B');
+    expect(ownerTask.data.topic.title).toBe('A02 fremde Aufgabe B');
     expect(ownerTask.data.topic.version).toBe(ownerTaskAfterCollection.data.topic.version);
     const ownerLinks = await ownerApi.get(`/tasks/${taskB.id}/link-collections`);
     expect(ownerLinks.response.status()).toBe(200);
@@ -171,12 +171,13 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
     expect(revokedMcp.response.status()).toBe(401);
 
     await ownerPage.goto(`/#/topics?project=${projectB.id}`);
-      await expect(ownerPage.getByRole('heading', { name: projectB.name })).toBeVisible();
-    await expect(ownerPage.getByText('A02 fremdes Ticket B', { exact: true })).toBeVisible();
+    await expect(ownerPage.getByRole('heading', { name: 'Aufgaben', exact: true })).toBeVisible();
+    await expect(ownerPage.getByRole('combobox', { name: 'Projekt filtern' })).toHaveText(projectB.name);
+    await expect(ownerPage.getByText('A02 fremde Aufgabe B', { exact: true })).toBeVisible();
 
     recordEvidence(
-      'Ein auf Projekt A beschränktes Agententoken kann Tickets, Links, History und Live-Ereignisse aus Projekt B weder über JSON noch MCP lesen oder verändern. Der Eigentümer behält den projektübergreifenden Zugriff und kann das Token widerrufen.',
-      `Agent A konnte Ticket ${taskB.id} und seine Link-Collections weder über JSON noch MCP lesen oder ändern. Task-, History- und Live-Listen gaben Projekt B nicht aus; direkte Abfragen zu B wurden abgewiesen. Der Eigentümer las Ticket, Links und History, sah B im Browserboard und las die Live-Ereignisse. Nach Widerruf des Tokens ${agentA.issued.metadata.id} lieferten JSON und MCP HTTP 401.`,
+      'Ein auf Projekt A beschränktes Agententoken kann Aufgaben, Links, History und Live-Ereignisse aus Projekt B weder über JSON noch MCP lesen oder verändern. Der Eigentümer behält den projektübergreifenden Zugriff und kann das Token widerrufen.',
+      `Agent A konnte Aufgabe ${taskB.id} und ihre Link-Collections weder über JSON noch MCP lesen oder ändern. Task-, History- und Live-Listen gaben Projekt B nicht aus; direkte Abfragen zu B wurden abgewiesen. Der Eigentümer las Aufgabe, Links und History, sah B in der gefilterten Aufgabenliste und las die Live-Ereignisse. Nach Widerruf des Tokens ${agentA.issued.metadata.id} lieferten JSON und MCP HTTP 401.`,
     );
   } finally {
     await agentA.close();

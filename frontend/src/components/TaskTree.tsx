@@ -42,7 +42,7 @@ export function TaskTree({
       ?.filter((node) => visible.has(node.id))
       .map((node) => {
         const branches = children.get(node.id)?.some((child) => visible.has(child.id))
-        const expanded = expandMatches || (expansion[node.id] ?? depth === 0)
+        const expanded = expansion[node.id] ?? (expandMatches || depth === 0)
         const Icon =
           node.progress === 'done'
             ? CheckCircle2

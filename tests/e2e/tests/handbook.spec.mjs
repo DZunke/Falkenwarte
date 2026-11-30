@@ -112,7 +112,7 @@ test('A23 A32 handbook navigation, repository links and anchors work in the stat
   await ownerPage.goto('/#/docs/user/FIRST_AGENT_TASK.md');
   const firstTaskGuide = ownerPage.locator('main article');
   await expect(firstTaskGuide.getByRole('heading', { level: 1, name: 'Von der T3-Einrichtung zur ersten Aufgabe' })).toBeVisible();
-  await expect(firstTaskGuide).toContainText('die Auswahl startet noch keinen Auftrag.');
+  await expect(firstTaskGuide).toContainText('Klicke auf Auftrag starten.');
   await expect(firstTaskGuide).toContainText('Die Ausarbeitung starten');
   await expect(firstTaskGuide).not.toContainText(/Workflowverwaltung|Labelverwaltung|automatisch starten/i);
 

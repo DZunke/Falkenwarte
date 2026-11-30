@@ -29,9 +29,9 @@ Unter **Ausführungsziel in T3** kannst du den **T3-Projektstandard** oder eine 
 
 ## 5. Einen MCP-Zugang für den Agenten ausstellen
 
-Öffne **Einstellungen → Technische Principals**. Vergib einen Namen und erlaube den Zugriff auf das Projekt, in dem die Themen liegen. **Alle Projekte** umfasst auch künftig angelegte Projekte. Die Projektfreigabe des Tokens und die Projektfreigabe der Agentrolle müssen unabhängig voneinander passen.
+Öffne **Einstellungen → Technische Principals**. Vergib einen Namen und erlaube den Zugriff auf das Projekt, in dem die Aufgaben liegen. **Alle Projekte** umfasst auch künftig angelegte Projekte. Die Projektfreigabe des Tokens und die Projektfreigabe der Agentrolle müssen unabhängig voneinander passen.
 
-Für eine Ausarbeitung wähle **Aufgaben lesen**, **Aufgaben bearbeiten**, **Aufträge lesen** und **Ergebnismeldungen senden**. Ergänze **Aufgaben erfassen**, wenn der Agent auch neue Gedanken über MCP speichern soll. Für ein Token, das nur ungebundene Gedanken erfasst, genügt **Aufgaben erfassen** bei leerer Projektwahl; dieser Zugang kann sein Inbox-Thema danach nicht selbst lesen.
+Für eine Ausarbeitung wähle **Aufgaben lesen**, **Aufgaben bearbeiten**, **Aufträge lesen** und **Ergebnismeldungen senden**. Ergänze **Aufgaben erfassen**, wenn der Agent auch neue Gedanken über MCP speichern soll. Für ein Token, das nur ungebundene Gedanken erfasst, genügt **Aufgaben erfassen** bei leerer Projektwahl. Nur du kannst diese Aufgabe später lesen und einem Projekt zuordnen.
 
 Klicke auf **Token ausstellen**, kopiere den geheimen Wert in deinen Passwortmanager und verwende ihn in der Providerumgebung. Die Planfreigabe und der Start eines T3-Auftrags bleiben Handlungen im Falkenwarte-Frontend.
 
@@ -53,13 +53,13 @@ Für Pi oder Claude Code verwende deren MCP-Konfigurationsdatei und Skill-Pfad. 
 
 ## 7. Den MCP-Zugang lesend prüfen
 
-Öffne in Falkenwarte **Aufgaben**, wähle das Projekt im Filter und kopiere aus der Adresse den Wert nach `project=`. Starte in T3 im Zielprojekt einen neuen Thread mit der Providerinstanz deiner Agentrolle und sende diese Nachricht mit deiner Projekt-ID:
+Klicke unter **Projekte** bei deinem Projekt auf **Aufgaben öffnen**. Kopiere in seiner Aufgabenliste den Wert nach `project=` aus der Adresse. Starte in T3 im Zielprojekt einen neuen Thread mit der Providerinstanz deiner Agentrolle und sende diese Nachricht mit deiner Projekt-ID:
 
 ```text
 Rufe beim MCP-Server falkenwarte das Werkzeug topics_list mit project_id <Projekt-ID> und limit 1 auf. Zeige mir das Ergebnis des Werkzeugaufrufs. Ändere nichts.
 ```
 
-`isError: false` bestätigt, dass der Agent Falkenwarte erreicht und das Projekt lesen kann. Wenn noch keine offenen Themen existieren, steht in `items` eine leere Liste. Bei abgewiesenem Zugriff prüfe Token, Projektfreigabe und das Recht **Aufgaben lesen**. [Verbindungsprüfung für den Agenten](AGENT_SKILL.md#verbindung-im-zielprojekt-prüfen)
+`isError: false` bestätigt, dass der Agent Falkenwarte erreicht und das Projekt lesen kann. Wenn noch keine offenen Aufgaben existieren, steht in `items` eine leere Liste. Bei abgewiesenem Zugriff prüfe Token, Projektfreigabe und das Recht **Aufgaben lesen**. [Verbindungsprüfung für den Agenten](AGENT_SKILL.md#verbindung-im-zielprojekt-prüfen)
 
 ## 8. Die erste Aufgabe anlegen
 

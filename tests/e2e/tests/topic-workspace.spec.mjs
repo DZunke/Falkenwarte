@@ -928,34 +928,45 @@ test('E33/A40 switching a topic type cannot discard an authored analysis section
   }
 });
 
-test('E31/A38 a manually dispatched branch includes all depths and allows ready work in dependency order', async ({ownerApi,ownerPage,baseURL,qaMocks}) => {
+test('E31/A38 a manually dispatched branch includes all depths and allows ready work in dependency order', async ({
+  ownerApi, ownerPage, baseURL, qaMocks,
+}) => {
   test.setTimeout(90_000);
-  const {project, profile} = await configureTopicT3(ownerApi,ownerPage,baseURL,qaMocks,'Zweigübergabe');
-  const root = await createTopic(ownerApi,{project_id:project.id,title:'Rubrik veröffentlichen'});
-  const outside = await createTopic(ownerApi,{project_id:project.id,title:'Quellenfreigabe'});
-  let detail = await addNodeAsOwner(ownerApi,root.id,{title:'Illustration wählen'});
+  const { project, profile } = await configureTopicT3(ownerApi, ownerPage, baseURL, qaMocks, 'Zweigübergabe');
+  const root = await createTopic(ownerApi, { project_id: project.id, title: 'Rubrik veröffentlichen' });
+  const outside = await createTopic(ownerApi, { project_id: project.id, title: 'Quellenfreigabe' });
+  let detail = await addNodeAsOwner(ownerApi, root.id, { title: 'Illustration wählen' });
   const first = detail.plan.nodes[0];
-  detail = await addNodeAsOwner(ownerApi,root.id,{title:'Seite ausgeben'});
-  const page = detail.plan.nodes.find(node=>node.title==='Seite ausgeben');
-  detail = await addNodeAsOwner(ownerApi,root.id,{parent_id:page.id,title:'Druck prüfen',depends_on:[first.id,outside.id]});
-  const last = detail.plan.nodes.find(node=>node.title==='Druck prüfen');
-  let approved = await ownerApi.approveTask(detail);
-  const denied = await ownerApi.startTask(approved,profile.id);
+  detail = await addNodeAsOwner(ownerApi, root.id, { title: 'Seite ausgeben' });
+  const page = detail.plan.nodes.find((node) => node.title === 'Seite ausgeben');
+  detail = await addNodeAsOwner(ownerApi, root.id, {
+    parent_id: page.id, title: 'Druck prüfen', depends_on: [first.id, outside.id],
+  });
+  const last = detail.plan.nodes.find((node) => node.title === 'Druck prüfen');
+
+  const approved = await ownerApi.approveTask(detail);
+  const denied = await ownerApi.startTask(approved, profile.id);
   expect(denied.response.status()).toBe(409);
-  expect(denied.data).toMatchObject({code:'task_blocked',blocked_by:[outside.id]});
+  expect(denied.data).toMatchObject({ code: 'task_blocked', blocked_by: [outside.id] });
   expect((await qaMocks.t3Journal()).accepted_launches).toEqual([]);
-  await updateNodeAsOwner(ownerApi,outside.id,outside.plan.self,{progress:'done'});
-  approved = await ownerApi.getTask(root.id);
+
+  await updateNodeAsOwner(ownerApi, outside.id, outside.plan.self, { progress: 'done' });
   await qaMocks.setT3Scenario('run_pending');
-  const started = await ownerApi.startTask(approved,profile.id);
-  expect(started.response.status(),JSON.stringify(started.data)).toBe(202);
-  const run = await readUntil(ownerApi,'/runs/'+started.data.run_id,current=>current.state==='running','T3 übernimmt den freigegebenen Zweig.');
-  expect(run.snapshot.scope_nodes.map(node=>node.id)).toEqual([root.id,first.id,page.id,last.id]);
-  expect(run.snapshot.scope_nodes.at(-1)).toMatchObject({depends_on:[first.id,outside.id],blocked_by:[first.id]});
+  const started = await ownerApi.startTask(await ownerApi.getTask(root.id), profile.id);
+  expect(started.response.status(), JSON.stringify(started.data)).toBe(202);
+  const run = await readUntil(ownerApi, '/runs/' + started.data.run_id,
+    (current) => current.state === 'running', 'T3 übernimmt den freigegebenen Zweig.');
+  expect(run.snapshot.scope_nodes.map((node) => node.id)).toEqual([root.id, first.id, page.id, last.id]);
+  expect(run.snapshot.scope_nodes.at(-1)).toMatchObject({
+    depends_on: [first.id, outside.id], blocked_by: [first.id],
+  });
   const journal = await qaMocks.t3Journal();
   expect(journal.accepted_launches).toHaveLength(1);
   expect(journal.accepted_launches[0].payload.message).toContain(last.title);
   expect(journal.accepted_launches[0].payload.message).toContain(first.id);
-  recordEvidence('Eine offene externe Voraussetzung sperrt den ganzen Auftrag, interne Reihenfolge bleibt Teil der Übergabe.',
-    'Erst nach Abschluss der externen Vorbereitung nahm T3 genau einen Auftrag an. Der Snapshot hielt Wurzel, beide Kinder und Enkel samt deren konkreten Voraussetzungen fest.', {t3:journal});
+  recordEvidence(
+    'Eine offene externe Voraussetzung sperrt den ganzen Auftrag. Die interne Reihenfolge bleibt Teil der Übergabe.',
+    'Erst nach Abschluss der externen Vorbereitung nahm T3 genau einen Auftrag an. Der Snapshot hielt Wurzel, beide Kinder und Enkel samt deren konkreten Voraussetzungen fest.',
+    { t3: journal },
+  );
 });

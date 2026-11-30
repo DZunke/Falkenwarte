@@ -4,7 +4,7 @@ Ein Titel genügt für den Anfang. Du kannst „Wochenendausgabe vorbereiten“ 
 
 ## Einen Gedanken festhalten
 
-1. Schreibe deinen Gedanken unter **Übersicht** in das Feld **Neue Aufgabe** und klicke auf **Erfassen**. Du findest ihn unter **Aufgaben** im **Eingang**.
+1. Schreibe deinen Gedanken unter **Übersicht** in das Feld **Neue Aufgabe** und klicke auf **Erfassen**. Unter **Aufgaben** findest du ihn mit dem Projektfilter **Ohne Projekt**.
 2. Wenn du schon in einem Projekt arbeitest, nutze die Schnelleingabe in dessen Aufgabenliste. Die neue Aufgabe gehört direkt zu diesem Projekt.
 3. Für Beschreibung, Projekt, Aufgabentyp und Recherchehinweise wähle **Aufgaben → Aufgabe anlegen**. Bestehende Aufgaben öffnest du über ihren Titel und änderst sie mit **Bearbeiten**.
 

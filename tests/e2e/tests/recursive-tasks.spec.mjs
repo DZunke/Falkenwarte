@@ -80,6 +80,10 @@ test('E01/A07/A08 recursive branches, mixed cycles, concurrent changes and inher
   await expect(ownerPage.getByText(print.title, { exact: true })).toBeVisible();
   await expect(ownerPage.getByText(first.title, { exact: true })).toBeVisible();
   await expect(ownerPage.getByText(preview.title, { exact: true })).toHaveCount(0);
+  await ownerPage.getByRole('button', { name: first.title + ' einklappen' }).click();
+  await expect(ownerPage.getByText(print.title, { exact: true })).toHaveCount(0);
+  await ownerPage.getByRole('button', { name: first.title + ' ausklappen' }).click();
+  await expect(ownerPage.getByText(print.title, { exact: true })).toBeVisible();
   const directory = path.join(process.env.FALKENWARTE_QA_RESULTS_DIR, 'public');
   await mkdir(directory, { recursive: true });
   await ownerPage.screenshot({ path: path.join(directory, 'aufgabenbaum.png') });
