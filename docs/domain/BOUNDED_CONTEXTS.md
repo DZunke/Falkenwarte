@@ -6,8 +6,8 @@ Falkenwarte ist ein modularer Symfony-Monolith. Die Fachmodule laufen in einer A
 
 | Modul | Verantwortung | Relevante Umsetzung |
 |---|---|---|
-| Portfolio | Projekte, Projektschlüssel und projektbezogene Einstellungen. Themen können ohne Projekt beginnen und später an ein vorhandenes Projekt gebunden werden. | `src/Portfolio/Application/PortfolioHandler.php` |
-| WorkManagement | Aufgaben, Voraussetzungen, Quellen, Feedback, Bildfassungen und Freigaben. |
+| Portfolio | Projekte, Projektschlüssel und projektbezogene Einstellungen. Eine Aufgabe kann im persönlichen Eingang beginnen und später mit ihren Unteraufgaben in ein Projekt ziehen. | `src/Portfolio/Application/PortfolioHandler.php` |
+| WorkManagement | Aufgaben, Voraussetzungen, Quellen, Feedback, Bildfassungen und Freigaben. | `src/WorkManagement/Domain/TaskTree.php`, `src/WorkManagement/Application/TopicHandler.php` |
 | AgentCatalog | T3-Verbindungen, Providerlisten, Projektbindungen und Agentrollen mit Projektrechten. | `src/AgentCatalog/Application/AgentCatalogHandler.php`, `AgentCatalogReader.php` |
 | Orchestration | Manuell gestartete T3-Läufe für Aufgaben, Versuche, Statusbeobachtungen, Ergebnisberichte und den jeweiligen Übergabekontext. | `src/Orchestration/Application/RunHandler.php`, `src/Orchestration/Infrastructure/` |
 | Access | Eigentümersitzung, technische Principals, Berechtigungen und gespeicherte Geheimnisreferenzen. | `src/Access/` |

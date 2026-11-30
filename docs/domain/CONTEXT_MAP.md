@@ -8,7 +8,7 @@ Die Context Map zeigt die aktuell genutzten Schnittstellen zwischen den Fachmodu
 |---|---|---|
 | HTTP- oder MCP-Einstieg | `Presentation\Gateway` | Beide Einstiege leiten Aufrufe an denselben Gateway. Er prüft Vertrag, Akteur, Berechtigungen, Idempotenz und Versionsbedingungen und wählt den zuständigen `OperationHandler`. |
 | WorkManagement | Portfolio und AgentCatalog | Prüft Projektzuordnung und erlaubte Rollen bei der Planung. |
-| Orchestration | WorkManagement | Ein Themenlauf bindet den Themenstand und bei einem Meilenstein-/Taskauftrag den aktuellen freigegebenen Knoten. Der Agent liest und aktualisiert nur den übergebenen Themenumfang. |
+| Orchestration | WorkManagement | Eine Ausarbeitung bindet die Aufgabenrevision. Eine Umsetzung hält den freigegebenen Zweig und die Voraussetzungen seiner Aufgaben im Auftrag fest. |
 | Orchestration | AgentCatalog | Ein manueller Start prüft Agentrolle, Projektfreigabe, T3-Verbindung und Ausführungsziel. |
 | AgentCatalog | T3 MCP | Die Verbindung fragt Providerinstanzen und Modelle ab. Falkenwarte speichert die gewählten Referenzen; Providerkonfiguration und Konten bleiben in T3. |
 | Orchestration | T3 MCP und OAuth | Die Adapter starten einen neuen T3-Thread, lesen seinen Zustand und gleichen gemeldete Ergebnisse mit der Ausführung ab. |
@@ -28,6 +28,6 @@ Application-Handler verwenden veröffentlichte Ports. `Store` kapselt den Persis
 
 Ein Domain- oder Action-Ereignis beschreibt eine gespeicherte lokale Änderung. Ein UI-Hinweis fordert den Client zum Neuladen einer Ressource auf. Ein Hintergrundauftrag führt nur die zugehörige technische Arbeit aus.
 
-T3 führt die Agentenaufträge aus. Falkenwarte verwaltet Themen, Planfreigaben, Bildprüfungen, Projektbindungen, Rollen, manuelle Läufe, Berichte und Beobachtungen. Der Eigentümer kontrolliert den Start und die fachliche Abnahme.
+T3 führt die Agentenaufträge aus. Falkenwarte verwaltet Aufgaben, Planfreigaben, Bildprüfungen, Projektbindungen, Rollen, manuelle Läufe, Berichte und Beobachtungen. Der Eigentümer kontrolliert den Start und die fachliche Abnahme.
 
 Die öffentlichen JSON- und MCP-Formen stehen in [OpenAPI](../../contracts/openapi.yaml) und [MCP-Werkzeugen](../../contracts/mcp-tools.json).

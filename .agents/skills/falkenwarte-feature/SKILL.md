@@ -23,7 +23,7 @@ Fasse zusammengehörige Schreibvorgänge mit `Store::atomic()` zusammen, damit O
 
 Beschreibe neue HTTP-Operationen in OpenAPI mit Ein- und Ausgabe, Zugriff und Schreibbedingungen. Der RouteLoader erzeugt die Routen. Für ein benötigtes MCP-Werkzeug verweist der Toolkatalog auf dieselbe Operation. So durchlaufen beide Einstiege denselben Gateway und Application-Handler. Owner-only-Aktionen wie das Starten eines Runs werden nicht als MCP-Werkzeug angeboten. [OpenAPI](../../../contracts/openapi.yaml) · [MCP-Katalog](../../../contracts/mcp-tools.json) · [Gateway](../../../src/Presentation/Gateway.php)
 
-Bildanhänge sind versionierte PNG-, JPEG-, WebP- oder GIF-Binärdaten bis 4 MiB; SVG ist ausgeschlossen. Lesen und Abruf folgen dem aktuellen Projektzugriff des Themas, während Themen ohne Projekt Owner-only bleiben. Jede Bildfassung erhält eine eigene Owner-Prüfung. Ein Projektexport enthält bei aktivierter Option Bildmetadaten; Binärdaten gehören zur Vollsicherung.
+Bildanhänge unterstützen PNG, JPEG, WebP und GIF bis 4 MiB. Der Lesezugriff folgt der Projektzuordnung der Aufgabe. Bilder im persönlichen Eingang kann nur der Eigentümer abrufen. Jede Bildfassung erhält eine eigene Prüfung. Der Projektexport kann Bildmetadaten einschließen. Die Vollsicherung enthält auch die Bilddaten.
 
 Erzeuge nach Vertragsänderungen die React-Typen mit `npm --prefix frontend run generate:api` und nimm die generierte Änderung in denselben Commit auf. `make frontend-check` regeneriert die Typen und meldet Abweichungen zum Git-Index. [Generierter Clientvertrag](../../../frontend/src/generated/api.ts)
 
