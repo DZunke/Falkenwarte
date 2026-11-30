@@ -6288,9 +6288,6 @@ components:
           $ref: '#/components/schemas/Id'
         task_id:
           $ref: '#/components/schemas/Id'
-        stage:
-          const: task
-          description: Manueller Einzellauf.
         state:
           $ref: '#/components/schemas/RunState'
         snapshot:
@@ -6342,7 +6339,6 @@ components:
       - allowed_actions
       - project_id
       - task_id
-      - stage
       - state
       - snapshot
       - attempt_no

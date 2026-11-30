@@ -2385,11 +2385,6 @@ export interface components {
             allowed_actions: components["schemas"]["AllowedAction"][];
             project_id: components["schemas"]["Id"];
             task_id: components["schemas"]["Id"];
-            /**
-             * @description Manueller Einzellauf.
-             * @constant
-             */
-            stage: "task";
             state: components["schemas"]["RunState"];
             snapshot: components["schemas"]["RunSnapshot"];
             attempt_no: number;

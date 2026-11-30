@@ -222,7 +222,6 @@ final class RunHandler implements OperationHandler
                 'id' => $runId,
                 'project_id' => $projectId,
                 'task_id' => $task['id'],
-                'stage' => 'task',
                 'state' => 'queued',
                 'snapshot' => [
                     'task_revision' => (int) $task['version'],
