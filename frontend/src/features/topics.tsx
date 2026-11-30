@@ -372,7 +372,11 @@ export function TopicQuickCapture({ initialProjectId }: { initialProjectId?: str
       ),
     onSuccess: async () => {
       setTitle('')
-      await queryClient.invalidateQueries({ queryKey: ['topics'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['topics'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+      ])
       toast.success('Aufgabe erfasst')
     },
     onError: (error) => toast.error(formatError(error)),

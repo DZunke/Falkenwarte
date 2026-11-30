@@ -5811,6 +5811,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        open_tasks:
+          type: integer
+          minimum: 0
+          description: Offene Blattaufgaben im sichtbaren Umfang. Die ungefilterte Eigentümeransicht schließt den persönlichen Eingang ein.
         projects:
           type: array
           items:
@@ -5826,6 +5830,7 @@ components:
         computed_at:
           $ref: '#/components/schemas/DateTime'
       required:
+      - open_tasks
       - projects
       - active_runs
       - problem_runs

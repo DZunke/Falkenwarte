@@ -2228,6 +2228,8 @@ export interface components {
         };
         /** @description Kompakte Übersicht über offene Blattaufgaben, aktive manuelle Agentenläufe und echte Laufprobleme. */
         Dashboard: {
+            /** @description Offene Blattaufgaben im sichtbaren Umfang. Die ungefilterte Eigentümeransicht schließt den persönlichen Eingang ein. */
+            open_tasks: number;
             projects: components["schemas"]["ProjectSummary"][];
             active_runs: components["schemas"]["DashboardRunItem"][];
             problem_runs: components["schemas"]["DashboardRunItem"][];

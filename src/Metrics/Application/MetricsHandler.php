@@ -79,7 +79,10 @@ final readonly class MetricsHandler implements OperationHandler
         usort($activeRuns, static fn (array $left, array $right): int => strcmp((string) ($right['last_observed_at'] ?? ''), (string) ($left['last_observed_at'] ?? '')));
         usort($problemRuns, static fn (array $left, array $right): int => strcmp((string) ($right['last_observed_at'] ?? ''), (string) ($left['last_observed_at'] ?? '')));
 
+        $inboxTasks = $actor->owner && !isset($p['project_id']) ? $this->topics->openCount(null) : 0;
+
         return [
+            'open_tasks' => $inboxTasks + array_sum(array_column($projectSummaries, 'open_tasks')),
             'projects' => array_slice($projectSummaries, 0, 100),
             'active_runs' => array_slice($activeRuns, 0, 100),
             'problem_runs' => array_slice($problemRuns, 0, 100),

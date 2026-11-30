@@ -527,7 +527,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         return $view;
     }
 
-    public function openCount(string $projectId): int
+    public function openCount(?string $projectId): int
     {
         $tree = $this->tree($projectId);
         $count = 0;

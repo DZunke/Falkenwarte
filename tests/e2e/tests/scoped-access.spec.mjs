@@ -8,7 +8,7 @@ async function createAgent(ownerApi, baseURL, projectId) {
   const issued = await ownerApi.createTechnicalToken({
     label: `A02 ${randomUUID().slice(0, 8)}`,
     projectIds: [projectId],
-    capabilities: ['projects.read', 'topics.read', 'topics.write', 'tasks.links.write', 'history.read', 'live.read'],
+    capabilities: ['projects.read', 'topics.read', 'topics.write', 'tasks.links.write', 'history.read', 'live.read', 'metrics.read'],
   });
   const simulator = await createAgentSimulator(baseURL, issued.token);
   const context = await playwrightRequest.newContext({
@@ -93,6 +93,9 @@ test('A02 scoped principals cannot read or mutate foreign tasks, links, history,
     });
     expect(mcpLinksWrite.data?.result?.isError).toBe(true);
 
+    await ownerApi.post('/topics', { title: 'Privater Gedanke im Eingang' });
+    const scopedDashboard = await agentA.agent.call('dashboard_get', {});
+    expect(scopedDashboard.structuredContent.open_tasks).toBe(1);
     const listA = await agentA.context.get(`${apiPrefix}/topics`);
     expect(listA.status()).toBe(200);
     const listAData = await listA.json();

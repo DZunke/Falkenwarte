@@ -34,7 +34,6 @@ export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenProject
   const dashboard = query.data
   const projects = projectsQuery.data.items
   const projectStats = new Map(dashboard.projects.map((project) => [project.id, project]))
-  const openTasks = dashboard.projects.reduce((total, project) => total + project.open_tasks, 0)
   const completedRuns = dashboard.projects.reduce((total, project) => total + project.completed_runs, 0)
   const runLink = (run: (typeof dashboard.active_runs)[number]) => {
     if (run.topic_id) return { label: 'Aufgabe öffnen', onClick: () => onOpenTopic(run.topic_id!) }
@@ -49,7 +48,7 @@ export default function DashboardView({ onOpenTopic, onOpenTopics, onOpenProject
     <TopicQuickCapture />
     <dl aria-label="Arbeitsstand" className="grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border bg-card sm:grid-cols-4 sm:divide-y-0">
       {[
-        ['Offene Aufgaben', openTasks],
+        ['Offene Aufgaben', dashboard.open_tasks],
         ['Aktive T3-Aufträge', dashboard.active_runs.length],
         ['Abgeschlossene Aufträge', completedRuns],
         ['T3-Aufträge mit Problem', dashboard.problem_runs.length],
