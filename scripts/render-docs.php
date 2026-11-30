@@ -167,7 +167,7 @@ foreach ($pages as $pageIndex => $page) {
         } elseif (str_starts_with($resolved, 'contracts/') && is_file($root.'/'.$resolved)) {
             $url = '/docs/'.$resolved.$query.$hash;
         } else {
-            $objectType = is_dir($root.'/'.$resolved) ? 'tree' : 'blob';
+            $objectType = str_ends_with($linkPath, '/') || is_dir($root.'/'.$resolved) ? 'tree' : 'blob';
             $url = 'https://github.com/DZunke/Falkenwarte/'.$objectType.'/'.$repositoryRevision.'/'.$resolved.$query.$hash;
         }
 
