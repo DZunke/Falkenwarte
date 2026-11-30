@@ -19,3 +19,10 @@ T3 meldet den externen Laufzustand. Der Agent meldet seinen Ergebnisbericht übe
 ## Bildprüfung
 
 Ein Bild beginnt mit ausstehender Prüfung. Der Eigentümer kann die Fassung annehmen oder Änderungen verlangen. Eine weitere Fassung bekommt eine eigene Prüfung. Die ursprüngliche Fassung und Entscheidung bleiben einsehbar.
+
+
+## Auftragsprüfung
+
+Eine Prüfrunde gehört zu einer Aufgabe und optional zu ihrem ausdrücklich gestarteten Ausarbeitungsauftrag. Der Vergleich verwendet den bei Auftragsstart gespeicherten Arbeitsauftrag, den Aufgabentyp und den aktuellen Plan samt Belegen. Bei eigenständigen Prüfungen definiert der Eigentümer den Bezugsauftrag. Ein Agent kann den Vorschlag ändern und seine Antwort ergänzen.
+
+Eine Einreichung wechselt auf `pending`. Für Auftragstreue, Vollständigkeit und eine angemessene Aufteilung müssen die Modellbewertungen jeweils mindestens 0,8 erreichen. Jeder Pflichtabschnitt des gewählten Typs braucht ausgefüllten Text und erhält eine eigene Prüffrage. Ein offener Punkt ergibt `needs_input`. Nach drei weiterhin offenen Agentenrunden oder einer Ablehnung durch den Dienst übernimmt der Eigentümer unter `needs_owner`. Ein nicht auswertbares Ergebnis bleibt `unavailable`. Ändert sich der geprüfte Inhalt, zeigt die Aufgabe `stale` an. Ein positiver Stand `satisfied` gilt für genau diesen Inhalt und Auftrag. Die Entscheidung über Freigabe und Ausführung bleibt beim Eigentümer.

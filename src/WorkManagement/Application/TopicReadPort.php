@@ -11,6 +11,8 @@ interface TopicReadPort
 {
     public function ensureOpen(array $task): void;
 
+    public function reviewPlan(array $task): array;
+
     public function openCount(?string $projectId): int;
 
     /** @return array<string, mixed> */

@@ -7,6 +7,8 @@
 | Eingang | Persönliche Sammlung von Aufgaben ohne Projekt. Ein entsprechend berechtigter Agent kann hier Gedanken ablegen. |
 | Unteraufgabe | Eine Aufgabe mit genau einer übergeordneten Aufgabe. |
 | Voraussetzung | Eine Aufgabe, die vor dem Beginn einer anderen erledigt sein muss. Die andere Aufgabe zeigt sie unter **Wartet auf**. |
+| Querverweis | Fachlicher Zusammenhang zwischen zwei Aufgaben. Unter **Siehe auch** und **Hier erwähnt** bleibt er in beiden Richtungen sichtbar. |
+| Auftragsprüfung | Prüfung der aktuellen Ausarbeitung gegen die Anfrage und die Anforderungen des Aufgabentyps. Offene Punkte gehen an den Agenten oder den Eigentümer zurück. |
 | Zweig | Eine Aufgabe zusammen mit allen ihren Unteraufgaben. |
 | Freigabe | Menschliche Zustimmung zum aktuellen Arbeitsumfang. Sie erlaubt eine manuell beauftragte Umsetzung. |
 | Aufgabentyp | Vorlage für Analyseabschnitte und Rechercheanweisungen. |

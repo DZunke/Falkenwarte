@@ -17,12 +17,27 @@ final class TaskTree
 
     private array $summaries = [];
 
+    private array $comments = [];
+
+    private array $referencedBy = [];
+
     public function __construct(array $tasks)
     {
         foreach ($tasks as $task) {
             $id = $task['id'];
             $this->tasks[$id] = $task;
+            foreach ($task['feedback'] ?? [] as $comment) {
+                $origin = $comment['_origin'] ?? $id;
+                $target = $comment['node_id'] ?? $id;
+                unset($comment['_origin']);
+                $comment += ['kind' => 'comment'];
+                $this->comments[$target][$comment['id']] = $comment;
+                $this->comments[$origin][$comment['id']] = $comment;
+            }
             $this->children[$task['parent_id'] ?? ''][] = $id;
+            foreach ($task['references'] ?? [] as $reference) {
+                $this->referencedBy[$reference][] = $id;
+            }
             foreach ($task['depends_on'] ?? [] as $prerequisite) {
                 $this->dependents[$prerequisite][] = $id;
             }
@@ -74,6 +89,12 @@ final class TaskTree
     {
         $waits = [];
         foreach ($this->tasks as $id => $task) {
+            foreach ($task['references'] ?? [] as $reference) {
+                $this->requireNode($reference);
+                if ($reference === $id) {
+                    throw new Problem(422, 'task_self_reference', 'Wähle eine andere Aufgabe für den Verweis.');
+                }
+            }
             $begin = 'start:'.$id;
             $waits[$id][] = $begin;
             if (null !== ($parent = $task['parent_id'] ?? null)) {
@@ -174,6 +195,19 @@ final class TaskTree
         return array_keys($waiting);
     }
 
+    public function feedback(string $id): array
+    {
+        $items = array_values($this->comments[$id] ?? []);
+        usort($items, static fn (array $a, array $b): int => [$a['created_at'], $a['id']] <=> [$b['created_at'], $b['id']]);
+
+        return $items;
+    }
+
+    public function reviewNode(string $id): array
+    {
+        return array_intersect_key($this->tasks[$id], array_flip(['id', 'parent_id', 'title', 'description', 'depends_on', 'references', 'file_references', 'analysis']));
+    }
+
     public function node(string $id): array
     {
         $this->requireNode($id);
@@ -181,6 +215,8 @@ final class TaskTree
         $summary = $this->summary($id);
 
         return [
+            ...(!empty($task['references']) ? ['references' => $task['references']] : []),
+            ...(!empty($this->referencedBy[$id]) ? ['referenced_by' => $this->referencedBy[$id]] : []),
             'id' => $id, 'kind' => 'task', 'parent_id' => $task['parent_id'] ?? null,
             'title' => $task['title'], 'description' => $task['description'] ?? '',
             'position' => $task['position'] ?? 0, 'progress' => $summary['progress'],

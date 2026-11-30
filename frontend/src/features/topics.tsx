@@ -1,3 +1,4 @@
+import MarkdownEditor from '@/components/MarkdownEditor'
 import { TaskTree } from '@/components/TaskTree'
 import { useEffect, useMemo, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -493,13 +494,11 @@ function TopicCreateDialog({
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="new-topic-description">Arbeitsauftrag</Label>
-            <Textarea
+            <MarkdownEditor
               id="new-topic-description"
+              label="Arbeitsauftrag"
               value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              rows={5}
-              maxLength={20000}
-              placeholder="Ziel, Kontext und wichtige Randbedingungen"
+              onChange={setDescription}
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

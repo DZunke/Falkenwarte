@@ -20,6 +20,7 @@ services:
       MERCURE_SUBSCRIBER_SECRET: falkenwarte-e2e-subscriber-secret-do-not-use-in-production
       MERCURE_SUBSCRIBER_SECRET_FILE: ""
       MERCURE_SUBSCRIBER_TTL: "60"
+      DECISIONS_TEST_ENDPOINT: http://t3-mock:4311
       T3_MOCK_URL: http://t3-mock:4311
       T3_MOCK_BEARER: qa-t3-token-A
     volumes:

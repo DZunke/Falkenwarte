@@ -16,7 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 final class TopicHandler implements OperationHandler, TopicReadPort
 {
     private const OPERATIONS = [
-        'topics_list', 'topics_capture', 'topics_get', 'topics_update',
+        'topics_list', 'topics_capture', 'topics_get', 'topics_update', 'topic_context_get',
         'topic_plan_add', 'topic_plan_update', 'topic_plan_approve', 'topic_feedback_add',
     ];
 
@@ -42,6 +42,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             'topics_list' => $this->listTopics($parameters, $actor),
             'topics_capture' => $this->capture($body, $actor),
             'topics_get' => ['topic' => $this->present($this->topic($this->pathId($parameters, 'topic_id'), $actor))],
+            'topic_context_get' => $this->context($this->topic($this->pathId($parameters, 'topic_id'), $actor)),
             'topics_update' => $this->updateTopic($this->pathId($parameters, 'topic_id'), $body, $actor),
             'topic_plan_add' => $this->addNode($this->pathId($parameters, 'topic_id'), $body, $actor),
             'topic_plan_update' => $this->updateNode($this->pathId($parameters, 'topic_id'), $this->pathId($parameters, 'node_id'), $body, $actor),
@@ -159,6 +160,9 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             'position' => $body['position'] ?? 0, 'content_version' => 1,
             'feedback' => [],
         ];
+        $topic['file_references'] = $this->files($body['file_references'] ?? []);
+        $topic['references'] = $body['references'] ?? [];
+        $topic['_review_brief'] = $this->brief($topic);
         $topic['id'] = $this->store->id();
         $tree = $this->tree($projectId, $topic);
         $tree->validate();
@@ -182,6 +186,11 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         $projectId = $topic['project_id'] ?? null;
         $this->requireWrite($actor, is_string($projectId) ? $projectId : null);
         $beforeContext = $this->contextFingerprint($topic);
+        $previousBrief = $this->brief($topic);
+        $topic['_review_brief'] ??= $previousBrief;
+        if (array_key_exists('file_references', $body)) {
+            $topic['file_references'] = $this->files($body['file_references']);
+        }
 
         foreach (['title' => 300, 'description' => 50000, 'analysis_instructions' => 8000] as $field => $maximum) {
             if (array_key_exists($field, $body)) {
@@ -212,26 +221,32 @@ final class TopicHandler implements OperationHandler, TopicReadPort
                 }
                 foreach ($branch as $memberId) {
                     $node = $tree->node($memberId);
-                    if ([] !== array_diff([...$node['depends_on'], ...$node['blocks']], $branch)) {
+                    if ([] !== array_diff([...$node['depends_on'], ...$node['blocks'], ...($node['references'] ?? []), ...($node['referenced_by'] ?? [])], $branch)) {
                         throw new Problem(409, 'task_project_relation', 'Löse zuerst die Verbindungen zu Aufgaben außerhalb dieses Zweigs.');
                     }
                 }
                 $members = array_fill_keys($branch, true);
                 foreach (['link_collections' => 'task_id', 'topic_artifacts' => 'topic_id'] as $type => $key) {
                     foreach ($this->store->all($type, $projectId) as $attached) {
-                        if (isset($members[$attached[$key]])) {
-                            $attached['project_id'] = $newProject;
-                            $this->store->save($type, $attached, 'topic.attachment_project_changed');
+                        $target = $attached['node_id'] ?? $attached[$key];
+                        if (isset($members[$attached[$key]]) !== isset($members[$target])) {
+                            $attached[$key] = $target;
+                        } elseif (!isset($members[$target])) {
+                            continue;
                         }
+                        $attached['project_id'] = isset($members[$target]) ? $newProject : $projectId;
+                        $this->store->save($type, $attached, 'topic.attachment_project_changed');
                     }
                 }
                 foreach (array_slice($branch, 1) as $memberId) {
                     $member = $this->store->get('topics', $memberId);
+                    unset($member['_reviews']);
                     $member['project_id'] = $newProject;
                     $member['agent_profile_id'] = null;
                     $this->invalidateContent($member);
                     $this->store->save('topics', $member, 'topic.project_changed');
                 }
+                unset($topic['_reviews']);
                 $topic['agent_profile_id'] = null;
             }
             $topic['project_id'] = $newProject;
@@ -276,6 +291,9 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         }
 
         $this->tree($topic['project_id'], $topic)->validateProgress();
+        if ($actor->owner) {
+            $topic['_review_brief'] = array_replace($topic['_review_brief'], array_diff_assoc($this->brief($topic), $previousBrief));
+        }
         $contentChanged = $beforeContext !== $this->contextFingerprint($topic);
         if ($contentChanged) {
             $this->invalidateContent($topic);
@@ -315,6 +333,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             throw new Problem(412, 'topic_node_version_conflict', 'Die Aufgabe wurde geändert. Lade sie erneut.', ['current_content_version' => $version]);
         }
 
+        $task['_review_brief'] ??= $this->brief($task);
         $previous = $task;
         foreach (['title' => 300, 'description' => 50000] as $field => $max) {
             if (array_key_exists($field, $body)) {
@@ -327,9 +346,15 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             }
         }
         $task['work_order'] = $task['description'];
+        if ($actor->owner) {
+            $task['_review_brief'] = array_replace($task['_review_brief'], array_diff_assoc($this->brief($task), $this->brief($previous)));
+        }
+        $contentChanged = $previous !== $task;
+        if (array_key_exists('references', $body)) {
+            $task['references'] = $body['references'];
+        }
         $after = $this->tree($project, $task);
         $after->validate();
-        $contentChanged = $previous !== $task;
         if ($contentChanged) {
             $this->invalidateContent($task);
         }
@@ -395,7 +420,10 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         }
         $agentProfileId = isset($body['agent_profile_id']) && is_string($body['agent_profile_id']) && '' !== $body['agent_profile_id'] ? $body['agent_profile_id'] : null;
         $this->assertAssignableProfile($agentProfileId, $topic['project_id'] ?? null);
-        $feedback = $topic['feedback'] ?? [];
+        $targetId = $nodeId ?? $topicId;
+        $target = $targetId === $topicId ? $topic : $this->topic($targetId, $actor);
+        $this->ensureOpen($target);
+        $feedback = $target['feedback'] ?? [];
         if (count($feedback) >= 500) {
             throw new Problem(409, 'topic_feedback_limit', 'Zu dieser Aufgabe können höchstens 500 Rückmeldungen gespeichert werden.');
         }
@@ -406,16 +434,19 @@ final class TopicHandler implements OperationHandler, TopicReadPort
             }
         }
         $feedback[] = [
+            '_origin' => $topicId,
             'id' => $this->store->id(),
             'node_id' => $nodeId,
             'body' => $this->requiredText($body, 'body', 30000),
+            'kind' => $body['kind'] ?? 'comment',
             'agent_profile_id' => $agentProfileId,
             'actor' => $actor->ref(),
             'round' => $round,
             'created_at' => $this->store->now(),
         ];
-        $topic['feedback'] = $feedback;
-        $topic = $this->store->save('topics', $topic, 'topic.feedback_added');
+        $target['feedback'] = $feedback;
+        $target = $this->store->save('topics', $target, 'topic.feedback_added');
+        $topic = $targetId === $topicId ? $target : $this->store->save('topics', $topic, 'topic.feedback_added');
 
         return ['topic' => $this->present($topic)];
     }
@@ -492,8 +523,16 @@ final class TopicHandler implements OperationHandler, TopicReadPort
                 $topic['relations'][] = ['id' => $id, 'title' => $node['title'], 'parent_id' => $node['parent_id']];
             }
         }
-        $topic['feedback'] ??= [];
-        $topic['artifacts'] = $includeActivity ? array_map(static fn (array $artifact): array => array_intersect_key($artifact, array_flip(['id', 'topic_id', 'node_id', 'kind', 'caption', 'mime_type', 'byte_length', 'sha256', 'uploaded_by', 'created_at', 'review'])), array_values(array_filter($this->store->all('topic_artifacts'), static fn (array $artifact): bool => ($artifact['topic_id'] ?? null) === $topic['id']))) : [];
+        $topic['feedback'] = $tree->feedback($topic['id']);
+        $topic['file_references'] ??= [];
+        $topic['artifacts'] = [];
+        if ($includeActivity) {
+            foreach ($this->store->all('topic_artifacts', $topic['project_id']) as $artifact) {
+                if ($artifact['project_id'] === $topic['project_id'] && ($artifact['topic_id'] === $topic['id'] || ($artifact['node_id'] ?? null) === $topic['id'])) {
+                    $topic['artifacts'][] = array_intersect_key($artifact, array_flip(['id', 'topic_id', 'node_id', 'kind', 'caption', 'mime_type', 'byte_length', 'sha256', 'uploaded_by', 'created_at', 'review']));
+                }
+            }
+        }
         $topic['runs'] = $includeActivity ? $this->topicRuns($topic) : [];
         $topic['description'] = (string) ($topic['description'] ?? $topic['work_order'] ?? '');
         $topic['work_order'] = $topic['description'];
@@ -505,7 +544,7 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         return array_intersect_key($topic, array_flip([
             'id', 'version', 'created_at', 'updated_at', 'project_id', 'topic_type_id', 'topic_type_snapshot',
             'title', 'description', 'work_order', 'state', 'agent_profile_id', 'analysis_instructions', 'analysis',
-            'plan', 'feedback', 'artifacts', 'runs', 'relations',
+            'plan', 'feedback', 'artifacts', 'runs', 'relations', 'file_references',
         ]));
     }
 
@@ -734,7 +773,77 @@ final class TopicHandler implements OperationHandler, TopicReadPort
         }
     }
 
-    /** @param array<string, mixed> $topic */
+    private function brief(array $task): array
+    {
+        return array_intersect_key($task, array_flip(['title', 'description', 'analysis_instructions']));
+    }
+
+    /** Project-relative file references are plain text. Falkenwarte never opens the path. */
+    private function files(array $references): array
+    {
+        foreach ($references as $path) {
+            if ('' === trim($path) || $path !== trim($path) || preg_match('~(?:^[a-z][a-z0-9+.-]*:|^[/\~]|\\\\|(?:^|/)\.\.(?:/|$)|[\x00-\x1f\x7f])~i', $path)) {
+                throw new Problem(422, 'invalid_file_reference', 'Gib einen relativen Projektpfad an, zum Beispiel src/Import.php#L12.');
+            }
+        }
+
+        return $references;
+    }
+
+    public function reviewPlan(array $task): array
+    {
+        $tree = $this->tree($task['project_id']);
+        $nodes = [];
+        foreach ($tree->branch($task['id']) as $id) {
+            $nodes[$id] = $tree->reviewNode($id);
+            foreach ($tree->feedback($id) as $comment) {
+                if (($comment['node_id'] ?? $id) === $id) {
+                    $nodes[$id]['comments'][] = ['kind' => $comment['kind'], 'body' => $comment['body']];
+                }
+            }
+        }
+        foreach ($this->store->all('link_collections', $task['project_id']) as $collection) {
+            if (isset($nodes[$collection['task_id']])) {
+                foreach ($collection['links'] as $link) {
+                    $nodes[$collection['task_id']]['sources'][] = ['title' => $link['title'], 'url' => $link['url']];
+                }
+            }
+        }
+        foreach ($this->store->all('topic_artifacts', $task['project_id']) as $artifact) {
+            $id = $artifact['node_id'] ?? $artifact['topic_id'];
+            if (isset($nodes[$id])) {
+                $nodes[$id]['images'][] = ['caption' => $artifact['caption'], 'sha256' => $artifact['sha256']];
+            }
+        }
+
+        return array_values($nodes);
+    }
+
+    private function context(array $task): array
+    {
+        $tree = $this->tree($task['project_id']);
+        $ancestors = array_reverse($tree->ancestors($task['id']));
+        $root = $ancestors[0] ?? $task['id'];
+        $ids = $tree->branch($root);
+        $nodes = array_map($tree->node(...), $ids);
+        $related = [];
+        foreach ($nodes as $node) {
+            foreach ([...$node['depends_on'], ...$node['blocked_by'], ...$node['blocks'], ...($node['references'] ?? []), ...($node['referenced_by'] ?? [])] as $id) {
+                $related[$id] = true;
+            }
+        }
+
+        $outside = array_values(array_diff(array_keys($related), $ids));
+
+        return [
+            'focus_id' => $task['id'],
+            'root_id' => $root,
+            'ancestors' => $ancestors,
+            'nodes' => $nodes,
+            'related' => array_map($tree->node(...), $outside),
+        ];
+    }
+
     private function contextFingerprint(array $topic): string
     {
         return hash('sha256', json_encode([

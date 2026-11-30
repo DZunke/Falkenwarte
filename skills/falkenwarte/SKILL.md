@@ -9,7 +9,7 @@ Use the Falkenwarte MCP server in the project workspace selected by T3. The owne
 
 ## Read the assignment
 
-Read `topics_get` with the `topic_id` from the run. Record the run ID, attempt number, frozen `subject_revision`, selected `node_id` and instruction. Read `plan.self` and `plan.nodes`, the selected feedback round, analysis sections and attachment metadata. Every task has a stable ID and can have children. `parent_id` describes membership. `depends_on` lists prerequisites. `blocked_by` includes inherited, unfinished prerequisites.
+Call `topic_context_get` on your assigned node to see the root, its ordered tree, the ancestor path and prerequisites from other branches. Read `topics_get` for the individual tasks you need. The assignment still determines which nodes you may change. Record the run ID, attempt number, frozen `subject_revision`, selected `node_id` and instruction. Read `plan.self` and `plan.nodes`, the selected feedback round, analysis sections and attachment metadata. Every task has a stable ID and can have children. `parent_id` describes membership. `depends_on` lists prerequisites. `blocked_by` includes inherited, unfinished prerequisites.
 
 ## Research or capture
 
@@ -24,6 +24,14 @@ Use `topic_feedback_add` for open questions or a response to a specific round of
 For implementation, start with an approved leaf inside the assigned branch whose `blocked_by` list is empty. Read its current version and use `topic_plan_update` to set `progress` to `in_progress`. Make and verify the requested change. Mark the leaf `done` when the result meets the assignment. For a branch, refresh the tree and repeat in prerequisite order. Parent progress is calculated from children. Leave incomplete leaves open or in progress and report the blocker. Plan approvals and new T3 runs belong to the owner.
 
 Use the resource version as `expected_version` and the selected task's `content_version` as `expected_content_version` for a plan edit. Supply a fresh `client_request_id` for each new mutation. If another participant has changed the task, reload it and reconcile the edit with their work before submitting it again.
+
+## Size the plan and ask for review
+
+Keep a small, verifiable change as one task. Split larger work when a result can be checked or assigned separately. Give each child a title, an intended result and a way to verify it. Use a prerequisite only when the other result is genuinely required. Use `references` for related tasks that provide context without blocking progress. Use nested children as needed. For a print edition, an independently reviewable layout and a verified source list might both precede a test print.
+
+Use Markdown for descriptions, analysis and comments. With `topic_feedback_add` choose `review`, `addition`, `question` or `comment`. Register the source URL with the link tools, store project-relative paths such as `src/Print.php#L12` in `file_references`, and attach mockups to their task with `topic_artifact_upload`. Read the current file reference list before replacing it. With `history.read`, use `history_get` for the specific task to see what changed.
+
+When your analysis assignment requires review, submit `topic_review_submit` with its `topic_id`, `run_id`, the current task version and a new request ID. Poll `topic_review_get` for the same pair with a short delay while pending. For `needs_input`, read the questions, revise the plan and submit the answers. Refresh task versions after each round. For `stale`, review the intervening edits and resubmit. At `needs_owner` or `unavailable`, report what needs attention. Only `satisfied` for the current stand of your own run permits a success report. When explicitly helping with a draft outside a run, omit `run_id`.
 
 ## Report a result
 

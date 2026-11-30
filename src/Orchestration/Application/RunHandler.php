@@ -12,6 +12,7 @@ use App\Shared\Application\Store;
 use App\Shared\Domain\CanonicalData;
 use App\Shared\Domain\Problem;
 use App\WorkManagement\Application\TopicReadPort;
+use App\WorkManagement\Application\TopicReviewPort;
 use Symfony\Component\Uid\Uuid;
 
 final class RunHandler implements OperationHandler
@@ -25,6 +26,7 @@ final class RunHandler implements OperationHandler
         AgentExecutionBridge $bridge,
         private readonly AgentCatalogReader $agentCatalog,
         private readonly TopicReadPort $topics,
+        private readonly TopicReviewPort $reviews,
     ) {
         $this->bridge = $bridge;
     }
@@ -240,6 +242,7 @@ final class RunHandler implements OperationHandler
                 'topic_type_id' => $topic['topic_type_id'] ?? null,
                 'topic_type_snapshot' => $topic['topic_type_snapshot'] ?? null,
                 'topic_scope' => $scope,
+                'review_required' => 'topic' === $scope['kind'] && $this->reviews->configured(),
                 'node' => $node,
                 'scope_nodes' => $scopeNodes,
                 'instruction' => $instruction,
@@ -342,7 +345,7 @@ final class RunHandler implements OperationHandler
                     }
                 }
 
-                return array_intersect_key($feedback, array_flip(['id', 'node_id', 'round', 'body', 'agent_profile_id', 'actor', 'created_at']));
+                return array_intersect_key($feedback, array_flip(['id', 'node_id', 'round', 'body', 'kind', 'agent_profile_id', 'actor', 'created_at']));
             }
         }
 
@@ -489,6 +492,9 @@ final class RunHandler implements OperationHandler
         $isCurrent = $reportRevision === (int) $run['snapshot']['subject_revision']
             && $attempt['attempt_no'] === (int) $run['attempt_no']
             && !in_array($run['state'], ['succeeded', 'failed', 'cancelled', 'abandoned'], true);
+        if ($isCurrent && 'reported_success' === $body['outcome'] && ($run['snapshot']['review_required'] ?? false)) {
+            $this->reviews->requireSatisfied($run, $actor);
+        }
         $report = [
             'id' => $reportId,
             'run_id' => $id,
@@ -1939,14 +1945,18 @@ final class RunHandler implements OperationHandler
             $body .= "\n\nRollenhinweise:\n".$template;
         }
         $body .= "\n\nArbeitsbeginn:\n"
-            .'Nutze den Skill falkenwarte, wenn er in deiner T3-Umgebung verfügbar ist. Lies zuerst topics_get(topic_id='.$topicId.') und prüfe den Plan, die Analyse, das Feedback und die vorhandenen topic_artifacts.';
+            .'Nutze den Skill falkenwarte, wenn er in deiner T3-Umgebung verfügbar ist. Lies den vollständigen Baum mit topic_context_get und die Details deiner Aufgabe mit topics_get(topic_id='.$topicId.') und prüfe den Plan, die Analyse, das Feedback und die vorhandenen topic_artifacts.';
         if ('topic' === $scope['kind']) {
             $body .= ' Dies ist eine Analyse- und Planungsrunde. Recherchiere im Projektcode und, wenn der Auftrag es verlangt, im Internet. Ändere keine Projektdateien. Schreibe die Ergebnisse in die konfigurierten Analyseabschnitte mit topics_update(topic_id='.$topicId.', analysis={...}); ergänze oder überarbeite den Plan mit topic_plan_add/topic_plan_update und halte offene Fragen oder gewünschtes Feedback mit topic_feedback_add fest. Belege externe Aussagen im Analyse- oder Feedbacktext mit Quellentitel, URL und Abrufdatum.';
         } else {
             $body .= ' Bearbeite ausschließlich die freigegebenen Aufgaben im eingefrorenen Umfang. Lies für jede Aufgabe topics_get. Beginne bei offenen Blättern mit leerem blocked_by. Aktualisiere ihren Fortschritt mit topic_plan_update, zuerst auf in_progress und nach der Prüfung auf done. Der Fortschritt übergeordneter Aufgaben ergibt sich aus den Unteraufgaben.';
         }
-        $body .= ' Nichts davon genehmigt einen Plan oder ändert eine Genehmigung; das bleibt dem Eigentümer vorbehalten.'
-            .' Hänge ausschließlich Bilder und Mockups am Thema mit topic_artifact_upload(topic_id='.$topicId.', ...) an; Quellen und Text gehören in die Analyse oder Rückmeldung. Vorhandene Bilder lassen sich mit topic_artifact_get lesen.'
+        if ($snapshot['review_required'] ?? false) {
+            $body .= ' Prüfe vor einem Erfolgsbericht deine Ausarbeitung mit topic_review_submit für diese topic_id und run_id. Frage den Stand mit topic_review_get ab. Bei needs_input überarbeite den Plan und antworte in einer neuen Runde. Bei needs_owner oder unavailable melde den Blocker. Erst satisfied erlaubt den Erfolgsbericht.';
+        }
+        $body .= ' Teile nur so weit auf, wie eigenständig prüfbare Ergebnisse entstehen. Ein kleiner, klarer Auftrag darf ein Blatt bleiben. Benenne bei größeren Aufgaben Ergebnisse, Abschlusskriterien und tatsächliche Abhängigkeiten.'
+            .' Nichts davon genehmigt einen Plan oder ändert eine Genehmigung; das bleibt dem Eigentümer vorbehalten.'
+            .' Hänge Bilder und Mockups an der zugehörigen Aufgabe mit topic_artifact_upload(topic_id='.$topicId.', ...) an. Registriere Quellen mit tasks_link_register, Projektpfade mit topics_update(file_references), Kommentare mit topic_feedback_add. Vorhandene Bilder lassen sich mit topic_artifact_get lesen.'
             .' Für den Lauf lies runs_get(run_id='.$run['id'].') und verwende dessen aktuelle version als expected_version sowie die unveränderliche subject_revision dieses Auftrags.'
             .' Melde dein tatsächliches Ergebnis mit runs_report_result für run_id='.$run['id'].', attempt_no='.$run['attempt_no'].', subject_revision='.$snapshot['subject_revision'].', expected_version=<aktuelle Run-Version>, frischer report_id und client_request_id, outcome, summary und artifacts=[]. Bei einer verlorenen Antwort wiederhole exakt dieselbe Meldung mit denselben IDs.'
             .' Nenne im summary die erledigten Schritte, geprüften Quellen/Dateien und Ergebnisse, offene Fragen, neu angelegte oder geänderte Plan-IDs sowie hochgeladene topic_artifact-IDs. Berichte nur tatsächlich ausgeführte Arbeiten.';

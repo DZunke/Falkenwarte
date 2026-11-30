@@ -349,6 +349,30 @@
         "Ein Owner-Typwechsel, der diesen Abschnitt entfernen würde, wird mit 409 und den gefährdeten Abschnittsschlüsseln abgewiesen.",
         "Themenart und ausgearbeiteter Text bleiben nach der Ablehnung unverändert lesbar."
       ]
+    },
+    {
+      "id": "E34",
+      "name": "Aufgaben im Kontext bearbeiten",
+      "acceptance_ids": [
+        "A41"
+      ],
+      "fault_ids": [],
+      "expected_flow": [
+        "Agent öffnet von einem Blatt aus Baum, Pfad, Voraussetzungen und berechtigte Details.",
+        "Eigentümer bearbeitet Markdown und Anhänge am Blatt und liest den Verlauf."
+      ]
+    },
+    {
+      "id": "E35",
+      "name": "Ausarbeitung prüfen und überarbeiten",
+      "acceptance_ids": [
+        "A42"
+      ],
+      "fault_ids": [],
+      "expected_flow": [
+        "Der manuell gestartete Rechercheagent reicht den Plan ein und erhält konkrete Rückfragen.",
+        "Nur die aktuelle Prüfung dieses Auftrags erlaubt dessen Erfolgsbericht. Die Freigabe bleibt beim Eigentümer."
+      ]
     }
   ]
 }

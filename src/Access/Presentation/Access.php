@@ -191,6 +191,10 @@ final class Access implements OperationHandler
             return $this->store->get('settings', self::SETTINGS);
         }
         if ('settings_update' === $op) {
+            if (isset($b['decisions_secret_id']) && !($this->store->find('secret_references', $b['decisions_secret_id'])['configured'] ?? false)) {
+                throw new Problem(422, 'decisions_secret_missing', 'Wähle einen hinterlegten OpenAI-Schlüssel.');
+            }
+
             return $this->store->save('settings', array_replace($this->store->get('settings', self::SETTINGS), $b), 'access.settings_updated');
         }
         if ('owner_get' === $op) {

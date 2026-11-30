@@ -1,3 +1,4 @@
+import { topicDecisions, resetTopicDecisions } from './topic-decisions.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -921,10 +922,12 @@ async function mcpRequest(request, response) {
 
 const handleRequest = async (request, response) => {
   const pathname = pathOf(request);
+  if (pathname === '/v1/decisions' || pathname === '/__qa/topic-reviews') return topicDecisions(pathname, request, response);
   if (pathname === '/__qa/health' && request.method === 'GET') {
     return sendJson(response, 200, { service: 't3-mcp-mock', scenario: state.scenario, launches: Object.keys(state.acceptedLaunches).length });
   }
   if (pathname === '/__qa/reset' && request.method === 'POST') {
+    resetTopicDecisions();
     const body = await readJson(request);
     const next = body?.scenario ?? 'default';
     if (next !== 'default' && !faultIds.has(next) && !['unknown_capability', 'unknown_run_state', 'lost_reply_then_hold_retry', 'hold_retry', 'run_pending', 'run_waiting_input', 'run_permission', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'].includes(next)) return sendJson(response, 400, { error: `Unknown T3 scenario: ${next}`, available: [...faultIds, 'run_pending', 'run_waiting_input', 'run_permission', 'without_thread_list', 'foreign_thread_list', 'provider_missing', 'models_omitted', 'provider_signals', 'reasoning_option_missing'] });

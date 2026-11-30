@@ -588,6 +588,93 @@ paths:
       x-required-capabilities:
       - topics.write
       x-version-resource: topic
+  /topics/{topic_id}/context:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      operationId: topic_context_get
+      tags:
+      - topics
+      summary: Den gesamten Aufgabenbaum mit Pfad zur gewählten Aufgabe und verknüpften Aufgaben lesen.
+      responses:
+        '200':
+          description: Den gesamten Aufgabenbaum mit Pfad zur gewählten Aufgabe und verknüpften Aufgaben lesen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskContext'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_context_get
+      x-required-capabilities:
+      - topics.read
+  /topics/{topic_id}/review:
+    parameters:
+    - name: topic_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      operationId: topic_review_get
+      tags:
+      - topics
+      summary: Prüfstand, Rückfragen und Antworten zur Ausarbeitung lesen.
+      responses:
+        '200':
+          description: Prüfstand, Rückfragen und Antworten zur Ausarbeitung lesen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicReview'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_review_get
+      x-required-capabilities:
+      - topics.read
+      parameters:
+      - in: query
+        name: run_id
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: topic_review_submit
+      tags:
+      - topics
+      summary: Die aktuelle Ausarbeitung zur Prüfung einreichen oder mit einer Antwort erneut prüfen.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicReviewSubmit'
+      responses:
+        '200':
+          description: Die aktuelle Ausarbeitung zur Prüfung einreichen oder mit einer Antwort erneut prüfen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicReview'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        default:
+          $ref: '#/components/responses/Problem'
+      x-application-operation: topic_review_submit
+      x-required-capabilities:
+      - topics.write
+      x-version-resource: topic
   /topics/{topic_id}/plan/nodes:
     parameters:
     - name: topic_id
@@ -4478,6 +4565,8 @@ components:
       type: object
       additionalProperties: false
       properties:
+        review_required:
+          type: boolean
         subject_revision:
           type: integer
           minimum: 1
@@ -6197,6 +6286,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        decisions_secret_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
         version:
           type: integer
           minimum: 1
@@ -6245,6 +6339,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        decisions_secret_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
         maintenance_mode:
           type: boolean
           description: Sperrt neue manuell angeforderte T3-Aufträge. Beobachtung und Recovery bleiben aktiv.
@@ -7735,6 +7834,106 @@ components:
     TopicState:
       type: string
       enum: [open, done]
+    TaskContext:
+      type: object
+      additionalProperties: false
+      properties:
+        focus_id:
+          $ref: '#/components/schemas/Id'
+        root_id:
+          $ref: '#/components/schemas/Id'
+        ancestors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicPlanNode'
+        related:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicPlanNode'
+      required:
+      - focus_id
+      - root_id
+      - ancestors
+      - nodes
+      - related
+    TopicReviewRound:
+      type: object
+      additionalProperties: false
+      properties:
+        round:
+          type: integer
+          minimum: 1
+        actor:
+          $ref: '#/components/schemas/ActorRef'
+        created_at:
+          $ref: '#/components/schemas/DateTime'
+        answer:
+          type: string
+        state:
+          type: string
+          enum:
+          - pending
+          - needs_input
+          - satisfied
+          - needs_owner
+          - unavailable
+          - stale
+        questions:
+          type: array
+          items:
+            type: string
+      required:
+      - round
+      - actor
+      - created_at
+      - answer
+      - state
+      - questions
+    TopicReview:
+      type: object
+      additionalProperties: false
+      properties:
+        configured:
+          type: boolean
+        state:
+          type: string
+          enum:
+          - not_started
+          - pending
+          - needs_input
+          - satisfied
+          - needs_owner
+          - unavailable
+          - stale
+        run_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        rounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopicReviewRound'
+      required:
+      - configured
+      - state
+      - run_id
+      - rounds
+    TopicReviewSubmit:
+      type: object
+      additionalProperties: false
+      properties:
+        answer:
+          type: string
+          maxLength: 8000
+        run_id:
+          type: string
+          format: uuid
+      required: []
     TopicPlanProgress:
       type: string
       enum: [open, in_progress, done]
@@ -7857,6 +8056,17 @@ components:
       type: object
       additionalProperties: false
       properties:
+        references:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Id'
+        referenced_by:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
         id:
           $ref: '#/components/schemas/Id'
         kind:
@@ -7970,6 +8180,13 @@ components:
       type: object
       additionalProperties: false
       properties:
+        kind:
+          type: string
+          enum:
+          - comment
+          - review
+          - addition
+          - question
         id:
           $ref: '#/components/schemas/Id'
         node_id:
@@ -8073,6 +8290,14 @@ components:
       type: object
       additionalProperties: false
       properties:
+        file_references:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1000
+          uniqueItems: true
+          maxItems: 100
         id:
           $ref: '#/components/schemas/Id'
         version:
@@ -8128,12 +8353,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TopicFeedback'
-          maxItems: 500
         artifacts:
           type: array
           items:
             $ref: '#/components/schemas/TopicArtifact'
-          maxItems: 100
         runs:
           type: array
           items:
@@ -8159,6 +8382,7 @@ components:
             - title
             - parent_id
       required:
+      - file_references
       - id
       - version
       - created_at
@@ -8261,6 +8485,14 @@ components:
       type: object
       additionalProperties: false
       properties:
+        file_references:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1000
+          uniqueItems: true
+          maxItems: 100
         title:
           type: string
           minLength: 1
@@ -8284,6 +8516,14 @@ components:
       type: object
       additionalProperties: false
       properties:
+        file_references:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1000
+          uniqueItems: true
+          maxItems: 100
         title:
           type: string
           minLength: 1
@@ -8317,6 +8557,7 @@ components:
             maxLength: 30000
           maxProperties: 20
       anyOf:
+      - required: [file_references]
       - required: [title]
       - required: [description]
       - required: [project_id]
@@ -8329,6 +8570,20 @@ components:
       type: object
       additionalProperties: false
       properties:
+        references:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Id'
+        file_references:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1000
+          uniqueItems: true
+          maxItems: 100
         title:
           type: string
           minLength: 1
@@ -8354,6 +8609,12 @@ components:
       type: object
       additionalProperties: false
       properties:
+        references:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Id'
         title:
           type: string
           minLength: 1
@@ -8381,6 +8642,7 @@ components:
       required:
       - expected_content_version
       anyOf:
+      - required: [references]
       - required:
         - title
       - required:
@@ -8404,6 +8666,13 @@ components:
       type: object
       additionalProperties: false
       properties:
+        kind:
+          type: string
+          enum:
+          - comment
+          - review
+          - addition
+          - question
         node_id:
           anyOf:
           - $ref: '#/components/schemas/Id'

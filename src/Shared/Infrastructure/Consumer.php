@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure;
 
 use App\AgentCatalog\Application\AgentCatalogHandler;
+use App\Classification\Application\TopicReviewHandler;
 use App\Extensions\Application\PluginHandler;
 use App\Operations\Application\BackupHandler;
 use App\Operations\Application\JournalHandler;
@@ -24,6 +25,7 @@ final readonly class Consumer
         private DbalStoreAccess $store,
         #[AutowireLocator([
             'connection' => AgentCatalogHandler::class,
+            'review' => TopicReviewHandler::class,
             'recovery' => RunHandler::class,
             'run' => RunHandler::class,
             'plugin' => PluginHandler::class,
@@ -62,6 +64,7 @@ final readonly class Consumer
             }
             $payload = json_decode($command['payload'], true, flags: JSON_THROW_ON_ERROR);
             $payload['__command_id'] = $job->id;
+            $payload['__attempt'] = (int) $command['attempts'] + 1;
             $acknowledge = function () use ($db, $command): void {
                 if ('test' === $this->appEnvironment && $this->stopBeforeInboxCommandId === $command['id']) {
                     // Process-level fault injection for the isolated Messenger recovery fixture.

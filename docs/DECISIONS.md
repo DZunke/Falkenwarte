@@ -24,3 +24,4 @@ Die DDD-Seiten und maschinenlesbaren Verträge beschreiben das heutige Fachverha
 | [ADR-0016](adr/0016.md) | Explizite Provider- und Modellauswahl aus T3 | accepted, ergänzt ADR-0004 |
 | [ADR-0017](adr/0017.md) | Manuelle Tickets und ausdrücklich gestartete T3-Aufträge | superseded by ADR-0018 |
 | [ADR-0018](adr/0018.md) | Rekursiver Aufgabenbaum mit Voraussetzungen | accepted |
+| [ADR-0019](adr/0019.md) | Auftragsprüfung für Ausarbeitungen über OpenAI Decisions | accepted |

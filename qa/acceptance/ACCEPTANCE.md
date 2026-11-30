@@ -219,3 +219,13 @@ Ein Agent kann beliebig tiefe Unteraufgaben und Voraussetzungen vorschlagen. Der
 **Gegeben:** Ein Thema mit konfigurierten Analyseabschnitten, von denen ein Agent bereits einen mit Inhalt gefüllt hat.
 **Wenn:** Der Eigentümer die Themenart auf eine Konfiguration wechselt, die einen befüllten Abschnitt nicht mehr enthält.
 **Dann:** Falkenwarte weist den Wechsel mit `409` und den betroffenen Abschnittsschlüsseln ab. Themenart und ausgearbeiteter Text bleiben unverändert und lesbar.
+
+<a id="a41"></a>
+## A41 - Aufgaben im Kontext bearbeiten
+
+Ein Agent kann vom Blatt zur Wurzel, zu Geschwistern, Voraussetzungen und Details der Aufgabe gelangen. Ein Agentenkommentar, eine Dateireferenz und der Verlauf sind bei der betroffenen Aufgabe lesbar. Formatierte Texte bleiben zwischen Browser und MCP als Markdown erhalten. Projektgrenzen gelten für alle Lesewege.
+
+<a id="a42"></a>
+## A42 - Ausarbeitung im Dialog prüfen
+
+Eine konfigurierte Auftragsprüfung vergleicht den Agentenvorschlag mit dem ursprünglichen Auftrag. Eine unvollständige Ausarbeitung liefert Rückfragen. Nach einer Überarbeitung prüft der Agent erneut. Ein Erfolgsbericht setzt eine passende Prüfung für den aktuellen Stand des beauftragten Laufs voraus. Ein Providerfehler, eine Ablehnung und ein veraltetes Ergebnis geben keine Arbeit frei.

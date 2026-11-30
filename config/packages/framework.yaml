@@ -6,6 +6,9 @@ framework:
   handle_all_throwables: true
   http_client:
     scoped_clients:
+      decisions.client:
+        scope: '^https?://'
+        max_redirects: 0
       t3.client:
         scope: '^https?://'
         max_redirects: 0

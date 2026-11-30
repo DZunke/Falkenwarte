@@ -17,7 +17,7 @@ async function readUntil(ownerApi, route, matches, description, timeout = 45_000
 
 async function reachNotes(page, width, height) {
   await page.setViewportSize({ width, height });
-  await page.getByRole('button', { name: 'Ausarbeitung', exact: true }).click();
+  await page.getByRole('button', { name: 'Anhänge', exact: true }).click();
   const sources = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Quellen' }) });
   if (!(await sources.getAttribute('open') === '')) await sources.locator('summary').click();
   await expect(sources.getByRole('heading', { name: 'Linknotizen' })).toBeVisible();
