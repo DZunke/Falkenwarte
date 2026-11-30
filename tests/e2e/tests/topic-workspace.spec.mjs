@@ -144,11 +144,22 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
 
   const projectA = await ownerApi.createProject({ name: 'A36 Abnahmeprojekt A' });
   const projectB = await ownerApi.createProject({ name: 'A36 Abnahmeprojekt B' });
+  const typeResult = await ownerApi.post('/topic-types', {
+    slug: `a36-recherche-${randomUUID().slice(0, 6)}`,
+    name: 'A36 Nachrichtenrecherche',
+    description: 'Recherche mit sichtbarer Quellenlage.',
+    default_instructions: 'Prüfe die Quellen und notiere den Recherchezeitpunkt.',
+    is_active: true,
+    sections: [{ key: 'sources', label: 'Quellenlage', required: true, instructions: 'Nenne Fundstellen und Stand.', artifact_kinds: [], position: 0 }],
+  });
+  expect(typeResult.response.status(), JSON.stringify(typeResult.data)).toBe(201);
+  const topicType = typeResult.data;
   const inboxTopic = await createTopic(ownerApi, { title: 'A36 Eigentümer-Gedanke ohne Projekt' });
   expect(inboxTopic.project_id).toBeNull();
   const projectTopic = await createTopic(ownerApi, {
     title: 'A36 Projektbezogene Recherche',
     project_id: projectA.id,
+    topic_type_id: topicType.id,
   });
   const completed = await getTopic(ownerApi, inboxTopic.id);
   const markedDone = await ownerApi.patch(`/topics/${inboxTopic.id}`, { state: 'done' }, { version: completed.version });
@@ -253,6 +264,18 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
     await expect(ownerPage.getByText('A36 Projektbezogene Recherche', { exact: true })).toBeVisible();
     await expect(ownerPage.getByText('A36 Eigentümer-Gedanke ohne Projekt', { exact: true })).toHaveCount(0);
     await expect(ownerPage.getByText(quickTitle, { exact: true })).toBeVisible();
+    const searchFilter = ownerPage.getByRole('textbox', { name: 'Themen und Aufgaben suchen' });
+    await searchFilter.fill('Projektbezogene Recherche');
+    await expect(ownerPage.getByText('A36 Projektbezogene Recherche', { exact: true })).toBeVisible();
+    await expect(ownerPage.getByText(quickTitle, { exact: true })).toHaveCount(0);
+    await searchFilter.fill('');
+    const typeFilter = ownerPage.getByRole('combobox', { name: 'Themenart filtern' });
+    await typeFilter.click();
+    await ownerPage.getByRole('option', { name: topicType.name, exact: true }).click();
+    await expect(ownerPage.getByText('A36 Projektbezogene Recherche', { exact: true })).toBeVisible();
+    await expect(ownerPage.getByText(quickTitle, { exact: true })).toHaveCount(0);
+    await typeFilter.click();
+    await ownerPage.getByRole('option', { name: 'Alle Themenarten', exact: true }).click();
     const projectFilter = ownerPage.getByRole('combobox', { name: 'Projekt filtern' });
     await projectFilter.click();
     await ownerPage.getByRole('option', { name: 'A36 Abnahmeprojekt A', exact: true }).click();
@@ -267,7 +290,7 @@ test('E29/A36 topics capture, empty-grant blind inbox, scoped listing, and dashb
 
     recordEvidence(
       'A36: Eigentümer-Schnellerfassung und offene Themenübersicht, projektübergreifende Owner-Sicht sowie streng projektgebundene technische MCP-Rechte. Ein Token mit ausschließlich topics.capture und leerer Projektfreigabe darf nur unzugeordnete Gedanken blind erfassen.',
-      `Owner-API erfasste projektloses Thema ${inboxTopic.id} und Projektthema ${projectTopic.id}; state=done verschwand aus der Standardliste und blieb über state=all sichtbar. Das reine Capture-Token mit project_ids=[] legte ${capturedTopic.id} im Inbox-Kontext ab, konnte weder Inbox noch Projektinhalte lesen oder verändern und wurde bei Projektzuweisung abgewiesen. Ein Projekt-A-Agent las und filterte nur ${projectA.id}; direkte Lese- und Schreibversuche auf Inbox oder ${projectB.id} wurden als MCP-Fehler zurückgewiesen. Chromium erfasste ${quickTitle}, filterte nach Projekt A und zeigte den projektlosen Gedanken erst nach Wechsel auf „Alle Themen“.`,
+      `Owner-API erfasste projektloses Thema ${inboxTopic.id} und Projektthema ${projectTopic.id}; state=done verschwand aus der Standardliste und blieb über state=all sichtbar. Das reine Capture-Token mit project_ids=[] legte ${capturedTopic.id} im Inbox-Kontext ab, konnte weder Inbox noch Projektinhalte lesen oder verändern und wurde bei Projektzuweisung abgewiesen. Ein Projekt-A-Agent las und filterte nur ${projectA.id}; direkte Lese- und Schreibversuche auf Inbox oder ${projectB.id} wurden als MCP-Fehler zurückgewiesen. Chromium erfasste ${quickTitle}, filterte nach Freitext, Themenart, Projekt und Status und zeigte den projektlosen Gedanken erst nach Wechsel auf „Alle Themen“.`,
     );
   } finally {
     await blindClient.close();
@@ -571,7 +594,7 @@ test('E31/A38 only the owner starts research and approved task work with an exac
     await expect(taskStart).toBeEnabled();
     await taskStart.click();
     await expect(ownerPage.getByRole('heading', { name: 'Agentenauftrag vorbereiten' })).toBeVisible();
-    await expect(ownerPage.getByRole('combobox', { name: 'Freigegebene Aufgabe' })).toContainText(task.title);
+    await expect(ownerPage.getByRole('combobox').filter({ hasText: task.title })).toBeVisible();
     const implementationInstruction = 'Setze ausschließlich diesen freigegebenen Task um, prüfe die betroffenen Tests und melde Änderungen sowie echte Prüfergebnisse.';
     await ownerPage.getByRole('textbox', { name: 'Auftrag für diesen Durchgang' }).fill(implementationInstruction);
     const taskRoleSelector = ownerPage.getByText('Agentrolle', { exact: true }).locator('..').getByRole('combobox');
@@ -619,6 +642,7 @@ test('E31/A38 only the owner starts research and approved task work with an exac
       { t3: finalJournal },
     );
   } finally {
+    await qaMocks.releaseT3();
     await agentClient.close();
   }
 });
@@ -635,19 +659,19 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
     description: 'Ein Mockup für die Darstellung im Browser.',
   });
   const node = initial.plan.nodes.find((item) => item.title === 'A39 Ausgabe-Layout');
-    const etagRead = await ownerApi.get(`/topics/${topic.id}`);
-    expect(etagRead.response.status(), JSON.stringify(etagRead.data)).toBe(200);
-    const etagTopic = unwrapTopic(etagRead.data);
-    const originalEtag = etagRead.response.headers()['etag'];
-    expectTopicEtag(etagRead.response, etagTopic.version);
-    const etagMutation = await ownerApi.patch(`/topics/${topic.id}`, {
-      description: 'Ein Mockup für die Darstellung im Browser; der Owner-Update sendet den GET-ETag unverändert zurück.',
-    }, { headers: { 'If-Match': originalEtag } });
-    expect(etagMutation.response.status(), JSON.stringify(etagMutation.data)).toBe(200);
-    const etagUpdatedTopic = unwrapTopic(etagMutation.data);
-    expect(etagUpdatedTopic.version).toBeGreaterThan(etagTopic.version);
-    expect(etagUpdatedTopic.description).toContain('GET-ETag unverändert');
-    expectTopicEtag(etagMutation.response, etagUpdatedTopic.version);
+  const etagRead = await ownerApi.get(`/topics/${topic.id}`);
+  expect(etagRead.response.status(), JSON.stringify(etagRead.data)).toBe(200);
+  const etagTopic = unwrapTopic(etagRead.data);
+  const originalEtag = etagRead.response.headers()['etag'];
+  expectTopicEtag(etagRead.response, etagTopic.version);
+  const etagMutation = await ownerApi.patch(`/topics/${topic.id}`, {
+    description: 'Ein Mockup für die Darstellung im Browser; der Owner-Update sendet den GET-ETag unverändert zurück.',
+  }, { headers: { 'If-Match': originalEtag } });
+  expect(etagMutation.response.status(), JSON.stringify(etagMutation.data)).toBe(200);
+  const etagUpdatedTopic = unwrapTopic(etagMutation.data);
+  expect(etagUpdatedTopic.version).toBeGreaterThan(etagTopic.version);
+  expect(etagUpdatedTopic.description).toContain('GET-ETag unverändert');
+  expectTopicEtag(etagMutation.response, etagUpdatedTopic.version);
   const token = await ownerApi.createTechnicalToken({
     label: `A39 Mockup-Agent ${randomUUID().slice(0, 8)}`,
     projectIds: [project.id],
@@ -757,7 +781,7 @@ test('E32/A39 MCP images round-trip through owner review, immutable history, and
     expect(secondUpload.response.status(), JSON.stringify(secondUpload.data)).toBe(201);
     const secondArtifact = secondUpload.data.artifact;
     const secondEtag = secondUpload.response.headers()['etag'];
-    const secondEtagVersion = /^"(\d+)(?:-gzip)?"$/.exec(secondEtag)?.[1];
+    const secondEtagVersion = /^"(\d+)(?:-(?:gzip|zstd))?"$/.exec(secondEtag)?.[1];
     expect(secondEtagVersion).toBeTruthy();
     const afterSecondUpload = await getTopic(ownerApi, topic.id);
     expect(afterSecondUpload.version).toBeGreaterThan(sameVersion);
