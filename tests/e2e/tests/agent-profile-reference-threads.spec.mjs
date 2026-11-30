@@ -238,47 +238,95 @@ test('Agentrollen können zwei Providerinstanzen desselben T3-Treibers samt Mode
   await ownerPage.getByRole('option', { name: 'T3-Providerinstanz', exact: true }).click();
   await visibleProviderOptions(ownerPage);
 
+  const roleSuffix = randomUUID().slice(0, 6);
   const targets = [
-    { label: 'Codex Allgemein · codex_general', providerInstanceId: 'codex_general', model: 'qa-general-model', modelOption: 'QA General Model · qa-general-model', roleName: 'Codex Allgemein Rolle', reasoningOptions: ['T3-Standard', 'low', 'medium'], reasoning: 'T3-Standard' },
-    { label: 'Codex Review · codex_review', providerInstanceId: 'codex_review', model: 'qa-review-model', modelOption: 'QA Review Model · qa-review-model', roleName: 'Codex Review Rolle', reasoningOptions: ['T3-Standard', 'low', 'medium', 'high'], reasoning: 'high' },
+    { label: 'Codex Allgemein · codex_general', providerInstanceId: 'codex_general', model: 'qa-general-model', modelOption: 'QA General Model · qa-general-model', roleName: `Codex Allgemein Rolle ${roleSuffix}`, reasoningOptions: ['T3-Standard', 'low', 'medium'], reasoning: 'T3-Standard' },
+    { label: 'Codex Review · codex_review', providerInstanceId: 'codex_review', model: 'qa-review-model', modelOption: 'QA Review Model · qa-review-model', roleName: `Codex Review Rolle ${roleSuffix}`, reasoningOptions: ['T3-Standard', 'low', 'medium', 'high'], reasoning: 'high' },
   ];
 
-  for (const target of targets) {
-    const providerPicker = ownerPage.getByLabel('Providerinstanz aus T3');
-    await expect(providerPicker).toBeVisible();
-    await providerPicker.click();
-    const providerOption = ownerPage.getByRole('option', { name: target.label, exact: true });
-    await expect(providerOption).toBeVisible();
-    await providerOption.click();
-    const modelPicker = ownerPage.getByLabel('Modell aus T3');
-    await expect(modelPicker).toBeVisible();
-    await expect(modelPicker).toContainText('Modell wählen');
-    await ownerPage.getByLabel('Name').fill(target.roleName);
-    await ownerPage.getByLabel(project.name, { exact: true }).check();
-    const createButton = ownerPage.getByRole('button', { name: 'Rolle anlegen', exact: true });
-    await expect(createButton).toBeDisabled();
-    await modelPicker.click();
-    await ownerPage.getByRole('option', { name: target.modelOption, exact: true }).click();
-    await expect(modelPicker).toContainText(target.model);
-    const reasoningPicker = ownerPage.getByTestId('provider-reasoning-picker');
-    await expect(reasoningPicker).toBeVisible();
-    await expect(ownerPage.getByText(new RegExp(`Gemeldeter T3-Standard: ${target.providerInstanceId === 'codex_general' ? 'low' : 'medium'}\\.`))).toBeVisible();
-    await reasoningPicker.click();
-    await expect(ownerPage.getByRole('option')).toHaveText(target.reasoningOptions);
-    await ownerPage.getByRole('option', { name: target.reasoning, exact: true }).click();
-    await expect(createButton).toBeEnabled();
-    await submitRole(ownerPage, target.roleName);
-    const profile = await roleByName(ownerApi, target.roleName);
-    expect(profile).toBeTruthy();
-    const expectedTarget = {
-      mode: 't3_provider_instance',
-      provider_instance_id: target.providerInstanceId,
-      model: target.model,
-      ...(target.reasoning === 'T3-Standard' ? {} : { reasoning: { option_id: 'reasoningEffort', value: target.reasoning } }),
-    };
-    expect(profile.execution_target).toEqual(expectedTarget);
-    await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Providerinstanz ${target.providerInstanceId} · Modell ${target.model}`);
-    await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Reasoning-Level ${target.reasoning}`);
+  let holdProviderRefresh = false;
+  let providerRefreshStarted = false;
+  let releaseProviderRefresh = () => {};
+  const providerRefreshGate = new Promise((resolve) => { releaseProviderRefresh = resolve; });
+  const providerInventoryPath = `${apiPrefix}/connections/${connection.id}/providers`;
+  const matchesProviderInventory = (url) => url.pathname === providerInventoryPath;
+  const gateProviderInventoryRefresh = async (route) => {
+    if (holdProviderRefresh && route.request().method() === 'GET') {
+      providerRefreshStarted = true;
+      const response = await route.fetch();
+      await providerRefreshGate;
+      try {
+        await route.fulfill({ response });
+      } catch (error) {
+        if (!route.request().failure() && !String(error).includes('Route is already handled')) throw error;
+      }
+
+      return;
+    }
+    await route.continue();
+  };
+
+  await ownerPage.route(matchesProviderInventory, gateProviderInventoryRefresh);
+  try {
+    for (const target of targets) {
+      const providerPicker = ownerPage.getByLabel('Providerinstanz aus T3');
+      if (target.providerInstanceId === 'codex_review') {
+        await expect(ownerPage.getByLabel('Name')).toHaveValue('');
+        await expect(ownerPage.getByLabel(project.name, { exact: true })).not.toBeChecked();
+        await expect.poll(() => providerRefreshStarted).toBe(true);
+        await expect(providerPicker).toBeEnabled();
+      }
+
+      await expect(providerPicker).toBeVisible();
+      await providerPicker.click();
+      const providerOption = ownerPage.getByRole('option', { name: target.label, exact: true });
+      await expect(providerOption).toBeVisible();
+      await providerOption.click();
+      const modelPicker = ownerPage.getByLabel('Modell aus T3');
+      await expect(modelPicker).toBeVisible();
+      await expect(modelPicker).toContainText('Modell wählen');
+      await ownerPage.getByLabel('Name').fill(target.roleName);
+      await ownerPage.getByLabel(project.name, { exact: true }).check();
+      const createButton = ownerPage.getByRole('button', { name: 'Rolle anlegen', exact: true });
+      await expect(createButton).toBeDisabled();
+      await modelPicker.click();
+      await ownerPage.getByRole('option', { name: target.modelOption, exact: true }).click();
+      await expect(modelPicker).toContainText(target.model);
+      const reasoningPicker = ownerPage.getByTestId('provider-reasoning-picker');
+      await expect(reasoningPicker).toBeVisible();
+      await expect(ownerPage.getByText(new RegExp(`Gemeldeter T3-Standard: ${target.providerInstanceId === 'codex_general' ? 'low' : 'medium'}\\.`))).toBeVisible();
+      await reasoningPicker.click();
+      await expect(ownerPage.getByRole('option')).toHaveText(target.reasoningOptions);
+      await ownerPage.getByRole('option', { name: target.reasoning, exact: true }).click();
+
+      if (target.providerInstanceId === 'codex_review') {
+        await expect(createButton).toBeDisabled();
+        const refreshResponse = ownerPage.waitForResponse((response) => response.request().method() === 'GET'
+          && new URL(response.url()).pathname === providerInventoryPath);
+        holdProviderRefresh = false;
+        releaseProviderRefresh();
+        const refreshedInventory = await refreshResponse;
+        expect(refreshedInventory.status()).toBe(200);
+      }
+
+      await expect(createButton).toBeEnabled();
+      if (target.providerInstanceId === 'codex_general') holdProviderRefresh = true;
+      await submitRole(ownerPage, target.roleName);
+      const profile = await roleByName(ownerApi, target.roleName);
+      expect(profile).toBeTruthy();
+      const expectedTarget = {
+        mode: 't3_provider_instance',
+        provider_instance_id: target.providerInstanceId,
+        model: target.model,
+        ...(target.reasoning === 'T3-Standard' ? {} : { reasoning: { option_id: 'reasoningEffort', value: target.reasoning } }),
+      };
+      expect(profile.execution_target).toEqual(expectedTarget);
+      await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Providerinstanz ${target.providerInstanceId} · Modell ${target.model}`);
+      await expect(ownerPage.getByRole('article').filter({ hasText: target.roleName })).toContainText(`Reasoning-Level ${target.reasoning}`);
+    }
+  } finally {
+    releaseProviderRefresh();
+    await ownerPage.unroute(matchesProviderInventory, gateProviderInventoryRefresh);
   }
 
   const inactiveModelSearch = await ownerApi.get(`/connections/${connection.id}/providers?search=qa-disabled-model`);

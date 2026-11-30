@@ -93,7 +93,6 @@ export function ProviderInstancePicker({ connectionId, value, onChange, onReadyC
               <Label htmlFor={providerFieldId}>Providerinstanz aus T3</Label>
               <Select
                 value={selectedProvider ? value?.provider_instance_id : ''}
-                disabled={inventory.isFetching}
                 onValueChange={(providerInstanceId) => {
                   setSearch('')
                   setSearchTerm('')
@@ -142,7 +141,7 @@ export function ProviderInstancePicker({ connectionId, value, onChange, onReadyC
           {selectedProvider && models.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor={modelFieldId}>Modell aus T3</Label>
-              <Select value={selectedModelId} disabled={inventory.isFetching} onValueChange={(modelId) => onChange({ provider_instance_id: selectedProvider.provider_instance_id, model: modelId })}>
+              <Select value={selectedModelId} onValueChange={(modelId) => onChange({ provider_instance_id: selectedProvider.provider_instance_id, model: modelId })}>
                 <SelectTrigger id={modelFieldId} className="w-full max-w-full" data-testid="provider-model-picker" aria-label="Modell aus T3">
                   <SelectValue placeholder={value?.model && !matchingModel ? 'Modell erneut wählen' : 'Modell wählen'} />
                 </SelectTrigger>
@@ -160,7 +159,6 @@ export function ProviderInstancePicker({ connectionId, value, onChange, onReadyC
               <Label htmlFor={reasoningFieldId}>Reasoning-Level</Label>
               <Select
                 value={reasoningSelectValue}
-                disabled={inventory.isFetching}
                 onValueChange={(reasoningValue) => {
                   const selection = { provider_instance_id: selectedProvider!.provider_instance_id, model: selectedModel.id }
                   if (reasoningValue === defaultReasoningValue || !reasoningOption) {
