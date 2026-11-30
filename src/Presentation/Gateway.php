@@ -85,7 +85,7 @@ final class Gateway
                 }
             }
             if (in_array('If-Match', $headers, true)) {
-                if (null === $etag || !preg_match('/^"([1-9][0-9]*)"$/D', $etag, $match)) {
+                if (null === $etag || !preg_match('/^"([1-9][0-9]*)(?:-(?:gzip|zstd))?"$/D', $etag, $match)) {
                     throw new Problem(428, 'precondition_required', 'Die aktuelle Version als starken If-Match-Header senden.');
                 }
                 $version = $this->version($op, $p, $actor);

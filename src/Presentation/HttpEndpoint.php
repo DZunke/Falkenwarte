@@ -131,8 +131,9 @@ final readonly class HttpEndpoint
             if ('session_delete' === $name) {
                 $response->headers->clearCookie('__Secure-mercure_access_token', '/.well-known/mercure', null, true, true, 'strict');
             }
-            if (isset($data['version'])) {
-                $response->setEtag((string) $data['version']);
+            $version = $data['version'] ?? $data['topic']['version'] ?? null;
+            if (null !== $version) {
+                $response->setEtag((string) $version);
             }
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('X-Content-Type-Options', 'nosniff');

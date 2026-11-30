@@ -4762,7 +4762,7 @@ export interface components {
         ProjectFilter: components["schemas"]["Id"];
         /** @description Freitextsuche; keine SQL-/Regex-Syntax. */
         Query: string;
-        /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+        /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
         IfMatch: string;
         /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
         IdempotencyKey: string;
@@ -4874,7 +4874,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path?: never;
@@ -4899,7 +4899,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path?: never;
@@ -4996,7 +4996,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5023,7 +5023,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5065,7 +5065,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5128,7 +5128,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5199,7 +5199,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5287,7 +5287,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5314,7 +5314,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5427,7 +5427,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5454,7 +5454,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5481,7 +5481,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5508,7 +5508,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5535,7 +5535,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5562,7 +5562,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5666,7 +5666,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5693,7 +5693,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5720,7 +5720,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5748,7 +5748,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5775,7 +5775,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5838,7 +5838,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5865,7 +5865,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5908,7 +5908,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5936,7 +5936,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -5987,7 +5987,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6029,7 +6029,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6056,7 +6056,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6083,7 +6083,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6110,7 +6110,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6137,7 +6137,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6256,7 +6256,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6338,7 +6338,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6380,7 +6380,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6460,7 +6460,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6487,7 +6487,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6594,7 +6594,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6670,7 +6670,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6697,7 +6697,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6724,7 +6724,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6766,7 +6766,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -6917,7 +6917,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path?: never;
@@ -6982,7 +6982,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7045,7 +7045,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7182,7 +7182,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7368,7 +7368,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7395,7 +7395,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7423,7 +7423,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7451,7 +7451,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7493,7 +7493,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7520,7 +7520,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7544,7 +7544,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7587,7 +7587,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7614,7 +7614,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7638,7 +7638,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7666,7 +7666,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7694,7 +7694,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {
@@ -7719,7 +7719,7 @@ export interface operations {
             header: {
                 /** @description Neue UUID pro fachlichem Command empfohlen. Derselbe Schlüssel plus unveränderter Request ergibt dieselbe Action-/Ressourcenidentität; andere Payload 409. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag. */
+                /** @description Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung. */
                 "If-Match": components["parameters"]["IfMatch"];
             };
             path: {

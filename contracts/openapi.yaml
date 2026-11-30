@@ -4311,8 +4311,8 @@ components:
       required: true
       schema:
         type: string
-        pattern: ^"[1-9][0-9]*"$
-      description: Starker ETag des bezeichneten Aggregats. Genau eine Version; kein * und kein schwacher Tag.
+        pattern: ^"[1-9][0-9]*(-(gzip|zstd))?"$
+      description: Starker ETag des bezeichneten Aggregats, optional mit der vom Server gewählten Inhaltskodierung.
     IdempotencyKey:
       name: Idempotency-Key
       in: header

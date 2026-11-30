@@ -204,6 +204,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: async () => { setEditingBrief(false); await invalidate() },
+    onError: invalidate,
   })
 
   const addNode = useMutation({
@@ -215,6 +216,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: async () => { setNewNodeKind(null); setNewNodeParent(null); setNewNodeTitle(''); setNewNodeDescription(''); await invalidate() },
+    onError: invalidate,
   })
 
   const updateNode = useMutation({
@@ -250,6 +252,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: invalidate,
+    onError: invalidate,
   })
 
   const approveNode = useMutation({
@@ -261,6 +264,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: invalidate,
+    onError: invalidate,
   })
 
   const addFeedback = useMutation({
@@ -272,6 +276,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: async () => { setFeedbackBody(''); setFeedbackProfileId(''); await invalidate() },
+    onError: invalidate,
   })
 
   const assignProfile = useMutation({
@@ -283,6 +288,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: invalidate,
+    onError: invalidate,
   })
 
   const updateTopicState = useMutation({
@@ -294,6 +300,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: invalidate,
+    onError: invalidate,
   })
 
   const startRun = useMutation({
@@ -318,6 +325,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: async () => { setShowRunForm(false); setRunInstruction(''); setRunFeedbackId(''); await invalidate() },
+    onError: invalidate,
   })
 
   const uploadArtifact = useMutation({
@@ -337,6 +345,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: async () => { setArtifactFile(null); setArtifactCaption(''); await invalidate() },
+    onError: invalidate,
   })
 
   const reviewImage = useMutation({
@@ -348,6 +357,7 @@ export default function TopicDetail({ topicId, onClose, onTopicChanged }: {
       }))
     },
     onSuccess: async () => { setReviewArtifact(null); setReviewReason(''); await invalidate() },
+    onError: invalidate,
   })
 
   const openBrief = () => {

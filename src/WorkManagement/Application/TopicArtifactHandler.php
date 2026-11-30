@@ -105,7 +105,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
     /** @return array<string, mixed> */
     private function get(string $topicId, string $artifactId, Actor $actor): array
     {
-        $this->topic($topicId, $actor);
+        $topic = $this->topic($topicId, $actor);
         $artifact = $this->store->find('topic_artifacts', $artifactId);
         if (null === $artifact || $artifact['topic_id'] !== $topicId) {
             throw new Problem(404, 'resource_not_found', 'Der Bildanhang wurde nicht gefunden.');
@@ -123,7 +123,7 @@ final readonly class TopicArtifactHandler implements OperationHandler
             throw new Problem(503, 'artifact_unavailable', 'Der gespeicherte Bildanhang konnte nicht sicher geprüft werden.');
         }
 
-        return ['artifact' => $this->present($artifact), 'data_base64' => base64_encode($bytes)];
+        return ['artifact' => $this->present($artifact), 'data_base64' => base64_encode($bytes), 'version' => $topic['version']];
     }
 
     /** @param array<string, mixed> $body @return array<string, mixed> */
