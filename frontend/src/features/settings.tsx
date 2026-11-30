@@ -15,10 +15,17 @@ import { Textarea } from '@/components/ui/textarea'
 import RecoveryInventoryPanel from '@/features/settings/RecoveryInventoryPanel'
 
 const capabilityOptions = [
+  ['topics.capture', 'Themen erfassen'], ['topics.read', 'Themen lesen'], ['topics.write', 'Themen und Pläne bearbeiten'],
   ['tasks.read', 'Tickets lesen'], ['tasks.write', 'Tickets bearbeiten'], ['tasks.links.write', 'Ticketlinks melden'],
   ['runs.read', 'Aufträge lesen'], ['runs.report', 'Ergebnismeldungen senden'],
   ['evidence.read', 'Nachweise lesen'], ['evidence.report', 'Nachweise melden'],
 ] as const
+
+function tokenScopeLabel(token: { all_projects?: boolean; project_ids: string[]; capabilities: string[] }) {
+  if (token.all_projects) return 'Alle Projekte'
+  if (token.project_ids.length === 0 && token.capabilities.includes('topics.capture')) return 'Themeneingang'
+  return token.project_ids.length === 1 ? '1 Projekt' : `${token.project_ids.length} Projekte`
+}
 
 const jobLabels: Record<string, string> = { queued: 'Wartet', running: 'Wird erstellt', ready: 'Bereit', failed: 'Fehlgeschlagen', restoring: 'Wird wiederhergestellt' }
 
@@ -55,6 +62,8 @@ export default function SettingsView() {
   const projects = projectsQuery.data?.items ?? []
   const settings = settingsQuery.data
   const owner = ownerQuery.data
+  const captureOnly = tokenCapabilities.length === 1 && tokenCapabilities[0] === 'topics.capture'
+  const hasTokenScope = tokenAllProjects || tokenProjectIds.length > 0 || captureOnly
 
   const refresh = async () => Promise.all([
     client.invalidateQueries({ queryKey: ['settings'] }), client.invalidateQueries({ queryKey: ['owner'] }),
@@ -94,8 +103,8 @@ export default function SettingsView() {
 
   const createToken = useMutation({
     mutationFn: () => {
-      if ((!tokenAllProjects && tokenProjectIds.length === 0) || tokenCapabilities.length === 0) {
-        throw new Error('Wähle mindestens ein Projekt oder „Alle Projekte“ sowie mindestens eine Berechtigung.')
+      if (!hasTokenScope || tokenCapabilities.length === 0) {
+        throw new Error('Wähle eine Berechtigung und den zugehörigen Projektzugriff.')
       }
       const expiresAt = new Date(Date.now() + Number(tokenDays) * 86_400_000).toISOString()
       return request(api.POST('/tokens', {
@@ -209,7 +218,7 @@ export default function SettingsView() {
 
         <Card><CardHeader>
           <CardTitle className="flex items-center gap-2"><KeyRound className="size-4 text-muted-foreground" />Technische Principals</CardTitle>
-          <CardDescription>Hier stellst du einen Zugang für einen Agenten aus. Mit seinem Token kann er Tickets in den freigegebenen Projekten lesen und Ergebnisse melden, wenn du ihm diese Rechte gibst.</CardDescription>
+          <CardDescription>Wähle, welche Themen, Pläne oder Tickets ein Agent über MCP lesen oder bearbeiten darf.</CardDescription>
         </CardHeader><CardContent className="space-y-4">
           <div className="space-y-1.5"><Label htmlFor="token-label">Tokenname</Label><Input id="token-label" value={tokenLabel} onChange={(event) => setTokenLabel(event.target.value)} placeholder="Agent für Projekt A" maxLength={120} /></div>
           <fieldset className="space-y-2">
@@ -242,13 +251,14 @@ export default function SettingsView() {
                 ))}
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">Es gibt noch keine Projekte. Wähle „Alle Projekte“ oder lege ein Projekt an.</p>
+              <p className="text-xs text-muted-foreground">Es gibt noch keine Projekte.</p>
             )}
+            {!tokenAllProjects && tokenProjectIds.length === 0 && <p className="text-xs text-muted-foreground">Für den Themeneingang genügt die einzelne Berechtigung „Themen erfassen“. Dafür kannst du die Projektwahl leer lassen.</p>}
           </fieldset>
           <fieldset className="space-y-2"><legend className="text-sm font-medium">Berechtigungen</legend><div className="grid gap-2 sm:grid-cols-2">{capabilityOptions.map(([key, label]) => <label key={key} className="flex items-center gap-2 rounded-md border p-2 text-sm"><input type="checkbox" checked={tokenCapabilities.includes(key)} onChange={(event) => setTokenCapabilities((current) => event.target.checked ? [...current, key] : current.filter((item) => item !== key))} />{label}</label>)}</div></fieldset>
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div className="space-y-1.5"><Label htmlFor="token-days">Gültigkeit (Tage)</Label><Input id="token-days" type="number" min={1} max={3650} value={tokenDays} onChange={(event) => setTokenDays(event.target.value)} /></div><Button disabled={!tokenLabel.trim() || (!tokenAllProjects && tokenProjectIds.length === 0) || tokenCapabilities.length === 0 || createToken.isPending} onClick={() => createToken.mutate()}>Token ausstellen</Button></div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><div className="space-y-1.5"><Label htmlFor="token-days">Gültigkeit (Tage)</Label><Input id="token-days" type="number" min={1} max={3650} value={tokenDays} onChange={(event) => setTokenDays(event.target.value)} /></div><Button disabled={!tokenLabel.trim() || !hasTokenScope || tokenCapabilities.length === 0 || createToken.isPending} onClick={() => createToken.mutate()}>Token ausstellen</Button></div>
           {issuedToken && <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3"><p className="text-sm font-medium">Dieses Token wird nur jetzt angezeigt. Kopiere es in den Agenten, der es verwenden soll.</p><div className="mt-2 flex gap-2"><code className="min-w-0 flex-1 break-all rounded bg-background p-2 text-xs">{issuedToken}</code><Button size="icon" variant="outline" aria-label="Token kopieren" onClick={() => { void navigator.clipboard.writeText(issuedToken); toast.success('Token kopiert') }}><Copy /></Button></div><Button variant="link" size="sm" className="mt-1 px-0" onClick={() => setIssuedToken(null)}>Anzeige schließen</Button></div>}
-          <div className="space-y-2 border-t pt-3">{tokens.map((token) => <div key={token.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{token.label}</p><p className="text-xs text-muted-foreground">{token.all_projects ? 'Alle Projekte' : `${token.project_ids.length} Projekte`} · {token.capabilities.join(', ')} · bis {new Date(token.expires_at).toLocaleDateString()}</p></div>{token.revoked ? <Badge variant="outline">Widerrufen</Badge> : <Button variant="ghost" size="sm" disabled={revokeToken.isPending} onClick={() => { if (window.confirm(`Token „${token.label}“ widerrufen?`)) revokeToken.mutate(token) }}><Trash2 />Widerrufen</Button>}</div>)}{tokens.length === 0 && <p className="text-sm text-muted-foreground">Noch keine technischen Tokens.</p>}</div>
+          <div className="space-y-2 border-t pt-3">{tokens.map((token) => <div key={token.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{token.label}</p><p className="text-xs text-muted-foreground">{tokenScopeLabel(token)} · {token.capabilities.join(', ')} · bis {new Date(token.expires_at).toLocaleDateString()}</p></div>{token.revoked ? <Badge variant="outline">Widerrufen</Badge> : <Button variant="ghost" size="sm" disabled={revokeToken.isPending} onClick={() => { if (window.confirm(`Token „${token.label}“ widerrufen?`)) revokeToken.mutate(token) }}><Trash2 />Widerrufen</Button>}</div>)}{tokens.length === 0 && <p className="text-sm text-muted-foreground">Noch keine technischen Tokens.</p>}</div>
         </CardContent></Card>
       </section>
 
